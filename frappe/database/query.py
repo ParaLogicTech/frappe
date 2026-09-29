@@ -406,13 +406,13 @@ class Engine:
 	def apply_fields(self, fields):
 		self.fields = self.parse_fields(fields)
 
+		if self.apply_permissions:
+			self.fields = self.apply_field_permissions()
+
 		# Track field aliases for use in group_by/order_by
 		for field in self.fields:
 			if isinstance(field, Field | DynamicTableField) and field.alias:
 				self.field_aliases.add(field.alias)
-
-		if self.apply_permissions:
-			self.fields = self.apply_field_permissions()
 
 		if not self.fields:
 			self.fields = [self.table.name]
