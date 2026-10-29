@@ -3293,6 +3293,7 @@ class Document(_DocumentBase):
 
 	def _validate_data_fields(self):
 		from frappe.utils import (
+			has_unsafe_url_scheme,
 			split_emails,
 			validate_email_address,
 			validate_iban,
@@ -3333,9 +3334,10 @@ class Document(_DocumentBase):
 
 			if data_field_options == "URL":
 				validate_url(data, throw=True)
-				# browsers ignore control characters and spaces before the scheme
-				if re.sub(r"[\x00-\x20]", "", data).lower().startswith(("javascript:", "vbscript:", "data:")):
-					frappe.throw(_("'{0}' is not a valid URL").format(frappe.bold(data)))
+				if has_unsafe_url_scheme(data):
+					frappe.throw(
+						_("'{0}' is not a valid URL").format(frappe.bold(data)), title=_("Invalid URL")
+					)
 
 			if data_field_options == "IBAN":
 				validate_iban(data, throw=True)
