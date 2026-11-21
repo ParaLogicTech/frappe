@@ -255,7 +255,12 @@ class File(Document):
 		if not self.is_new():
 			filters["name"] = ["!=", self.name]
 
-		private_files = frappe.get_all("File", filters=filters, fields=["name", "owner"])
+		private_files = frappe.get_all("File", filters=filters, fields=["name", "owner", "file_url"])
+		# the database collation ignores case and the filesystem may not;
+		# when some rows match exactly, only those point at this file
+		private_files = [
+			file for file in private_files if file.file_url == filters["file_url"]
+		] or private_files
 		if not private_files:
 			return
 
