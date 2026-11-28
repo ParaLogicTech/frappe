@@ -1020,6 +1020,8 @@ def clear_cache(user: str | None = None, doctype: str | None = None):
 		local.cache = {}
 		local.valid_columns = {}
 		local.new_doc_templates = {}
+		if hasattr(db, "value_cache"):
+			db.value_cache.clear()
 
 		for fn in get_hooks("clear_cache"):
 			get_attr(fn)()
@@ -1255,6 +1257,9 @@ def clear_document_cache(doctype: str, name: str | None = None) -> None:
 	if hasattr(db, "after_commit"):
 		db.after_commit.add(clear_in_redis)
 		db.after_rollback.add(clear_in_redis)
+
+	if hasattr(db, "clear_value_cache"):
+		db.clear_value_cache(doctype, name)
 
 	if doctype == "System Settings" and hasattr(local, "system_settings"):
 		delattr(local, "system_settings")
