@@ -1014,14 +1014,17 @@ class Database:
 
 			notify_doc_update(dt, dn, to_update.get("modified") or modified)
 
-		self.clear_value_cache(dt)
-
-	def clear_value_cache(self, doctype: str):
-		"""Remove the doctype's entries from the transaction's local value cache: the dict that
-		`get_single_value` caches under the doctype name and the `(doctype, name, fieldname)` keys that
-		`get_value(..., cache=True)` caches under."""
+	def clear_value_cache(self, doctype: str, name: str | None = None):
+		"""Remove a doctype's entries, or one document's, from the transaction's local value cache: the
+		dict that `get_single_value` caches under the doctype name and the `(doctype, name, fieldname)`
+		keys that `get_value(..., cache=True)` caches under. `frappe.clear_document_cache` calls this."""
 		self.value_cache.pop(doctype, None)
-		for key in [k for k in self.value_cache if isinstance(k, tuple) and k[0] == doctype]:
+		stale_keys = [
+			key
+			for key in self.value_cache
+			if isinstance(key, tuple) and key[0] == doctype and (name is None or key[1] == name)
+		]
+		for key in stale_keys:
 			del self.value_cache[key]
 
 	def bulk_update(
@@ -1079,6 +1082,8 @@ class Database:
 		for __ in range(0, total_docs, chunk_size):
 			doc_chunk = dict(itertools.islice(iterator, chunk_size))
 			self._build_and_run_bulk_update_query(doctype, doc_chunk, modified_dict, debug)
+
+		self.clear_value_cache(doctype)
 
 	@staticmethod
 	def _build_and_run_bulk_update_query(
@@ -1444,7 +1449,9 @@ class Database:
 		)
 		if "debug" not in kwargs:
 			kwargs["debug"] = debug
-		return query.run(**kwargs)
+		result = query.run(**kwargs)
+		self.clear_value_cache(doctype)
+		return result
 
 	def truncate(self, doctype: str):
 		"""Truncate a table in the database. This runs a DDL command `TRUNCATE TABLE`.
