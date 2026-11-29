@@ -198,8 +198,9 @@ Read this first: these differences are the most likely to surprise someone who k
 
 ### Packaging and patches
 
-- Version `<upstream>+pl.<n>`; releases via the Prepare Release and Publish Release workflows. Upstream's release
-  workflows and `.releaserc` are deleted.
+- Version `<upstream>+pl.<n>`; releases via the Prepare Release workflow, which opens a release PR daily when
+  there are unreleased changes, and Publish Release, which publishes the release once that PR is merged. Upstream's
+  release workflows and `.releaserc` are deleted.
 - Dependencies `pyhanko`, `signature_pad`; `@paralogic/frappe-datatable` and `@paralogic/air-datepicker` replace the
   upstream packages.
 - Fork patches in `patches.txt`, including the `notification_type` → `notification_key` rename.
