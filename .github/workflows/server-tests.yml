@@ -145,8 +145,18 @@ jobs:
           DB: 'mariadb'
 
       - name: Run Tests
-        run: bench --site test_site run-parallel-tests
+        run: bench --site test_site run-parallel-tests --with-coverage
         working-directory: /home/runner/frappe-bench
+
+      # Bench runs commands from sites/, so that's where coverage.xml is written.
+      # Not failing the job on upload errors: a Codecov outage shouldn't turn the tests red.
+      - name: Upload Coverage
+        uses: codecov/codecov-action@v5
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: /home/runner/frappe-bench/sites/coverage.xml
+          flags: server
+          fail_ci_if_error: false
 
       - name: Show bench output
         if: ${{ always() }}
