@@ -590,7 +590,7 @@ frappe.request.report_error = function (xhr, request_opts) {
 		});
 		communication_composer.dialog.$wrapper.css(
 			"z-index",
-			cint(frappe.msg_dialog.$wrapper.css("z-index")) + 1
+			cint(frappe.error_dialog.$wrapper.css("z-index")) + 1
 		);
 	};
 
