@@ -38,6 +38,9 @@ Read this first: these differences are the most likely to surprise someone who k
 - **Query report export**: Currency columns aren't rounded to their precision, and CSV keeps ISO dates instead of the
   system date format. (`desk/query_report.py`, `format_fields`)
 - **Naming-series validation** doesn't log errors. (`core/doctype/document_naming_settings/`)
+- **Email composer** blocks Send until its content (message, signature, template) is set, so an email, such as an
+  error report, can't be sent empty. (`public/js/frappe/views/communication.js`) The error
+  dialog's Report button no longer fails before a message dialog has been shown. (`public/js/frappe/request.js`)
 - Upstream patches `v15_0.set_contact_full_name` and `v16_0.add_app_launcher_in_navbar_settings` are commented out.
 
 ### Different defaults
@@ -207,6 +210,8 @@ Kept byte-identical to upstream.
 
 - Network printing `print_by_server` (letterhead parameter, `no_letterhead` inversion, `_lang`) from develop
   `9f67e077ff`. (`printing/page/print/print.js`, `utils/print_format.py`)
+- Email composer skips the Email Account signature lookup for users who can't read Email Account, which left the
+  message empty, from develop `08f8f2ddd6`. (`public/js/frappe/views/communication.js`)
 
 "(backport #…)" commits in older history are from v14 and already in upstream v15.
 

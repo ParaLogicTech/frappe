@@ -269,7 +269,20 @@ frappe.views.CommunicationComposer = class {
 		this.setup_email_template();
 		this.setup_last_edited_communication();
 		this.setup_add_signature_button();
-		this.set_values();
+		this.set_values_before_send();
+	}
+
+	async set_values_before_send() {
+		// the dialog is shown before set_values finishes: the content waits for the signature,
+		// which may be fetched from the server, so don't allow sending an empty email meanwhile
+		this.values_set = false;
+		this.dialog.disable_primary_action();
+		try {
+			await this.set_values();
+		} finally {
+			this.values_set = true;
+			this.dialog.enable_primary_action();
+		}
 	}
 
 	setup_add_signature_button() {
@@ -697,6 +710,9 @@ frappe.views.CommunicationComposer = class {
 	}
 
 	send_action() {
+		// keyboard shortcuts trigger the primary button even while it is disabled
+		if (!this.values_set) return;
+
 		const me = this;
 		const btn = me.dialog.get_primary_btn();
 		const form_values = this.get_values();
@@ -911,7 +927,7 @@ frappe.views.CommunicationComposer = class {
 	async get_signature(sender_email) {
 		let signature = frappe.boot.user.email_signature;
 
-		if (!signature) {
+		if (!signature && frappe.model.can_read("Email Account")) {
 			let filters = {
 				add_signature: 1,
 			};
