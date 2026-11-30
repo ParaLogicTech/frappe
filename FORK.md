@@ -230,6 +230,22 @@ Kept byte-identical to upstream.
   byte-identical:** v15 icons (`es-line-align*`), `btn` classes and v15 CSS variables instead of v16's tokens.
   Upstream's Playwright test is unchanged, as of develop `61c37de19f`. (`public/js/frappe/form/controls/`,
   `public/scss/common/quill.scss`, `playwright/tests/control_text_editor_image.spec.js`)
+- Switching a file between public and private, from develop `4a03c1f0a6` (#36589), `8a0a5ae07f` (#41785),
+  `40049480e4` (#42397) and `4ee799b860`: a file whose name is taken in the other folder gets a new name instead of
+  raising FileExistsError, and only the File being changed moves; other Files sharing its URL (found by URL alone,
+  `e438e3a22f`) keep theirs (it's copied). From `9ae53512a6` and `95d6d2938c`: the move also updates the URL in a
+  child-table row of the attached document, when exactly one row in that table holds the old URL. Only that part of
+  `9ae53512a6`'s `file.py` change is ported: the fork already links child-table attachments to the parent its own
+  way (`utils.py` `attach_files_to_document`). From `2c197b9f73` and `47493e8354`: deleting a File removes its data
+  from disk only after the transaction commits. Tests use v15's `FrappeTestCase`; the child-table test class
+  commits after deleting its DocTypes, since v15 rolls back after `tearDownClass`.
+  (`core/doctype/file/file.py`, `utils.py`)
+- Private files are matched on their exact URL, from develop `4fb0101e44`, `f689148c65` and `c241b22db9`. The
+  database compares `file_url` regardless of case while files on disk are case-sensitive, so a user's own File
+  `/private/files/REPORT.pdf` let them download someone else's `/private/files/report.pdf`. Covers serving a
+  private file, removing an attachment by URL, and the access check for a new File pointing at an existing private
+  file. `c241b22db9`'s change to the Typst PDF emitter isn't ported (v15 has none).
+  (`core/doctype/file/file.py`, `utils.py`)
 
 "(backport #…)" commits in older history are from v14 and already in upstream v15.
 
