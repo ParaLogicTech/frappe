@@ -466,6 +466,28 @@ class File(Document):
 				self.file_url,
 			)
 
+		for table_df in parent_meta.get_table_fields():
+			child_meta = frappe.get_meta(table_df.options)
+			if not child_meta.has_field(self.attached_to_field):
+				continue
+
+			match_filters = {
+				"parent": self.attached_to_name,
+				"parentfield": table_df.fieldname,
+				self.attached_to_field: old_file_url,
+			}
+			if not frappe.db.exists(table_df.options, match_filters):
+				continue
+
+			child_table = frappe.qb.DocType(table_df.options)
+			(
+				frappe.qb.update(child_table)
+				.set(child_table[self.attached_to_field], self.file_url)
+				.where(child_table.parent == self.attached_to_name)
+				.where(child_table.parentfield == table_df.fieldname)
+				.where(child_table[self.attached_to_field] == old_file_url)
+			).run()
+
 	def fetch_attached_to_field(self, old_file_url):
 		if self.attached_to_field:
 			return True
