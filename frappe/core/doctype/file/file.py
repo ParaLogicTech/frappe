@@ -233,14 +233,14 @@ class File(Document):
 			return
 
 		if not self.decides_own_privacy() and not self.is_public_attachment():
-			frappe.throw(_("Only System Managers can make this file public."), frappe.PermissionError)
+			frappe.throw(_("You are not allowed to make this file public."), frappe.PermissionError)
 
 	def decides_own_privacy(self) -> bool:
-		"""System Managers, and server code that skips permissions, choose whether a file is public."""
+		"""Users who may upload public files, and server code that skips permissions, choose."""
 		if self.flags.ignore_permissions and frappe.session.user != "Guest":
 			return True
 
-		return "System Manager" in frappe.get_roles()
+		return can_upload_public_files()
 
 	def is_public_attachment(self) -> bool:
 		"""Whether the DocType or field this file is attached to makes its attachments public."""
@@ -1130,6 +1130,16 @@ class File(Document):
 def on_doctype_update():
 	frappe.db.add_index("File", ["attached_to_doctype", "attached_to_name"])
 	frappe.db.add_index("File", ["file_url(500)"])
+
+
+def can_upload_public_files(user: str | None = None) -> bool:
+	"""System Managers, and the roles listed in System Settings, choose whether their uploads are public."""
+	roles = set(frappe.get_roles(user))
+	if "System Manager" in roles:
+		return True
+
+	allowed_roles = {d.role for d in frappe.get_cached_doc("System Settings").public_file_upload_roles}
+	return bool(roles & allowed_roles)
 
 
 def has_permission(doc, ptype=None, user=None, debug=False):

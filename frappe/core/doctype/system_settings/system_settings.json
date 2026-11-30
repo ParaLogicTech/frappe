@@ -80,6 +80,7 @@
   "max_file_size",
   "max_zip_extract_size",
   "allow_guests_to_upload_files",
+  "public_file_upload_roles",
   "force_web_capture_mode_for_uploads",
   "strip_exif_metadata_from_uploaded_images",
   "delete_background_exported_reports_after",
@@ -792,12 +793,19 @@
    "fieldtype": "Int",
    "label": "Max Zip Extract Size (MB)",
    "non_negative": 1
+  },
+  {
+   "description": "System Managers can always upload public files. Uploads by other users are stored as private, except on documents and fields whose attachments are public.",
+   "fieldname": "public_file_upload_roles",
+   "fieldtype": "Table MultiSelect",
+   "label": "Roles That Can Upload Public Files",
+   "options": "Has Role"
   }
  ],
  "icon": "fa fa-cog",
  "issingle": 1,
  "links": [],
- "modified": "2026-11-05 13:09:31.000000",
+ "modified": "2026-11-30 21:28:11.039238",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "System Settings",

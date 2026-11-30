@@ -32,8 +32,7 @@ class FileUploader {
 		frm?.attachments?.max_reached?.(true);
 
 		// the server keeps their uploads private unless attachments here are public (File.before_insert)
-		let is_system_manager = (frappe.user_roles || []).includes("System Manager");
-		if (!is_system_manager && !make_attachments_public) {
+		if (!frappe.boot?.can_upload_public_files && !make_attachments_public) {
 			allow_toggle_private = false;
 		}
 		this.allow_toggle_private = allow_toggle_private !== false;

@@ -149,6 +149,24 @@ class TestPublicAttachments(FrappeTestCase):
 		).insert(ignore_permissions=True)
 		self.assertEqual(file.is_private, 0)
 
+	def test_role_listed_in_system_settings_chooses(self):
+		self.set_public_file_upload_roles(["Blogger"])
+		self.addCleanup(self.set_public_file_upload_roles, [])
+
+		frappe.set_user(self.user.name)
+		self.assertEqual(self.upload("ToDo", self.todo.name).is_private, 0)
+
+		file = self.upload("ToDo", self.todo.name, is_private=1)
+		file.is_private = 0
+		file.save()
+		self.assertEqual(file.is_private, 0)
+
+	def set_public_file_upload_roles(self, roles):
+		frappe.set_user("Administrator")
+		settings = frappe.get_doc("System Settings")
+		settings.set("public_file_upload_roles", [{"role": role} for role in roles])
+		settings.save()
+
 
 class TestFSRollbacks(FrappeTestCase):
 	def test_rollback_from_file_system(self):

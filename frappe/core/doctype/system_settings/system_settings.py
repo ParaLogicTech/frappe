@@ -16,6 +16,7 @@ class SystemSettings(Document):
 	from typing import TYPE_CHECKING
 
 	if TYPE_CHECKING:
+		from frappe.core.doctype.has_role.has_role import HasRole
 		from frappe.types import DF
 
 		allow_consecutive_login_attempts: DF.Int
@@ -93,6 +94,7 @@ class SystemSettings(Document):
 		otp_issuer_name: DF.Data | None
 		otp_sms_template: DF.SmallText | None
 		password_reset_limit: DF.Int
+		public_file_upload_roles: DF.TableMultiSelect[HasRole]
 		rate_limit_email_link_login: DF.Int
 		reset_password_link_expiry_duration: DF.Duration | None
 		reset_password_template: DF.Link | None
@@ -206,8 +208,17 @@ class SystemSettings(Document):
 		frappe.cache.delete_value("system_settings")
 		frappe.cache.delete_value("time_zone")
 
+		if self.public_file_upload_roles_changed():
+			# users' boot info says whether they can upload public files
+			frappe.clear_cache()
+
 		if frappe.flags.update_last_reset_password_date:
 			update_last_reset_password_date()
+
+	def public_file_upload_roles_changed(self) -> bool:
+		before = self.get_doc_before_save()
+		old_roles = {d.role for d in before.public_file_upload_roles} if before else set()
+		return old_roles != {d.role for d in self.public_file_upload_roles}
 
 	def set_defaults(self):
 		from frappe.translate import set_default_language
