@@ -213,6 +213,11 @@ Kept byte-identical to upstream.
   `9f67e077ff`. (`printing/page/print/print.js`, `utils/print_format.py`)
 - Email composer skips the Email Account signature lookup for users who can't read Email Account, which left the
   message empty, from develop `08f8f2ddd6`. (`public/js/frappe/views/communication.js`)
+- Text editor image resize and alignment in frappe (`text_editor_image_resize.js`), replacing
+  `frappe-quill-image-resize`, which bundled Quill 1, from develop `31758c5aec` and `779f70f74a`. **Not
+  byte-identical:** v15 icons (`es-line-align*`), `btn` classes and v15 CSS variables instead of v16's tokens.
+  Upstream's Playwright test is unchanged, as of develop `61c37de19f`. (`public/js/frappe/form/controls/`,
+  `public/scss/common/quill.scss`, `playwright/tests/control_text_editor_image.spec.js`)
 - Switching a file between public and private, from develop `4a03c1f0a6` (#36589), `8a0a5ae07f` (#41785),
   `40049480e4` (#42397) and `4ee799b860`: a file whose name is taken in the other folder gets a new name instead of
   raising FileExistsError, and only the File being changed moves; other Files sharing its URL (found by URL alone,

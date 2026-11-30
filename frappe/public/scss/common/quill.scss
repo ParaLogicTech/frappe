@@ -319,7 +319,7 @@
 	margin: 0;
 	padding: 0;
 	max-height: 300px;
-	overflow: scroll;
+	overflow-y: auto;
 }
 
 .mention > span {
@@ -337,4 +337,97 @@
 	left: 8px;
 	color: var(--text-muted);
 	font-style: normal;
+}
+
+/*!rtl:begin:ignore:ql-image-overlay*/
+.ql-image-overlay {
+	position: absolute;
+	top: var(--ql-image-top);
+	left: var(--ql-image-left);
+	width: var(--ql-image-width);
+	height: var(--ql-image-height);
+	box-sizing: border-box;
+	border: 1px dashed var(--gray-500);
+	user-select: none;
+
+	.ql-image-handle {
+		position: absolute;
+		width: 12px;
+		height: 12px;
+		box-sizing: border-box;
+		background-color: var(--fg-color);
+		border: 1px solid var(--gray-400);
+	}
+
+	.ql-image-handle-nw {
+		top: -6px;
+		left: -6px;
+		cursor: nwse-resize;
+	}
+
+	.ql-image-handle-ne {
+		top: -6px;
+		right: -6px;
+		cursor: nesw-resize;
+	}
+
+	.ql-image-handle-se {
+		bottom: -6px;
+		right: -6px;
+		cursor: nwse-resize;
+	}
+
+	.ql-image-handle-sw {
+		bottom: -6px;
+		left: -6px;
+		cursor: nesw-resize;
+	}
+
+	.ql-image-size {
+		position: absolute;
+		right: var(--padding-xs);
+		bottom: var(--padding-xs);
+		padding: 2px var(--padding-xs);
+		font-size: var(--text-xs);
+		white-space: nowrap;
+		color: var(--text-color);
+		background-color: var(--fg-color);
+		border: 1px solid var(--border-color);
+		border-radius: var(--border-radius-sm);
+
+		&.outside {
+			right: auto;
+			bottom: auto;
+			top: calc(100% + var(--margin-xs));
+			left: calc(100% + var(--margin-xs));
+		}
+
+		&.outside-left {
+			left: auto;
+			right: calc(100% + var(--margin-xs));
+		}
+	}
+
+	.ql-image-toolbar {
+		position: absolute;
+		top: var(--padding-xs);
+		left: 50%;
+		transform: translateX(-50%);
+		display: flex;
+		padding: 2px;
+		background-color: var(--fg-color);
+		border-radius: var(--border-radius);
+		box-shadow: var(--shadow-md);
+	}
+}
+/*!rtl:end:ignore:ql-image-overlay*/
+
+body.ql-image-resizing-nwse,
+body.ql-image-resizing-nwse * {
+	cursor: nwse-resize;
+}
+
+body.ql-image-resizing-nesw,
+body.ql-image-resizing-nesw * {
+	cursor: nesw-resize;
 }
