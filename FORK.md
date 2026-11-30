@@ -216,7 +216,10 @@ Kept byte-identical to upstream.
 - Switching a file between public and private, from develop `4a03c1f0a6` (#36589), `8a0a5ae07f` (#41785) and
   `40049480e4` (#42397): a file whose name is taken in the other folder gets a new name (or reuses an identical
   file) instead of raising FileExistsError, and only the File being changed moves; other Files sharing its URL keep
-  theirs (it's copied). Tests use v15's `FrappeTestCase`. (`core/doctype/file/file.py`, `utils.py`)
+  theirs (it's copied). Also from develop `9ae53512a6`: the move updates the URL in child-table rows of the
+  attached document, not only in its own fields. Only that part of `file.py` is ported: the fork already links
+  child-table attachments to the parent its own way (`utils.py` `attach_files_to_document`). Tests use v15's
+  `FrappeTestCase`. (`core/doctype/file/file.py`, `utils.py`)
 
 "(backport #…)" commits in older history are from v14 and already in upstream v15.
 
