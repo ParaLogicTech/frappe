@@ -1361,7 +1361,7 @@ class TestChildTableAttachments(FrappeTestCase):
 		frappe.delete_doc_if_exists("DocType", cls.child_doctype)
 		frappe.delete_doc_if_exists("DocType", cls.second_child_doctype)
 		# v15's FrappeTestCase rolls back after tearDownClass, which would bring the DocTypes back
-		frappe.db.commit()
+		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
 		super().tearDownClass()
 
 	def tearDown(self):
