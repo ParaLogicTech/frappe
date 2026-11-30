@@ -840,6 +840,8 @@ class TestFile(FrappeTestCase):
 
 		self.assertIsNone(find_file_by_url("/private/files/CaseCheck.txt"))
 		self.assertEqual(find_file_by_url("/private/files/casecheck.txt").owner, "test4@example.com")
+		# v15's tearDown deletes a File and runs before addCleanup, so it needs Administrator again
+		frappe.set_user("Administrator")
 
 	def test_remove_file_by_url_ignores_urls_that_differ_in_case(self):
 		note = frappe.get_doc(doctype="Note", title="Case check", public=1).insert()
