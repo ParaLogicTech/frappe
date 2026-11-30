@@ -223,6 +223,12 @@ Kept byte-identical to upstream.
   from disk only after the transaction commits. Tests use v15's `FrappeTestCase`; the child-table test class
   commits after deleting its DocTypes, since v15 rolls back after `tearDownClass`.
   (`core/doctype/file/file.py`, `utils.py`)
+- Private files are matched on their exact URL, from develop `4fb0101e44`, `f689148c65` and `c241b22db9`. The
+  database compares `file_url` regardless of case while files on disk are case-sensitive, so a user's own File
+  `/private/files/REPORT.pdf` let them download someone else's `/private/files/report.pdf`. Covers serving a
+  private file, removing an attachment by URL, and the access check for a new File pointing at an existing private
+  file. `c241b22db9`'s change to the Typst PDF emitter isn't ported (v15 has none).
+  (`core/doctype/file/file.py`, `utils.py`)
 
 "(backport #…)" commits in older history are from v14 and already in upstream v15.
 
