@@ -31,12 +31,14 @@ class FileUploader {
 	} = {}) {
 		frm?.attachments?.max_reached?.(true);
 
+		// where attachments may be public, uploads start public, also when the caller (e.g. dropping
+		// a file on a form) doesn't say so
+		make_attachments_public = Boolean(
+			make_attachments_public || this.allows_public_attachments(doctype)
+		);
+
 		// the server keeps their uploads private unless attachments here may be public (File.before_insert)
-		if (
-			!frappe.boot?.can_upload_public_files &&
-			!make_attachments_public &&
-			!this.allows_public_attachments(doctype)
-		) {
+		if (!frappe.boot?.can_upload_public_files && !make_attachments_public) {
 			allow_toggle_private = false;
 		}
 		this.allow_toggle_private = allow_toggle_private !== false;

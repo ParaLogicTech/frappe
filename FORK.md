@@ -52,7 +52,8 @@ Read this first: these differences are the most likely to surprise someone who k
   permissions still choose; guests are covered too. Website settings whose images visitors see (About Us
   Settings, Blog Settings, Web Form, Website Settings, Website Slideshow: `WEBSITE_ATTACHMENT_DOCTYPES`) let
   anyone who can edit them choose too. The uploader hides the Private checkbox and "Set all
-  public" in that case. Upstream lets anyone choose. (`core/doctype/file/file.py`,
+  public" in that case. Uploads start public wherever attachments may be public, including those website settings
+  and a file dropped on a form; upstream starts them private there. Upstream lets anyone choose. (`core/doctype/file/file.py`,
   `keep_private_outside_public_attachments`; `public/js/frappe/file_uploader/file_uploader.bundle.js`)
 
 ### Different defaults
