@@ -213,6 +213,10 @@ Kept byte-identical to upstream.
   `9f67e077ff`. (`printing/page/print/print.js`, `utils/print_format.py`)
 - Email composer skips the Email Account signature lookup for users who can't read Email Account, which left the
   message empty, from develop `08f8f2ddd6`. (`public/js/frappe/views/communication.js`)
+- Switching a file between public and private, from develop `4a03c1f0a6` (#36589), `8a0a5ae07f` (#41785) and
+  `40049480e4` (#42397): a file whose name is taken in the other folder gets a new name (or reuses an identical
+  file) instead of raising FileExistsError, and only the File being changed moves; other Files sharing its URL keep
+  theirs (it's copied). Tests use v15's `FrappeTestCase`. (`core/doctype/file/file.py`, `utils.py`)
 
 "(backport #…)" commits in older history are from v14 and already in upstream v15.
 
