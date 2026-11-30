@@ -46,6 +46,17 @@ ImageFile.LOAD_TRUNCATED_IMAGES = True  # nosemgrep
 URL_PREFIXES = ("http://", "https://", "/api/method/")
 
 
+# Website settings whose images (logos, favicons, banners) visitors see without logging in.
+# Uploads there may be public for any user who can edit them; other DocTypes use "Make Attachments Public".
+WEBSITE_ATTACHMENT_DOCTYPES = (
+	"About Us Settings",
+	"Blog Settings",
+	"Web Form",
+	"Website Settings",
+	"Website Slideshow",
+)
+
+
 class File(Document):
 	# begin: auto-generated types
 	# This code is auto-generated. Do not modify anything in this block.
@@ -108,6 +119,7 @@ class File(Document):
 
 		self.set_folder_name()
 		self.set_is_private()
+		self.keep_private_outside_public_attachments()
 		self.set_file_name()
 		self.validate_attachment_limit()
 		self.set_file_type()
@@ -182,6 +194,7 @@ class File(Document):
 			self.content_hash = None
 
 		self.validate_attachment_references()
+		self.validate_making_file_public()
 		self.enforce_public_file_restrictions()
 
 		# must run before handle_is_private_changed, which legitimately rewrites file_url
@@ -213,6 +226,45 @@ class File(Document):
 
 		if is_moved or self.has_value_changed("file_url"):
 			doc_before_save.validate_protected_file()
+
+	def keep_private_outside_public_attachments(self):
+		"""Store a new upload as private unless it's attached where attachments are meant to be public.
+
+		Public files can be read by anyone without logging in, and users made them public by mistake.
+		A file that points to an existing file's URL keeps that file's privacy.
+		"""
+		if self.is_private or self.file_url:
+			return
+
+		if not self.decides_own_privacy() and not self.is_public_attachment():
+			self.is_private = 1
+
+	def validate_making_file_public(self):
+		if self.is_new() or self.is_private or not self.has_value_changed("is_private"):
+			return
+
+		if not self.decides_own_privacy() and not self.is_public_attachment():
+			frappe.throw(_("You are not allowed to make this file public."), frappe.PermissionError)
+
+	def decides_own_privacy(self) -> bool:
+		"""Users who may upload public files, and server code that skips permissions, choose."""
+		if self.flags.ignore_permissions and frappe.session.user != "Guest":
+			return True
+
+		return can_upload_public_files()
+
+	def is_public_attachment(self) -> bool:
+		"""Whether attachments here may be public: by the DocType's or field's setting, or as website settings."""
+		if not self.attached_to_doctype:
+			return False
+
+		meta = frappe.get_meta(self.attached_to_doctype)
+		if self.attached_to_field:
+			df = meta.get_field(self.attached_to_field)
+			if df and df.make_attachment_public:
+				return True
+
+		return bool(meta.make_attachments_public or self.attached_to_doctype in WEBSITE_ATTACHMENT_DOCTYPES)
 
 	def enforce_public_file_restrictions(self):
 		if not self.is_private and frappe.get_system_settings(
@@ -1089,6 +1141,19 @@ class File(Document):
 def on_doctype_update():
 	frappe.db.add_index("File", ["attached_to_doctype", "attached_to_name"])
 	frappe.db.add_index("File", ["file_url(500)"])
+
+
+def can_upload_public_files(user: str | None = None) -> bool:
+	"""System Managers, and the roles listed in System Settings, choose whether their uploads are public."""
+	roles = set(frappe.get_roles(user))
+	if "System Manager" in roles:
+		return True
+
+	# .get(): before migrate adds the field, System Settings has no such attribute
+	allowed_roles = {
+		d.role for d in frappe.get_cached_doc("System Settings").get("public_file_upload_roles") or []
+	}
+	return bool(roles & allowed_roles)
 
 
 def has_permission(doc, ptype=None, user=None, debug=False):

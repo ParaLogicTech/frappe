@@ -31,6 +31,16 @@ class FileUploader {
 	} = {}) {
 		frm?.attachments?.max_reached?.(true);
 
+		// the server keeps their uploads private unless attachments here may be public (File.before_insert)
+		if (
+			!frappe.boot?.can_upload_public_files &&
+			!make_attachments_public &&
+			!this.allows_public_attachments(doctype)
+		) {
+			allow_toggle_private = false;
+		}
+		this.allow_toggle_private = allow_toggle_private !== false;
+
 		if (!wrapper) {
 			this.make_dialog(dialog_title);
 		} else {
@@ -94,7 +104,7 @@ class FileUploader {
 			() => this.uploader.files,
 			(files) => {
 				let all_private = files.every((file) => file.private);
-				if (this.dialog) {
+				if (this.dialog && this.allow_toggle_private) {
 					this.dialog.set_secondary_action_label(
 						all_private ? __("Set all public") : __("Set all private")
 					);
@@ -132,15 +142,22 @@ class FileUploader {
 		return this.uploader.upload_files(this.dialog);
 	}
 
+	allows_public_attachments(doctype) {
+		// some callers, such as dropping a file on a form, pass the doctype but not make_attachments_public
+		if (!doctype) return false;
+		if ((frappe.boot?.website_attachment_doctypes || []).includes(doctype)) return true;
+		return Boolean(frappe.get_meta?.(doctype)?.make_attachments_public);
+	}
+
 	make_dialog(title) {
 		this.dialog = new frappe.ui.Dialog({
 			title: title || __("Upload"),
 			primary_action_label: __("Upload"),
 			primary_action: () => this.upload_files(),
-			secondary_action_label: __("Set all private"),
-			secondary_action: () => {
-				this.uploader.toggle_all_private();
-			},
+			secondary_action_label: this.allow_toggle_private ? __("Set all private") : null,
+			secondary_action: this.allow_toggle_private
+				? () => this.uploader.toggle_all_private()
+				: null,
 			on_page_show: () => {
 				this.uploader.wrapper_ready = true;
 			},

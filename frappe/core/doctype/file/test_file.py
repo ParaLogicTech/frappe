@@ -87,6 +87,101 @@ class TestSimpleFile(FrappeTestCase):
 		self.assertEqual(content, self.test_content)
 
 
+class TestPublicAttachments(FrappeTestCase):
+	def setUp(self):
+		self.user = frappe.get_doc(
+			{
+				"doctype": "User",
+				"email": "test_public_attachments@example.com",
+				"first_name": "Public Attachments",
+				"send_welcome_email": 0,
+				"roles": [{"role": "Blogger"}],
+			}
+		).insert(ignore_permissions=True)
+		self.addCleanup(frappe.delete_doc, "User", self.user.name, force=True, ignore_permissions=True)
+		self.addCleanup(frappe.set_user, "Administrator")
+
+		self.todo = frappe.get_doc({"doctype": "ToDo", "description": "public attachments"}).insert()
+		frappe.share.add("ToDo", self.todo.name, self.user.name, write=1)
+
+	def upload(self, doctype, docname, fieldname=None, is_private=0):
+		return frappe.get_doc(
+			{
+				"doctype": "File",
+				"file_name": f"{frappe.generate_hash(length=10)}.txt",
+				"content": "public attachments",
+				"attached_to_doctype": doctype,
+				"attached_to_name": docname,
+				"attached_to_field": fieldname,
+				"is_private": is_private,
+			}
+		).insert()
+
+	def test_user_upload_is_kept_private(self):
+		frappe.set_user(self.user.name)
+		self.assertEqual(self.upload("ToDo", self.todo.name).is_private, 1)
+		self.assertEqual(self.upload(None, None).is_private, 1)
+
+	def test_user_upload_stays_public_where_attachments_are_public(self):
+		self.assertTrue(frappe.get_meta("User").make_attachments_public)
+		frappe.set_user(self.user.name)
+		self.assertEqual(self.upload("User", self.user.name, "user_image").is_private, 0)
+
+	def test_user_cannot_make_an_existing_file_public(self):
+		frappe.set_user(self.user.name)
+		file = self.upload("ToDo", self.todo.name, is_private=1)
+		file.is_private = 0
+		self.assertRaises(frappe.PermissionError, file.save)
+
+	def test_system_manager_and_server_code_choose_freely(self):
+		self.assertEqual(self.upload("ToDo", self.todo.name).is_private, 0)
+
+		frappe.set_user(self.user.name)
+		file = frappe.get_doc(
+			{
+				"doctype": "File",
+				"file_name": f"{frappe.generate_hash(length=10)}.txt",
+				"content": "public attachments",
+				"attached_to_doctype": "ToDo",
+				"attached_to_name": self.todo.name,
+				"is_private": 0,
+			}
+		).insert(ignore_permissions=True)
+		self.assertEqual(file.is_private, 0)
+
+	def test_website_settings_upload_stays_public(self):
+		self.user.add_roles("Website Manager")
+		frappe.set_user(self.user.name)
+		self.assertEqual(self.upload("Website Settings", "Website Settings", "app_logo").is_private, 0)
+
+	def test_other_settings_are_not_public_attachments(self):
+		file = frappe.new_doc(
+			"File",
+			attached_to_doctype="Navbar Settings",
+			attached_to_name="Navbar Settings",
+			attached_to_field="app_logo",
+		)
+		self.assertFalse(file.is_public_attachment())
+
+	def test_role_listed_in_system_settings_chooses(self):
+		self.set_public_file_upload_roles(["Blogger"])
+		self.addCleanup(self.set_public_file_upload_roles, [])
+
+		frappe.set_user(self.user.name)
+		self.assertEqual(self.upload("ToDo", self.todo.name).is_private, 0)
+
+		file = self.upload("ToDo", self.todo.name, is_private=1)
+		file.is_private = 0
+		file.save()
+		self.assertEqual(file.is_private, 0)
+
+	def set_public_file_upload_roles(self, roles):
+		frappe.set_user("Administrator")
+		settings = frappe.get_doc("System Settings")
+		settings.set("public_file_upload_roles", [{"role": role} for role in roles])
+		settings.save()
+
+
 class TestFSRollbacks(FrappeTestCase):
 	def test_rollback_from_file_system(self):
 		file_name = content = frappe.generate_hash()

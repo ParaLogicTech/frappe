@@ -43,6 +43,18 @@ Read this first: these differences are the most likely to surprise someone who k
   dialog's Report button no longer fails before a message dialog has been shown. (`public/js/frappe/request.js`)
 - Upstream patches `v15_0.set_contact_full_name` and `v16_0.add_app_launcher_in_navbar_settings` are commented out.
 
+### Stricter checks
+
+- **Uploads stay private** unless they're attached where attachments are meant to be public (the DocType's
+  `make_attachments_public` or the field's `make_attachment_public`). A new upload asked for as public is stored as
+  private instead, and making an existing file public is refused. System Managers, roles listed in System Settings
+  → Files → "Roles That Can Upload Public Files" (`public_file_upload_roles`), and server code that skips
+  permissions still choose; guests are covered too. Website settings whose images visitors see (About Us
+  Settings, Blog Settings, Web Form, Website Settings, Website Slideshow: `WEBSITE_ATTACHMENT_DOCTYPES`) let
+  anyone who can edit them choose too. The uploader hides the Private checkbox and "Set all
+  public" in that case. Upstream lets anyone choose. (`core/doctype/file/file.py`,
+  `keep_private_outside_public_attachments`; `public/js/frappe/file_uploader/file_uploader.bundle.js`)
+
 ### Different defaults
 
 | Setting | Fork | Upstream |
