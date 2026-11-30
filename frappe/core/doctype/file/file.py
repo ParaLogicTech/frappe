@@ -1149,7 +1149,10 @@ def can_upload_public_files(user: str | None = None) -> bool:
 	if "System Manager" in roles:
 		return True
 
-	allowed_roles = {d.role for d in frappe.get_cached_doc("System Settings").public_file_upload_roles}
+	# .get(): before migrate adds the field, System Settings has no such attribute
+	allowed_roles = {
+		d.role for d in frappe.get_cached_doc("System Settings").get("public_file_upload_roles") or []
+	}
 	return bool(roles & allowed_roles)
 
 

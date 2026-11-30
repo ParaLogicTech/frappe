@@ -32,13 +32,10 @@ class FileUploader {
 		frm?.attachments?.max_reached?.(true);
 
 		// the server keeps their uploads private unless attachments here may be public (File.before_insert)
-		let is_website_doctype = (frappe.boot?.website_attachment_doctypes || []).includes(
-			doctype
-		);
 		if (
 			!frappe.boot?.can_upload_public_files &&
 			!make_attachments_public &&
-			!is_website_doctype
+			!this.allows_public_attachments(doctype)
 		) {
 			allow_toggle_private = false;
 		}
@@ -143,6 +140,13 @@ class FileUploader {
 
 	upload_files() {
 		return this.uploader.upload_files(this.dialog);
+	}
+
+	allows_public_attachments(doctype) {
+		// some callers, such as dropping a file on a form, pass the doctype but not make_attachments_public
+		if (!doctype) return false;
+		if ((frappe.boot?.website_attachment_doctypes || []).includes(doctype)) return true;
+		return Boolean(frappe.get_meta?.(doctype)?.make_attachments_public);
 	}
 
 	make_dialog(title) {
