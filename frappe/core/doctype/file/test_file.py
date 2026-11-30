@@ -149,6 +149,20 @@ class TestPublicAttachments(FrappeTestCase):
 		).insert(ignore_permissions=True)
 		self.assertEqual(file.is_private, 0)
 
+	def test_website_settings_upload_stays_public(self):
+		self.user.add_roles("Website Manager")
+		frappe.set_user(self.user.name)
+		self.assertEqual(self.upload("Website Settings", "Website Settings", "app_logo").is_private, 0)
+
+	def test_other_settings_are_not_public_attachments(self):
+		file = frappe.new_doc(
+			"File",
+			attached_to_doctype="Navbar Settings",
+			attached_to_name="Navbar Settings",
+			attached_to_field="app_logo",
+		)
+		self.assertFalse(file.is_public_attachment())
+
 	def test_role_listed_in_system_settings_chooses(self):
 		self.set_public_file_upload_roles(["Blogger"])
 		self.addCleanup(self.set_public_file_upload_roles, [])

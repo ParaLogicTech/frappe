@@ -176,10 +176,11 @@ def get_letter_heads():
 
 def load_conf_settings(bootinfo):
 	from frappe.core.api.file import get_max_file_size
-	from frappe.core.doctype.file.file import can_upload_public_files
+	from frappe.core.doctype.file.file import WEBSITE_ATTACHMENT_DOCTYPES, can_upload_public_files
 
 	bootinfo.max_file_size = get_max_file_size()
 	bootinfo.can_upload_public_files = can_upload_public_files()
+	bootinfo.website_attachment_doctypes = WEBSITE_ATTACHMENT_DOCTYPES
 	for key in ("developer_mode", "socketio_port", "file_watcher_port"):
 		if key in frappe.conf:
 			bootinfo[key] = frappe.conf.get(key)

@@ -46,6 +46,17 @@ ImageFile.LOAD_TRUNCATED_IMAGES = True  # nosemgrep
 URL_PREFIXES = ("http://", "https://", "/api/method/")
 
 
+# Website settings whose images (logos, favicons, banners) visitors see without logging in.
+# Uploads there may be public for any user who can edit them; other DocTypes use "Make Attachments Public".
+WEBSITE_ATTACHMENT_DOCTYPES = (
+	"About Us Settings",
+	"Blog Settings",
+	"Web Form",
+	"Website Settings",
+	"Website Slideshow",
+)
+
+
 class File(Document):
 	# begin: auto-generated types
 	# This code is auto-generated. Do not modify anything in this block.
@@ -243,7 +254,7 @@ class File(Document):
 		return can_upload_public_files()
 
 	def is_public_attachment(self) -> bool:
-		"""Whether the DocType or field this file is attached to makes its attachments public."""
+		"""Whether attachments here may be public: by the DocType's or field's setting, or as website settings."""
 		if not self.attached_to_doctype:
 			return False
 
@@ -253,7 +264,7 @@ class File(Document):
 			if df and df.make_attachment_public:
 				return True
 
-		return bool(meta.make_attachments_public)
+		return bool(meta.make_attachments_public or self.attached_to_doctype in WEBSITE_ATTACHMENT_DOCTYPES)
 
 	def enforce_public_file_restrictions(self):
 		if not self.is_private and frappe.get_system_settings(

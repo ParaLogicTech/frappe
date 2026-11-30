@@ -31,8 +31,15 @@ class FileUploader {
 	} = {}) {
 		frm?.attachments?.max_reached?.(true);
 
-		// the server keeps their uploads private unless attachments here are public (File.before_insert)
-		if (!frappe.boot?.can_upload_public_files && !make_attachments_public) {
+		// the server keeps their uploads private unless attachments here may be public (File.before_insert)
+		let is_website_doctype = (frappe.boot?.website_attachment_doctypes || []).includes(
+			doctype
+		);
+		if (
+			!frappe.boot?.can_upload_public_files &&
+			!make_attachments_public &&
+			!is_website_doctype
+		) {
 			allow_toggle_private = false;
 		}
 		this.allow_toggle_private = allow_toggle_private !== false;
