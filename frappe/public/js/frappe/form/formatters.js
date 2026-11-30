@@ -186,7 +186,8 @@ frappe.form.formatters = {
 	},
 	Int: function (value, docfield, options, doc) {
 		if (cstr(docfield.options).trim() === "File Size") {
-			return frappe.form.formatters.FileSize(value, docfield, options, doc);
+			value = frappe.form.formatters.FileSize(value);
+			return frappe.form.formatters._style(value, docfield, options, doc, true);
 		}
 		value = frappe.form.formatters._format_number(value, null, 0);
 		return frappe.form.formatters._style(value, docfield, options, doc, true);
@@ -494,16 +495,15 @@ frappe.form.formatters = {
 	Email: function (value) {
 		return $("<div></div>").text(value).html();
 	},
-	FileSize: function (value, docfield, options, doc) {
+	// plain text, as upstream: the file uploader, File view and web forms show it as text
+	FileSize: function (value) {
 		value = cint(value);
 		if (value > 1048576) {
-			value = frappe.form.formatters._format_number(value / 1048576, null, 1) + "M";
+			return frappe.form.formatters._format_number(value / 1048576, null, 1) + "M";
 		} else if (value > 1024) {
-			value = frappe.form.formatters._format_number(value / 1024, null, 1) + "K";
-		} else {
-			value = frappe.form.formatters._format_number(value, null, 0);
+			return frappe.form.formatters._format_number(value / 1024, null, 1) + "K";
 		}
-		return frappe.form.formatters._style(value, docfield, options, doc, true);
+		return frappe.form.formatters._format_number(value, null, 0);
 	},
 	TableMultiSelect: function (rows, df, options) {
 		rows = rows || [];
