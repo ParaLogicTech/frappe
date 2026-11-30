@@ -21,10 +21,8 @@ coverage:
         flags:
           - server
 
-comment:
-  layout: "diff, flags"
-  require_changes: true
-  show_critical_paths: true
+# No PR comments: the statuses and app.codecov.io show the coverage
+comment: false
 
 flags:
   server:
