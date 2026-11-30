@@ -213,6 +213,10 @@ Kept byte-identical to upstream.
   `9f67e077ff`. (`printing/page/print/print.js`, `utils/print_format.py`)
 - Email composer skips the Email Account signature lookup for users who can't read Email Account, which left the
   message empty, from develop `08f8f2ddd6`. (`public/js/frappe/views/communication.js`)
+- Text editor image resize and alignment in frappe (`text_editor_image_resize.js`), replacing
+  `frappe-quill-image-resize`, which bundled Quill 1, from develop `31758c5aec` and `779f70f74a`. **Not
+  byte-identical:** v15 icons (`es-line-align*`), `btn` classes and v15 CSS variables instead of v16's tokens, and
+  upstream's Playwright test isn't ported. (`public/js/frappe/form/controls/`, `public/scss/common/quill.scss`)
 
 "(backport #…)" commits in older history are from v14 and already in upstream v15.
 

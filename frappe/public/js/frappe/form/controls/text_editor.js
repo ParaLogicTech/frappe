@@ -1,5 +1,5 @@
 import Quill from "quill";
-import ImageResize from "frappe-quill-image-resize";
+import ImageResize from "./text_editor_image_resize";
 import MagicUrl from "quill-magic-url";
 
 Quill.register("modules/imageResize", ImageResize);
