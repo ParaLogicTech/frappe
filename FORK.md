@@ -213,13 +213,16 @@ Kept byte-identical to upstream.
   `9f67e077ff`. (`printing/page/print/print.js`, `utils/print_format.py`)
 - Email composer skips the Email Account signature lookup for users who can't read Email Account, which left the
   message empty, from develop `08f8f2ddd6`. (`public/js/frappe/views/communication.js`)
-- Switching a file between public and private, from develop `4a03c1f0a6` (#36589), `8a0a5ae07f` (#41785) and
-  `40049480e4` (#42397): a file whose name is taken in the other folder gets a new name (or reuses an identical
-  file) instead of raising FileExistsError, and only the File being changed moves; other Files sharing its URL keep
-  theirs (it's copied). Also from develop `9ae53512a6`: the move updates the URL in child-table rows of the
-  attached document, not only in its own fields. Only that part of `file.py` is ported: the fork already links
-  child-table attachments to the parent its own way (`utils.py` `attach_files_to_document`). Tests use v15's
-  `FrappeTestCase`. (`core/doctype/file/file.py`, `utils.py`)
+- Switching a file between public and private, from develop `4a03c1f0a6` (#36589), `8a0a5ae07f` (#41785),
+  `40049480e4` (#42397) and `4ee799b860`: a file whose name is taken in the other folder gets a new name instead of
+  raising FileExistsError, and only the File being changed moves; other Files sharing its URL (found by URL alone,
+  `e438e3a22f`) keep theirs (it's copied). From `9ae53512a6` and `95d6d2938c`: the move also updates the URL in a
+  child-table row of the attached document, when exactly one row in that table holds the old URL. Only that part of
+  `9ae53512a6`'s `file.py` change is ported: the fork already links child-table attachments to the parent its own
+  way (`utils.py` `attach_files_to_document`). From `2c197b9f73` and `47493e8354`: deleting a File removes its data
+  from disk only after the transaction commits. Tests use v15's `FrappeTestCase`; the child-table test class
+  commits after deleting its DocTypes, since v15 rolls back after `tearDownClass`.
+  (`core/doctype/file/file.py`, `utils.py`)
 
 "(backport #…)" commits in older history are from v14 and already in upstream v15.
 
