@@ -169,6 +169,16 @@ class TestToDo(FrappeTestCase):
 			todo.assigned_by_full_name, frappe.db.get_value("User", todo.assigned_by, "full_name")
 		)
 
+	def test_title_from_description(self):
+		todo = frappe.get_doc(
+			doctype="ToDo",
+			description="<p>Call <strong>back</strong></p><ol><li>first</li><li>second<br>line</li></ol>",
+		).insert()
+		self.assertEqual(todo.title, "Call back first second line")
+
+		todo = frappe.get_doc(doctype="ToDo", title="Own title", description="<p>a</p><p>b</p>").insert()
+		self.assertEqual(todo.title, "Own title")
+
 
 def create_new_todo(description, assigned_by):
 	todo = {"doctype": "ToDo", "description": description, "assigned_by": assigned_by}
