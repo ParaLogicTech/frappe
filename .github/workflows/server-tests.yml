@@ -54,6 +54,9 @@ jobs:
 
     strategy:
       fail-fast: false
+      matrix:
+        # Each job runs its share of the test files (--build-number of --total-builds)
+        container: [1, 2]
 
     services:
       mariadb:
@@ -145,7 +148,10 @@ jobs:
           DB: 'mariadb'
 
       - name: Run Tests
-        run: bench --site test_site run-parallel-tests --with-coverage
+        run: |
+          bench --site test_site run-parallel-tests --with-coverage \
+            --build-number ${{ matrix.container }} \
+            --total-builds ${{ strategy.job-total }}
         working-directory: /home/runner/frappe-bench
 
       # Bench runs commands from sites/, so that's where coverage.xml is written.
