@@ -1069,11 +1069,16 @@ class TestFile(FrappeTestCase):
 		note, file = self.insert_public_note_attachment("missing document.txt")
 		frappe.db.delete("Note", note.name)
 
+		frappe.clear_messages()
+		frappe.msgprint("an earlier message")
+
 		file.is_private = 1
 		file.save()
 
 		self.assertEqual(file.file_url, "/private/files/missing document.txt")
 		self.assertTrue(file.exists_on_disk())
+		self.assertEqual([m.get("message") for m in frappe.get_message_log()], ["an earlier message"])
+		frappe.clear_messages()
 
 	def test_zip_files_adds_a_repeated_file_once(self):
 		from frappe.core.doctype.file.file import File

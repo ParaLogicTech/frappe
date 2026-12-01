@@ -276,11 +276,13 @@ def check_write_permission(doctype: str | None = None, name: str | None = None):
 		frappe.has_permission(doctype, "write", throw=True)
 		return
 
+	message_count = len(frappe.local.message_log)
 	try:
 		doc = frappe.get_doc(doctype, name)
 	except frappe.DoesNotExistError:
 		# doc has not been inserted yet, name is set to "new-some-doctype"
 		# If doc inserts fine then only this attachment will be linked see file/utils.py:relink_mismatched_files
+		del frappe.local.message_log[message_count:]
 		frappe.new_doc(doctype).check_permission("write")
 		return
 

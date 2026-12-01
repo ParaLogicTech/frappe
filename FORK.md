@@ -247,6 +247,9 @@ Kept byte-identical to upstream.
   upstream leaves them pointing to the old URL. The moved file also gets a new name when another File already has
   that URL but its file is missing on disk; upstream checks the disk only, so that File then served this file. A File
   whose attached document is missing switches without updating a field; upstream raises DoesNotExistError.
+  When an attached document is missing, the file code drops only the messages that failed load added (also in
+  `add_comment_in_reference_doc`, `has_permission` and `handler.py` `check_write_permission`); upstream clears all
+  messages, the last one, or none.
   The attach-field update is its own method, `update_attached_to_field`, as in develop.
   (`core/doctype/file/file.py`, `utils.py`)
 - Private files are matched on their exact URL, from develop `4fb0101e44`, `f689148c65` and `c241b22db9`. The
