@@ -1070,7 +1070,7 @@ class TestFile(FrappeTestCase):
 		frappe.db.delete("Note", note.name)
 
 		frappe.clear_messages()
-		frappe.msgprint("an earlier message")
+		frappe.msgprint(_("an earlier message"))
 
 		file.is_private = 1
 		file.save()
