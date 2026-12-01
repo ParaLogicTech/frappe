@@ -1,11 +1,44 @@
 # Copyright (c) 2020, Frappe Technologies and Contributors
 # License: MIT. See LICENSE
 import frappe
-from frappe.desk.doctype.number_card.number_card import get_cards_for_user
+from frappe.desk.doctype.number_card.number_card import get_cards_for_user, get_result
 from frappe.tests.utils import FrappeTestCase
 
 
 class TestNumberCard(FrappeTestCase):
+	def get_user_result(self, function, fieldname):
+		doc = {"function": function, "document_type": "User", "aggregate_function_based_on": fieldname}
+		return get_result(doc, [["User", "name", "=", frappe.session.user]])
+
+	def test_get_result_aggregates_numeric_field(self):
+		frappe.set_user("Administrator")
+		self.assertEqual(self.get_user_result("Sum", "enabled"), 1)
+
+	def test_get_result_rejects_sql_expression(self):
+		frappe.set_user("Administrator")
+		for fieldname in ("length(name)", "ascii(substring(api_key,1,1))", "enabled) + (1", "name", ""):
+			with self.subTest(fieldname=fieldname), self.assertRaises(frappe.PermissionError):
+				self.get_user_result("Sum", fieldname)
+
+	def test_get_result_rejects_field_above_permlevel(self):
+		user = frappe.get_doc(
+			{
+				"doctype": "User",
+				"email": "test_number_card_permlevel@example.com",
+				"first_name": "Number Card",
+				"user_type": "System User",
+				"send_welcome_email": 0,
+			}
+		).insert(ignore_permissions=True)
+		self.addCleanup(frappe.delete_doc, "User", user.name, force=True, ignore_permissions=True)
+		self.addCleanup(frappe.set_user, "Administrator")
+
+		frappe.set_user(user.name)
+		self.assertEqual(self.get_user_result("Sum", "enabled"), 1)
+		# login_after is permlevel 1, which only System Manager can read
+		with self.assertRaises(frappe.PermissionError):
+			self.get_user_result("Sum", "login_after")
+
 	def test_link_search_hides_cards_from_blocked_modules(self):
 		user = "test2@example.com"
 		blocked_module = "Contacts"

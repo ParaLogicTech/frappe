@@ -183,21 +183,20 @@ class TestOverheadCalls(FrappeAPITestCase):
 	BASE_SQL_CALLS = 2  # rollback + begin
 
 	def test_ping_overheads(self):
-		self.get(self.method("ping"), {"sid": "Guest"})
+		self.TEST_CLIENT.delete_cookie("sid")  # measure a Guest request
+		self.get(self.method("ping"))
 		with self.assertRedisCallCounts(13), self.assertQueryCount(self.BASE_SQL_CALLS):
-			self.get(self.method("ping"), {"sid": "Guest"})
+			self.get(self.method("ping"))
 
 	def test_list_view_overheads(self):
-		sid = self.sid
-		self.get(self.resource("ToDo"), {"sid": sid})
-		self.get(self.resource("ToDo"), {"sid": sid})
+		self.get(self.resource("ToDo"))
+		self.get(self.resource("ToDo"))
 		with self.assertRedisCallCounts(24), self.assertQueryCount(self.BASE_SQL_CALLS + 1):
-			self.get(self.resource("ToDo"), {"sid": sid})
+			self.get(self.resource("ToDo"))
 
 	def test_get_doc_overheads(self):
-		sid = self.sid
 		tables = len(frappe.get_meta("User").get_table_fields())
-		self.get(self.resource("User", "Administrator"), {"sid": sid})
-		self.get(self.resource("User", "Administrator"), {"sid": sid})
+		self.get(self.resource("User", "Administrator"))
+		self.get(self.resource("User", "Administrator"))
 		with self.assertRedisCallCounts(19), self.assertQueryCount(self.BASE_SQL_CALLS + 1 + tables):
-			self.get(self.resource("User", "Administrator"), {"sid": sid})
+			self.get(self.resource("User", "Administrator"))

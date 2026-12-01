@@ -209,6 +209,22 @@ def generate_csrf_token():
 		frappe.local.session_obj.update(force=True)
 
 
+def get_requested_sid() -> str:
+	"""Return the session id this request resumes, from the `sid` cookie only.
+
+	Upstream also accepts a `sid` URL or form value, which leaks into browser history, Referer headers and
+	access logs. `login_via_token` hands over its session in `frappe.local.flags` instead.
+	"""
+	if login_token_sid := frappe.local.flags.login_token_sid:
+		return login_token_sid
+
+	request = getattr(frappe.local, "request", None)
+	if request is None:
+		return "Guest"
+
+	return unquote(request.cookies.get("sid", "Guest"))
+
+
 class Session:
 	__slots__ = ("_update_in_cache", "data", "full_name", "sid", "time_diff", "user", "user_type")
 
@@ -221,7 +237,7 @@ class Session:
 		session_end: str | None = None,
 		audit_user: str | None = None,
 	):
-		self.sid = cstr(frappe.form_dict.get("sid") or unquote(frappe.request.cookies.get("sid", "Guest")))
+		self.sid = cstr(get_requested_sid())
 		self.user = user
 		self.user_type = user_type
 		self.full_name = full_name

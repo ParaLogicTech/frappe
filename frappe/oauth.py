@@ -1,6 +1,7 @@
 import base64
 import datetime
 import hashlib
+import hmac
 import re
 from urllib.parse import urljoin, urlparse
 
@@ -93,6 +94,37 @@ class OAuthWebRequestValidator(RequestValidator):
 		frappe.db.commit()
 
 	def authenticate_client(self, request: Request, *args, **kwargs) -> bool | None:
+		"""Authenticate the client of a token request by its client_secret.
+
+		Token requests (any grant type) must send client_secret in the body. HTTP Basic client
+		credentials aren't supported: frappe reads a Basic header as API key authentication.
+		A refresh request without client_id is matched to the client of its refresh token, and still
+		needs that client's secret. Revocation has no grant type and keeps identifying the client by
+		the token alone: whoever holds a token may give it up.
+		"""
+		if not request.grant_type:
+			return self.load_client_from_request(request)
+
+		client_id, client_secret = request.client_id, request.client_secret
+		if not client_id and request.refresh_token:
+			client_id = frappe.db.get_value(
+				"OAuth Bearer Token", {"refresh_token": request.refresh_token}, "client"
+			)
+
+		if not client_id or not client_secret:
+			return False
+
+		stored_secret = frappe.db.get_value("OAuth Client", client_id, "client_secret")
+		if not stored_secret or not hmac.compare_digest(
+			client_secret.encode("utf-8"), stored_secret.encode("utf-8")
+		):
+			return False
+
+		request.client_id = client_id
+		request.client = frappe.get_doc("OAuth Client", client_id).as_dict()
+		return True
+
+	def load_client_from_request(self, request: Request) -> bool | None:
 		"""
 		Loads the client based on request parameters and sets in oauth request.
 		Returns True on success, None on error.
