@@ -214,6 +214,7 @@ class TestOAuth20(FrappeRequestTestCase):
 				"code": auth_code,
 				"redirect_uri": self.redirect_uri,
 				"client_id": self.client_id,
+				"client_secret": self.client_secret,
 				"scope": self.scope,
 			},
 		)
@@ -265,6 +266,7 @@ class TestOAuth20(FrappeRequestTestCase):
 				"code": auth_code,
 				"redirect_uri": self.redirect_uri,
 				"client_id": self.client_id,
+				"client_secret": self.client_secret,
 				"scope": self.scope,
 				"code_verifier": "420",
 			},
@@ -312,6 +314,7 @@ class TestOAuth20(FrappeRequestTestCase):
 				"code": auth_code,
 				"redirect_uri": self.redirect_uri,
 				"client_id": self.client_id,
+				"client_secret": self.client_secret,
 			},
 		)
 
@@ -332,6 +335,74 @@ class TestOAuth20(FrappeRequestTestCase):
 			check_valid_openid_response(access_token=bearer_token.get("access_token"), client=self)
 		)
 
+	def _get_auth_code(self):
+		update_client_for_auth_code_grant(self.client_id)
+		self.TEST_CLIENT.set_cookie(key="sid", value=self.sid)
+		resp = self.get(
+			"/api/method/frappe.integrations.oauth2.authorize",
+			{
+				"client_id": self.client_id,
+				"scope": self.scope,
+				"response_type": "code",
+				"redirect_uri": self.redirect_uri,
+			},
+			follow_redirects=True,
+		)
+		return parse_qs(resp.request.environ["QUERY_STRING"])["code"][0]
+
+	def _request_token(self, data, headers=None):
+		return self.post(
+			"/api/method/frappe.integrations.oauth2.get_token",
+			headers={**self.form_header, **(headers or {})},
+			data=data,
+		)
+
+	def test_token_request_requires_client_secret(self):
+		for client_secret in (None, "", "wrong_secret", self.client_secret + "x"):
+			with self.subTest(client_secret=client_secret):
+				data = {
+					"grant_type": "authorization_code",
+					"code": self._get_auth_code(),
+					"redirect_uri": self.redirect_uri,
+					"client_id": self.client_id,
+				}
+				if client_secret is not None:
+					data["client_secret"] = client_secret
+
+				token_response = self._request_token(data)
+				self.assertEqual(token_response.status_code, 400)
+				self.assertEqual(token_response.json.get("error"), "invalid_client")
+				self.assertFalse(token_response.json.get("access_token"))
+
+	def test_refresh_token_requires_client_secret(self):
+		bearer_token = self._request_token(
+			{
+				"grant_type": "authorization_code",
+				"code": self._get_auth_code(),
+				"redirect_uri": self.redirect_uri,
+				"client_id": self.client_id,
+				"client_secret": self.client_secret,
+			}
+		).json
+		refresh_token = bearer_token["refresh_token"]
+
+		for data in (
+			{"grant_type": "refresh_token", "refresh_token": refresh_token},
+			{"grant_type": "refresh_token", "refresh_token": refresh_token, "client_id": self.client_id},
+			{"grant_type": "refresh_token", "refresh_token": refresh_token, "client_secret": "wrong_secret"},
+		):
+			with self.subTest(data=data):
+				self.assertEqual(self._request_token(data).json.get("error"), "invalid_client")
+
+		token_response = self._request_token(
+			{
+				"grant_type": "refresh_token",
+				"refresh_token": refresh_token,
+				"client_secret": self.client_secret,
+			}
+		)
+		self.assertTrue(token_response.json.get("access_token"))
+
 	def test_resource_owner_password_credentials_grant_is_rejected(self):
 		client = frappe.get_doc("OAuth Client", self.client_id)
 		client.grant_type = "Authorization Code"
@@ -348,6 +419,7 @@ class TestOAuth20(FrappeRequestTestCase):
 				"username": "test@example.com",
 				"password": "Eastern_43A1W",
 				"client_id": self.client_id,
+				"client_secret": self.client_secret,
 				"scope": self.scope,
 			},
 			headers=self.form_header,
@@ -428,6 +500,7 @@ class TestOAuth20(FrappeRequestTestCase):
 					"code": auth_code,
 					"redirect_uri": self.redirect_uri,
 					"client_id": self.client_id,
+					"client_secret": self.client_secret,
 					"scope": self.scope,
 				}
 			),
