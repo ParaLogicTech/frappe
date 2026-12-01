@@ -875,6 +875,8 @@ class TestDBQuery(FrappeTestCase):
 			"utf(module), name",
 			"concat(module, ''), name",
 			"coalesce(xyz(module, 'Core'), 0)",
+			"case when 1=1 then name else module end",
+			"CASE module WHEN 'Core' THEN name ELSE module END",
 		)
 		for order_by in blocked_order_bys:
 			with self.assertRaises(frappe.ValidationError):
