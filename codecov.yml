@@ -1,5 +1,8 @@
 codecov:
   require_ci_to_pass: yes
+  # Each of the 2 test jobs uploads a part of the coverage: wait for both before reporting
+  notify:
+    after_n_builds: 2
 
 coverage:
   range: 60..90
