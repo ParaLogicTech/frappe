@@ -1020,17 +1020,13 @@ class TestFile(FrappeTestCase):
 			"content",
 		)
 
-	def test_toggle_is_private_updates_timeline_links(self):
+	def test_toggle_is_private_updates_timeline_link(self):
 		note, file = self.insert_public_note_attachment("timeline check.txt")
-		other_note = frappe.get_doc(doctype="Note", title=frappe.generate_hash(), public=1).insert()
-		self.addCleanup(other_note.delete)
-		other_note.add_comment("Attachment", "<a href='/files/timeline%20check.txt'>timeline check.txt</a>")
 
 		file.is_private = 1
 		file.save()
 
 		self.assertIn('href="/private/files/timeline%20check.txt"', self.get_attachment_comment(note))
-		self.assertIn('href="/private/files/timeline%20check.txt"', self.get_attachment_comment(other_note))
 
 	def test_toggle_is_private_keeps_other_timeline_links_when_file_is_copied(self):
 		note, file = self.insert_public_note_attachment("timeline copy.txt")

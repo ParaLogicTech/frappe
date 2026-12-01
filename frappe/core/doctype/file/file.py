@@ -11,6 +11,7 @@ import zipfile
 from urllib.parse import quote, unquote
 
 from PIL import Image, ImageFile, ImageOps
+from pypika.functions import Cast
 
 import frappe
 from frappe import _
@@ -474,8 +475,7 @@ class File(Document):
 			)
 			updated_file_url = f"{url_starts_with}{target_file_name}"
 
-		copied = self.url_used_by_other_files()
-		if copied:
+		if self.url_used_by_other_files():
 			shutil.copy2(source, target)
 		else:
 			shutil.move(source, target)
@@ -483,7 +483,7 @@ class File(Document):
 		frappe.db.after_rollback.add(self.on_rollback)
 
 		self.file_url = updated_file_url
-		self.update_attachment_comments(old_file_url, all_documents=not copied)
+		self.update_attachment_comments(old_file_url)
 		self.update_attached_to_field(old_file_url)
 
 	def update_attached_to_field(self, old_file_url):
@@ -772,16 +772,10 @@ class File(Document):
 			title=_("Protected File"),
 		)
 
-	def update_attachment_comments(self, old_file_url: str, all_documents: bool = False):
-		"""Point timeline entries ("... attached file.pdf") at the file's new URL.
-
-		Only the entries on this File's document, unless the old URL no longer exists: then any document's.
-		"""
-		filters = {"comment_type": "Attachment"}
-		if not all_documents:
-			if not self.attached_to_doctype or not self.attached_to_name:
-				return
-			filters.update(reference_doctype=self.attached_to_doctype, reference_name=self.attached_to_name)
+	def update_attachment_comments(self, old_file_url: str):
+		"""Point the document's timeline entries ("... attached file.pdf") at the file's new URL."""
+		if not self.attached_to_doctype or not self.attached_to_name:
+			return
 
 		# create_attachment_record writes the URL percent-encoded
 		replacements = {
@@ -792,7 +786,11 @@ class File(Document):
 		}
 		comments = frappe.get_all(
 			"Comment",
-			filters=filters,
+			filters={
+				"comment_type": "Attachment",
+				"reference_doctype": self.attached_to_doctype,
+				"reference_name": self.attached_to_name,
+			},
 			or_filters=[["content", "like", f"%{old}%"] for old in replacements],
 			fields=["name", "content"],
 		)
@@ -811,10 +809,17 @@ class File(Document):
 
 		The database compares text without case, but URLs that differ only in case are different files.
 		"""
-		files = frappe.get_all(
-			"File", filters={"file_url": self.file_url, "name": ["!=", self.name]}, pluck="file_url"
+		File = frappe.qb.DocType("File")
+		query = (
+			frappe.qb.from_(File)
+			.select(File.name)
+			.where(File.file_url == self.file_url)
+			.where(File.name != self.name)
+			.limit(1)
 		)
-		return self.file_url in files
+		if frappe.db.db_type == "mariadb":
+			query = query.where(Cast(File.file_url, "BINARY") == self.file_url)
+		return bool(query.run())
 
 	def _delete_file_on_disk(self):
 		"""If no other row references this specific physical file, delete it."""

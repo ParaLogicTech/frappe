@@ -243,8 +243,8 @@ Kept byte-identical to upstream.
   another File shares the URL, for the move and for deleting from disk, is checked on the exact URL
   (`url_used_by_other_files`). Upstream's check ignores case, so a File whose URL differed only in case made the move
   copy the file and leave the public original behind, and kept a deleted File's data on disk. Fork additions to the
-  switch: the document's timeline entries ("… attached file.pdf") get the new URL, and so do other documents' when
-  the old URL no longer exists (`update_attachment_comments`); upstream leaves them pointing to the old URL. A File
+  switch: the document's timeline entries ("… attached file.pdf") get the new URL (`update_attachment_comments`);
+  upstream leaves them pointing to the old URL. A File
   whose attached document is missing switches without updating a field; upstream raises DoesNotExistError.
   The attach-field update is its own method, `update_attached_to_field`, as in develop.
   (`core/doctype/file/file.py`, `utils.py`)
