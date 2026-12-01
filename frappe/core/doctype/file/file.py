@@ -474,14 +474,20 @@ class File(Document):
 			)
 			updated_file_url = f"{url_starts_with}{target_file_name}"
 
-		other_refs_exist = frappe.db.exists(
-			"File",
-			{
-				"file_url": self.file_url,
-				"name": ["!=", self.name],
-			},
-		)
-		if other_refs_exist:
+		if self.url_used_by_other_files(updated_file_url):
+			# another File claims that URL although its file is missing on disk; taking the URL would give that
+			# File this file's content
+			target_file_name = generate_file_name(
+				name=get_file_name(file_name), is_private=cint(self.is_private)
+			)
+			target = Path(
+				frappe.get_site_path(
+					"private" if cint(self.is_private) else "public", "files", target_file_name
+				)
+			)
+			updated_file_url = f"{url_starts_with}{target_file_name}"
+
+		if self.url_used_by_other_files():
 			shutil.copy2(source, target)
 		else:
 			shutil.move(source, target)
@@ -489,7 +495,10 @@ class File(Document):
 		frappe.db.after_rollback.add(self.on_rollback)
 
 		self.file_url = updated_file_url
+		self.update_attachment_comments(old_file_url)
+		self.update_attached_to_field(old_file_url)
 
+	def update_attached_to_field(self, old_file_url):
 		if (
 			not self.attached_to_doctype
 			or not self.attached_to_name
@@ -543,7 +552,12 @@ class File(Document):
 		if self.attached_to_field:
 			return True
 
-		reference_dict = frappe.get_doc(self.attached_to_doctype, self.attached_to_name).as_dict()
+		try:
+			reference_dict = frappe.get_doc(self.attached_to_doctype, self.attached_to_name).as_dict()
+		except DoesNotExistError:
+			# the document was deleted, or its name was stored wrongly: there's no field to update
+			frappe.clear_last_message()
+			return False
 
 		for key, value in reference_dict.items():
 			if value == old_file_url:
@@ -770,16 +784,61 @@ class File(Document):
 			title=_("Protected File"),
 		)
 
+	def update_attachment_comments(self, old_file_url: str):
+		"""Point the document's timeline entries ("... attached file.pdf") at the file's new URL."""
+		if not self.attached_to_doctype or not self.attached_to_name:
+			return
+
+		# create_attachment_record writes the URL percent-encoded
+		replacements = {
+			quote(frappe.safe_encode(old_file_url), safe="/:"): quote(
+				frappe.safe_encode(self.file_url), safe="/:"
+			),
+			old_file_url: self.file_url,
+		}
+		comments = frappe.get_all(
+			"Comment",
+			filters={
+				"comment_type": "Attachment",
+				"reference_doctype": self.attached_to_doctype,
+				"reference_name": self.attached_to_name,
+			},
+			or_filters=[["content", "like", f"%{old}%"] for old in replacements],
+			fields=["name", "content"],
+		)
+		for comment in comments:
+			content = comment.content
+			for old, new in replacements.items():
+				# match the URL only as a whole quoted href, so a longer URL that starts with it is left alone
+				content = re.sub(
+					rf"([\"']){re.escape(old)}\1", lambda m, new=new: f"{m[1]}{new}{m[1]}", content
+				)
+			if content != comment.content:
+				frappe.db.set_value("Comment", comment.name, "content", content, update_modified=False)
+
+	def url_used_by_other_files(self, file_url: str | None = None) -> bool:
+		"""Whether another File points to this exact URL (this File's own by default).
+
+		The database compares text without case, but URLs that differ only in case are different files.
+		"""
+		from pypika.functions import Cast
+
+		file_url = file_url or self.file_url
+		File = frappe.qb.DocType("File")
+		query = (
+			frappe.qb.from_(File)
+			.select(File.name)
+			.where(File.file_url == file_url)
+			.where(File.name != self.name)
+			.limit(1)
+		)
+		if frappe.db.db_type == "mariadb":
+			query = query.where(Cast(File.file_url, "BINARY") == file_url)
+		return bool(query.run())
+
 	def _delete_file_on_disk(self):
 		"""If no other row references this specific physical file, delete it."""
-		on_disk_file_not_shared = self.content_hash and not frappe.get_all(
-			"File",
-			filters={
-				"file_url": self.file_url,
-				"name": ["!=", self.name],
-			},
-			limit=1,
-		)
+		on_disk_file_not_shared = self.content_hash and not self.url_used_by_other_files()
 		if on_disk_file_not_shared:
 			self.delete_file_data_content()
 		else:
@@ -1095,7 +1154,7 @@ class File(Document):
 				doc = frappe.get_doc(self.attached_to_doctype, self.attached_to_name)
 				doc.add_comment(comment_type, text)
 			except frappe.DoesNotExistError:
-				frappe.clear_messages()
+				frappe.clear_last_message()
 
 	def set_is_private(self):
 		if self.file_url:

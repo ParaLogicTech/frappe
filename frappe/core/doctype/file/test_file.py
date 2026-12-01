@@ -949,6 +949,137 @@ class TestFile(FrappeTestCase):
 		self.assertFalse(frappe.db.exists("File", upper.name))
 		self.assertTrue(frappe.db.exists("File", lower.name))
 
+	def insert_public_case_variant_files(self):
+		# files are deleted from disk only after a commit, which tests don't do
+		for file_name in ("CaseMove.txt", "casemove.txt"):
+			for is_private in (0, 1):
+				self.addCleanup(
+					lambda path: os.path.exists(path) and os.remove(path),
+					get_files_path(file_name, is_private=is_private),
+				)
+
+		files = []
+		for file_name in ("CaseMove.txt", "casemove.txt"):
+			file = frappe.get_doc(
+				doctype="File",
+				file_name=file_name,
+				content=f"{file_name} {frappe.generate_hash()}",
+				is_private=0,
+			).insert()
+			self.addCleanup(frappe.delete_doc, "File", file.name, force=True, ignore_permissions=True)
+			self.assertEqual(file.file_url, f"/files/{file_name}")
+			files.append(file)
+		return files
+
+	def test_toggle_is_private_moves_file_when_another_url_differs_only_in_case(self):
+		upper, lower = self.insert_public_case_variant_files()
+
+		lower.is_private = 1
+		lower.save()
+
+		self.assertEqual(lower.file_url, "/private/files/casemove.txt")
+		self.assertFalse(os.path.exists(get_files_path("casemove.txt")))
+		self.assertTrue(os.path.exists(get_files_path("casemove.txt", is_private=1)))
+		self.assertTrue(upper.exists_on_disk())
+
+	def test_delete_removes_file_when_another_url_differs_only_in_case(self):
+		upper, lower = self.insert_public_case_variant_files()
+
+		lower.delete()
+		lower._delete_file_on_disk()
+
+		self.assertFalse(os.path.exists(get_files_path("casemove.txt")))
+		self.assertTrue(upper.exists_on_disk())
+
+	def insert_public_note_attachment(self, file_name, **fields):
+		# files are deleted from disk only after a commit, which tests don't do
+		for is_private in (0, 1):
+			self.addCleanup(
+				lambda path: os.path.exists(path) and os.remove(path),
+				get_files_path(file_name, is_private=is_private),
+			)
+
+		note = frappe.get_doc(doctype="Note", title=frappe.generate_hash(), public=1).insert()
+		self.addCleanup(frappe.delete_doc, "Note", note.name, force=True)
+		file = frappe.get_doc(
+			doctype="File",
+			file_name=file_name,
+			content=frappe.generate_hash(),
+			is_private=0,
+			attached_to_doctype="Note",
+			attached_to_name=note.name,
+			**fields,
+		).insert()
+		self.addCleanup(frappe.delete_doc, "File", file.name, force=True, ignore_permissions=True)
+		return note, file
+
+	def get_attachment_comment(self, note):
+		return frappe.db.get_value(
+			"Comment",
+			{"comment_type": "Attachment", "reference_doctype": "Note", "reference_name": note.name},
+			"content",
+		)
+
+	def test_toggle_is_private_updates_timeline_link(self):
+		note, file = self.insert_public_note_attachment("timeline check.txt")
+
+		file.is_private = 1
+		file.save()
+
+		self.assertIn('href="/private/files/timeline%20check.txt"', self.get_attachment_comment(note))
+
+	def test_toggle_is_private_keeps_other_timeline_links_when_file_is_copied(self):
+		note, file = self.insert_public_note_attachment("timeline copy.txt")
+		other_note = frappe.get_doc(doctype="Note", title=frappe.generate_hash(), public=1).insert()
+		self.addCleanup(other_note.delete)
+		shared = frappe.get_doc(
+			doctype="File",
+			file_url=file.file_url,
+			attached_to_doctype="Note",
+			attached_to_name=other_note.name,
+		).insert()
+		self.addCleanup(frappe.delete_doc, "File", shared.name, force=True, ignore_permissions=True)
+
+		file.is_private = 1
+		file.save()
+
+		self.assertIn('href="/private/files/timeline%20copy.txt"', self.get_attachment_comment(note))
+		self.assertIn('href="/files/timeline%20copy.txt"', self.get_attachment_comment(other_note))
+
+	def test_toggle_is_private_does_not_take_a_url_another_file_claims(self):
+		_note, file = self.insert_public_note_attachment("claimed name.txt")
+		orphan = frappe.new_doc("File")
+		orphan.update(
+			{"file_name": "claimed name.txt", "file_url": "/private/files/claimed name.txt", "is_private": 1}
+		)
+		orphan.set_new_name()
+		orphan.db_insert()
+		self.assertFalse(orphan.exists_on_disk())
+
+		file.is_private = 1
+		file.save()
+
+		self.assertNotEqual(file.file_url, "/private/files/claimed name.txt")
+		self.assertTrue(file.file_url.startswith("/private/files/claimed name"))
+		self.assertTrue(file.exists_on_disk())
+		self.assertFalse(orphan.exists_on_disk())
+		self.addCleanup(lambda path: os.path.exists(path) and os.remove(path), file.get_full_path())
+
+	def test_toggle_is_private_when_attached_document_is_missing(self):
+		note, file = self.insert_public_note_attachment("missing document.txt")
+		frappe.db.delete("Note", note.name)
+
+		frappe.clear_messages()
+		frappe.msgprint(_("an earlier message"))
+
+		file.is_private = 1
+		file.save()
+
+		self.assertEqual(file.file_url, "/private/files/missing document.txt")
+		self.assertTrue(file.exists_on_disk())
+		self.assertEqual([m.get("message") for m in frappe.get_message_log()], ["an earlier message"])
+		frappe.clear_messages()
+
 	def test_zip_files_adds_a_repeated_file_once(self):
 		from frappe.core.doctype.file.file import File
 
