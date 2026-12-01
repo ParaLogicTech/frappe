@@ -260,6 +260,9 @@ how under **Differs from upstream**.
   file. `c241b22db9`'s change to the Typst PDF emitter isn't ported (v15 has none).
   (`core/doctype/file/file.py`, `utils.py`)
 - Full-length OAuth client secrets, from develop `561bd9925e`. (`integrations/doctype/oauth_client/oauth_client.py`)
+- Webhook tests mock the request their sample webhook sends instead of sleeping through its retries, from develop
+  `e137e36180`. **Differs from upstream:** imports `timeout` from `frappe.tests.utils`, its v15 location.
+  (`integrations/doctype/webhook/test_webhook.py`)
 
 "(backport #…)" commits in older history are from v14 and already in upstream v15.
 
