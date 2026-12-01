@@ -8,6 +8,7 @@ import frappe
 from frappe import _
 from frappe.boot import get_allowed_report_names
 from frappe.config import get_modules_from_all_apps_for_user
+from frappe.model import numeric_fieldtypes
 from frappe.model.document import Document
 from frappe.model.naming import append_number_if_name_exists
 from frappe.modules.export_file import export_to_files
@@ -144,7 +145,8 @@ def get_result(
 	if function == "count":
 		fields = [f"{function}(*) as result"]
 	else:
-		fields = [f"{function}({doc.aggregate_function_based_on}) as result"]
+		validate_aggregate_field(doc.document_type, doc.aggregate_function_based_on, doc.parent_document_type)
+		fields = [f"{function}(`{doc.aggregate_function_based_on}`) as result"]
 
 	if not filters:
 		filters = []
@@ -164,6 +166,24 @@ def get_result(
 	number = res[0]["result"] if res else 0
 
 	return flt(number)
+
+
+def validate_aggregate_field(doctype: str, fieldname: str, parent_doctype: str | None = None):
+	"""Allow only a numeric field the user may read: `doc` comes from the client, so the field is untrusted
+	and would otherwise be put into the query as an SQL expression."""
+	meta = frappe.get_meta(doctype)
+	df = meta.get_field(fieldname) if fieldname else None
+	if (
+		not df
+		or df.fieldtype not in (*numeric_fieldtypes, "Duration")
+		or fieldname not in meta.get_permitted_fieldnames(parenttype=parent_doctype)
+	):
+		frappe.throw(
+			_("{0} is not a valid field for {1}").format(
+				frappe.bold(fieldname), _("Aggregate Function Based On")
+			),
+			frappe.PermissionError,
+		)
 
 
 @frappe.whitelist()
