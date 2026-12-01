@@ -11,7 +11,6 @@ import zipfile
 from urllib.parse import quote, unquote
 
 from PIL import Image, ImageFile, ImageOps
-from pypika.functions import Cast
 
 import frappe
 from frappe import _
@@ -822,6 +821,8 @@ class File(Document):
 
 		The database compares text without case, but URLs that differ only in case are different files.
 		"""
+		from pypika.functions import Cast
+
 		file_url = file_url or self.file_url
 		File = frappe.qb.DocType("File")
 		query = (
