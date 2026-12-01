@@ -552,13 +552,11 @@ class File(Document):
 		if self.attached_to_field:
 			return True
 
-		message_count = len(frappe.local.message_log)
 		try:
 			reference_dict = frappe.get_doc(self.attached_to_doctype, self.attached_to_name).as_dict()
 		except DoesNotExistError:
-			# the document was deleted, or its name was stored wrongly: there's no field to update.
-			# Drop only the messages the failed load added, not ones queued earlier in the request
-			del frappe.local.message_log[message_count:]
+			# the document was deleted, or its name was stored wrongly: there's no field to update
+			frappe.clear_last_message()
 			return False
 
 		for key, value in reference_dict.items():
@@ -1152,12 +1150,11 @@ class File(Document):
 
 	def add_comment_in_reference_doc(self, comment_type, text):
 		if self.attached_to_doctype and self.attached_to_name:
-			message_count = len(frappe.local.message_log)
 			try:
 				doc = frappe.get_doc(self.attached_to_doctype, self.attached_to_name)
 				doc.add_comment(comment_type, text)
 			except frappe.DoesNotExistError:
-				del frappe.local.message_log[message_count:]
+				frappe.clear_last_message()
 
 	def set_is_private(self):
 		if self.file_url:
@@ -1280,13 +1277,12 @@ def has_permission(doc, ptype=None, user=None, debug=False):
 		attached_to_doctype = doc.attached_to_doctype
 		attached_to_name = doc.attached_to_name
 
-		message_count = len(frappe.local.message_log)
 		try:
 			ref_doc = frappe.get_doc(attached_to_doctype, attached_to_name)
 		except (ModuleNotFoundError, ImportError):
 			return False
 		except frappe.DoesNotExistError:
-			del frappe.local.message_log[message_count:]
+			frappe.clear_last_message()
 			return False
 
 		if ptype in ["write", "create", "delete"]:
