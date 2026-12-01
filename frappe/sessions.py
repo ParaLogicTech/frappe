@@ -218,7 +218,11 @@ def get_requested_sid() -> str:
 	if login_token_sid := frappe.local.flags.login_token_sid:
 		return login_token_sid
 
-	return unquote(frappe.request.cookies.get("sid", "Guest"))
+	request = getattr(frappe.local, "request", None)
+	if request is None:
+		return "Guest"
+
+	return unquote(request.cookies.get("sid", "Guest"))
 
 
 class Session:
