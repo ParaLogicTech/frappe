@@ -475,6 +475,19 @@ class File(Document):
 			)
 			updated_file_url = f"{url_starts_with}{target_file_name}"
 
+		if self.url_used_by_other_files(updated_file_url):
+			# another File claims that URL although its file is missing on disk; taking the URL would give that
+			# File this file's content
+			target_file_name = generate_file_name(
+				name=get_file_name(file_name), is_private=cint(self.is_private)
+			)
+			target = Path(
+				frappe.get_site_path(
+					"private" if cint(self.is_private) else "public", "files", target_file_name
+				)
+			)
+			updated_file_url = f"{url_starts_with}{target_file_name}"
+
 		if self.url_used_by_other_files():
 			shutil.copy2(source, target)
 		else:
@@ -804,21 +817,22 @@ class File(Document):
 			if content != comment.content:
 				frappe.db.set_value("Comment", comment.name, "content", content, update_modified=False)
 
-	def url_used_by_other_files(self) -> bool:
-		"""Whether another File points to this exact URL.
+	def url_used_by_other_files(self, file_url: str | None = None) -> bool:
+		"""Whether another File points to this exact URL (this File's own by default).
 
 		The database compares text without case, but URLs that differ only in case are different files.
 		"""
+		file_url = file_url or self.file_url
 		File = frappe.qb.DocType("File")
 		query = (
 			frappe.qb.from_(File)
 			.select(File.name)
-			.where(File.file_url == self.file_url)
+			.where(File.file_url == file_url)
 			.where(File.name != self.name)
 			.limit(1)
 		)
 		if frappe.db.db_type == "mariadb":
-			query = query.where(Cast(File.file_url, "BINARY") == self.file_url)
+			query = query.where(Cast(File.file_url, "BINARY") == file_url)
 		return bool(query.run())
 
 	def _delete_file_on_disk(self):

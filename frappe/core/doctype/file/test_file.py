@@ -1046,6 +1046,25 @@ class TestFile(FrappeTestCase):
 		self.assertIn('href="/private/files/timeline%20copy.txt"', self.get_attachment_comment(note))
 		self.assertIn('href="/files/timeline%20copy.txt"', self.get_attachment_comment(other_note))
 
+	def test_toggle_is_private_does_not_take_a_url_another_file_claims(self):
+		_note, file = self.insert_public_note_attachment("claimed name.txt")
+		orphan = frappe.new_doc("File")
+		orphan.update(
+			{"file_name": "claimed name.txt", "file_url": "/private/files/claimed name.txt", "is_private": 1}
+		)
+		orphan.set_new_name()
+		orphan.db_insert()
+		self.assertFalse(orphan.exists_on_disk())
+
+		file.is_private = 1
+		file.save()
+
+		self.assertNotEqual(file.file_url, "/private/files/claimed name.txt")
+		self.assertTrue(file.file_url.startswith("/private/files/claimed name"))
+		self.assertTrue(file.exists_on_disk())
+		self.assertFalse(orphan.exists_on_disk())
+		self.addCleanup(lambda path: os.path.exists(path) and os.remove(path), file.get_full_path())
+
 	def test_toggle_is_private_when_attached_document_is_missing(self):
 		note, file = self.insert_public_note_attachment("missing document.txt")
 		frappe.db.delete("Note", note.name)
