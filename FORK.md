@@ -239,7 +239,14 @@ Kept byte-identical to upstream.
   `9ae53512a6`'s `file.py` change is ported: the fork already links child-table attachments to the parent its own
   way (`utils.py` `attach_files_to_document`). From `2c197b9f73` and `47493e8354`: deleting a File removes its data
   from disk only after the transaction commits. Tests use v15's `FrappeTestCase`; the child-table test class
-  commits after deleting its DocTypes, since v15 rolls back after `tearDownClass`.
+  commits after deleting its DocTypes, since v15 rolls back after `tearDownClass`. **Not byte-identical:** whether
+  another File shares the URL, for the move and for deleting from disk, is checked on the exact URL
+  (`url_used_by_other_files`). Upstream's check ignores case, so a File whose URL differed only in case made the move
+  copy the file and leave the public original behind, and kept a deleted File's data on disk. Fork additions to the
+  switch: the document's timeline entries ("… attached file.pdf") get the new URL, and so do other documents' when
+  the old URL no longer exists (`update_attachment_comments`); upstream leaves them pointing to the old URL. A File
+  whose attached document is missing switches without updating a field; upstream raises DoesNotExistError.
+  The attach-field update is its own method, `update_attached_to_field`, as in develop.
   (`core/doctype/file/file.py`, `utils.py`)
 - Private files are matched on their exact URL, from develop `4fb0101e44`, `f689148c65` and `c241b22db9`. The
   database compares `file_url` regardless of case while files on disk are case-sensitive, so a user's own File

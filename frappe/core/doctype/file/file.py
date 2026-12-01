@@ -474,14 +474,8 @@ class File(Document):
 			)
 			updated_file_url = f"{url_starts_with}{target_file_name}"
 
-		other_refs_exist = frappe.db.exists(
-			"File",
-			{
-				"file_url": self.file_url,
-				"name": ["!=", self.name],
-			},
-		)
-		if other_refs_exist:
+		copied = self.url_used_by_other_files()
+		if copied:
 			shutil.copy2(source, target)
 		else:
 			shutil.move(source, target)
@@ -489,7 +483,10 @@ class File(Document):
 		frappe.db.after_rollback.add(self.on_rollback)
 
 		self.file_url = updated_file_url
+		self.update_attachment_comments(old_file_url, all_documents=not copied)
+		self.update_attached_to_field(old_file_url)
 
+	def update_attached_to_field(self, old_file_url):
 		if (
 			not self.attached_to_doctype
 			or not self.attached_to_name
@@ -543,7 +540,12 @@ class File(Document):
 		if self.attached_to_field:
 			return True
 
-		reference_dict = frappe.get_doc(self.attached_to_doctype, self.attached_to_name).as_dict()
+		try:
+			reference_dict = frappe.get_doc(self.attached_to_doctype, self.attached_to_name).as_dict()
+		except DoesNotExistError:
+			# the document was deleted, or its name was stored wrongly: there's no field to update
+			frappe.clear_messages()
+			return False
 
 		for key, value in reference_dict.items():
 			if value == old_file_url:
@@ -770,16 +772,53 @@ class File(Document):
 			title=_("Protected File"),
 		)
 
+	def update_attachment_comments(self, old_file_url: str, all_documents: bool = False):
+		"""Point timeline entries ("... attached file.pdf") at the file's new URL.
+
+		Only the entries on this File's document, unless the old URL no longer exists: then any document's.
+		"""
+		filters = {"comment_type": "Attachment"}
+		if not all_documents:
+			if not self.attached_to_doctype or not self.attached_to_name:
+				return
+			filters.update(reference_doctype=self.attached_to_doctype, reference_name=self.attached_to_name)
+
+		# create_attachment_record writes the URL percent-encoded
+		replacements = {
+			quote(frappe.safe_encode(old_file_url), safe="/:"): quote(
+				frappe.safe_encode(self.file_url), safe="/:"
+			),
+			old_file_url: self.file_url,
+		}
+		comments = frappe.get_all(
+			"Comment",
+			filters=filters,
+			or_filters=[["content", "like", f"%{old}%"] for old in replacements],
+			fields=["name", "content"],
+		)
+		for comment in comments:
+			content = comment.content
+			for old, new in replacements.items():
+				# match the URL only as a whole quoted href, so a longer URL that starts with it is left alone
+				content = re.sub(
+					rf"([\"']){re.escape(old)}\1", lambda m, new=new: f"{m[1]}{new}{m[1]}", content
+				)
+			if content != comment.content:
+				frappe.db.set_value("Comment", comment.name, "content", content, update_modified=False)
+
+	def url_used_by_other_files(self) -> bool:
+		"""Whether another File points to this exact URL.
+
+		The database compares text without case, but URLs that differ only in case are different files.
+		"""
+		files = frappe.get_all(
+			"File", filters={"file_url": self.file_url, "name": ["!=", self.name]}, pluck="file_url"
+		)
+		return self.file_url in files
+
 	def _delete_file_on_disk(self):
 		"""If no other row references this specific physical file, delete it."""
-		on_disk_file_not_shared = self.content_hash and not frappe.get_all(
-			"File",
-			filters={
-				"file_url": self.file_url,
-				"name": ["!=", self.name],
-			},
-			limit=1,
-		)
+		on_disk_file_not_shared = self.content_hash and not self.url_used_by_other_files()
 		if on_disk_file_not_shared:
 			self.delete_file_data_content()
 		else:
