@@ -13,8 +13,9 @@ When FORK.md doesn't cover something, read the code in this repository rather th
 ## Rules for changes
 
 - **Branch** from `version-15` and target `version-15` in pull requests.
-- **Backports** from newer upstream branches stay byte-identical to upstream: no added comments, renames or style
-  fixes, so later upstream merges don't conflict. Diff against the upstream file to confirm.
+- **Backports** from newer upstream branches stay as close to upstream as possible: no added comments, renames or
+  style fixes, so later upstream merges don't conflict. Differ only to fix a bug in upstream's code or to fit v15,
+  and list each difference in FORK.md. Diff against the upstream file to confirm.
 - **Fork code** follows frappe's style: tabs, double quotes, ruff format and prettier, line length 110.
 - **Tests**: the test suite is maintained and CI must pass. Add or update tests for every change, and run the
   affected ones with `bench --site <test-site> run-tests --module <dotted.module>` on a site with only frappe
