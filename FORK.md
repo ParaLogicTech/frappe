@@ -45,6 +45,12 @@ Read this first: these differences are the most likely to surprise someone who k
 
 ### Stricter checks
 
+- **OAuth token requests** must send the client's `client_secret` in the body, for every grant. An app with a
+  public client overrides `authenticate_client` in its own validator. (`oauth.py`)
+- **Number Card** aggregates only numeric fields the user can read. (`desk/doctype/number_card/number_card.py`)
+- **`order_by` / `group_by`** reject `CASE`, like `IF`. (`model/db_query.py`)
+- **Session id** is read only from the `sid` cookie. (`sessions.py`) API tests log in through the cookie: when merging
+  upstream tests, drop `"sid": self.sid` from request params, and commit data a test reads back through a request.
 - **Uploads stay private** unless they're attached where attachments are meant to be public (the DocType's
   `make_attachments_public` or the field's `make_attachment_public`). A new upload asked for as public is stored as
   private instead, and making an existing file public is refused. System Managers, roles listed in System Settings
@@ -55,6 +61,8 @@ Read this first: these differences are the most likely to surprise someone who k
   public" in that case. Uploads start public wherever attachments may be public, including those website settings
   and a file dropped on a form; upstream starts them private there. Upstream lets anyone choose. (`core/doctype/file/file.py`,
   `keep_private_outside_public_attachments`; `public/js/frappe/file_uploader/file_uploader.bundle.js`)
+- **Print settings** give the same error for a missing document as for one the user can't read.
+  (`printing/page/print/print.py`)
 
 ### Different defaults
 
@@ -251,6 +259,7 @@ how under **Differs from upstream**.
   private file, removing an attachment by URL, and the access check for a new File pointing at an existing private
   file. `c241b22db9`'s change to the Typst PDF emitter isn't ported (v15 has none).
   (`core/doctype/file/file.py`, `utils.py`)
+- Full-length OAuth client secrets, from develop `561bd9925e`. (`integrations/doctype/oauth_client/oauth_client.py`)
 
 "(backport #…)" commits in older history are from v14 and already in upstream v15.
 
