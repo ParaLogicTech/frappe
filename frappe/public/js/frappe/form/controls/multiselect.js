@@ -35,6 +35,13 @@ frappe.ui.form.ControlMultiSelect = class ControlMultiSelect extends (
 		});
 	}
 
+	get_input_value() {
+		// The input holds a comma separated list of labels. Autocomplete's label -> value lookup
+		// only works for a single item and turned e.g. an email into its contact's ID.
+		// get_value() maps labels to values where options have labels.
+		return this.$input ? this.$input.val() : undefined;
+	}
+
 	get_value() {
 		let data = super.get_value();
 		// find value of label from option list and return actual value string
