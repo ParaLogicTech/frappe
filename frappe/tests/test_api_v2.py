@@ -46,26 +46,26 @@ class TestResourceAPIV2(FrappeAPITestCase):
 
 	def test_get_list(self):
 		# test 2: fetch documents without params
-		response = self.get(self.resource(self.DOCTYPE), {"sid": self.sid})
+		response = self.get(self.resource(self.DOCTYPE))
 		self.assertEqual(response.status_code, 200)
 		self.assertIsInstance(response.json, dict)
 		self.assertIn("data", response.json)
 
 	def test_get_list_limit(self):
 		# test 3: fetch data with limit
-		response = self.get(self.resource(self.DOCTYPE), {"sid": self.sid, "limit": 2})
+		response = self.get(self.resource(self.DOCTYPE), {"limit": 2})
 		self.assertEqual(response.status_code, 200)
 		self.assertEqual(len(response.json["data"]), 2)
 
 	def test_get_list_dict(self):
 		# test 4: fetch response as (not) dict
-		response = self.get(self.resource(self.DOCTYPE), {"sid": self.sid, "as_dict": True})
+		response = self.get(self.resource(self.DOCTYPE), {"as_dict": True})
 		json = frappe._dict(response.json)
 		self.assertEqual(response.status_code, 200)
 		self.assertIsInstance(json.data, list)
 		self.assertIsInstance(json.data[0], dict)
 
-		response = self.get(self.resource(self.DOCTYPE), {"sid": self.sid, "as_dict": False})
+		response = self.get(self.resource(self.DOCTYPE), {"as_dict": False})
 		json = frappe._dict(response.json)
 		self.assertEqual(response.status_code, 200)
 		self.assertIsInstance(json.data, list)
@@ -73,13 +73,13 @@ class TestResourceAPIV2(FrappeAPITestCase):
 
 	def test_get_list_fields(self):
 		# test 6: fetch response with fields
-		response = self.get(self.resource(self.DOCTYPE), {"sid": self.sid, "fields": '["description"]'})
+		response = self.get(self.resource(self.DOCTYPE), {"fields": '["description"]'})
 		self.assertEqual(response.status_code, 200)
 		json = frappe._dict(response.json)
 		self.assertIn("description", json.data[0])
 
 	def test_create_document(self):
-		data = {"description": frappe.mock("paragraph"), "sid": self.sid}
+		data = {"description": frappe.mock("paragraph")}
 		response = self.post(self.resource(self.DOCTYPE), data)
 		self.assertEqual(response.status_code, 200)
 		docname = response.json["data"]["name"]
@@ -134,17 +134,15 @@ class TestResourceAPIV2(FrappeAPITestCase):
 		]
 		self.assertTrue(expected, f"{self.DOCTYPE} is expected to have column-backed fields")
 
-		create = self.post(
-			self.resource(self.DOCTYPE), {"description": frappe.mock("paragraph"), "sid": self.sid}
-		)
+		create = self.post(self.resource(self.DOCTYPE), {"description": frappe.mock("paragraph")})
 		self.assertEqual(create.status_code, 200)
 		docname = create.json["data"]["name"]
 		self.GENERATED_DOCUMENTS.append(docname)
 
-		read = self.get(self.resource(self.DOCTYPE, docname), {"sid": self.sid})
+		read = self.get(self.resource(self.DOCTYPE, docname))
 		update = self.patch(
 			self.resource(self.DOCTYPE, docname),
-			data={"description": frappe.mock("paragraph"), "sid": self.sid},
+			data={"description": frappe.mock("paragraph")},
 		)
 
 		for label, response in (("create", create), ("read", read), ("update", update)):
@@ -154,7 +152,7 @@ class TestResourceAPIV2(FrappeAPITestCase):
 
 	def test_update_document(self):
 		generated_desc = frappe.mock("paragraph")
-		data = {"description": generated_desc, "sid": self.sid}
+		data = {"description": generated_desc}
 		random_doc = choice(self.GENERATED_DOCUMENTS)
 
 		response = self.patch(self.resource(self.DOCTYPE, random_doc), data=data)
@@ -176,10 +174,6 @@ class TestResourceAPIV2(FrappeAPITestCase):
 
 class TestMethodAPIV2(FrappeAPITestCase):
 	version = "v2"
-
-	def setUp(self) -> None:
-		self.post(self.method("login"), {"sid": self.sid})
-		return super().setUp()
 
 	def test_ping(self):
 		response = self.get(self.method("ping"))
@@ -208,31 +202,29 @@ class TestMethodAPIV2(FrappeAPITestCase):
 		authorization_token = None
 
 	def test_404s(self):
-		response = self.get(self.get_path("rest"), {"sid": self.sid})
+		response = self.get(self.get_path("rest"))
 		self.assertEqual(response.status_code, 404)
-		response = self.get(self.resource("User", "NonExistent@s.com"), {"sid": self.sid})
+		response = self.get(self.resource("User", "NonExistent@s.com"))
 		self.assertEqual(response.status_code, 404)
 
 	def test_shorthand_controller_methods(self):
-		shorthand_response = self.get(self.method("User", "get_all_roles"), {"sid": self.sid})
+		shorthand_response = self.get(self.method("User", "get_all_roles"))
 		self.assertIn("Blogger", shorthand_response.json["data"])
 
-		expanded_response = self.get(
-			self.method("frappe.core.doctype.user.user.get_all_roles"), {"sid": self.sid}
-		)
+		expanded_response = self.get(self.method("frappe.core.doctype.user.user.get_all_roles"))
 		self.assertEqual(expanded_response.data, shorthand_response.data)
 
 	def test_unserializable_response_v2(self):
 		method = "frappe.tests.test_api.test_unserializable_response"
 
 		with suppress_stdout():
-			response = self.get(self.method(method), {"sid": self.sid})
+			response = self.get(self.method(method))
 
 		self.assertEqual(response.status_code, 500)
 		self.assertEqual(response.json["errors"][0]["type"], "TypeError")
 
 	def test_logout(self):
-		self.post(self.method("logout"), {"sid": self.sid})
+		self.post(self.method("logout"), {})
 		response = self.get(self.method("ping"))
 		self.assertFalse(response.request.cookies["sid"])
 
@@ -243,7 +235,6 @@ class TestMethodAPIV2(FrappeAPITestCase):
 		response = self.get(
 			self.method("run_doc_method"),
 			{
-				"sid": self.sid,
 				"document": dns.as_dict(),
 				"method": "get_transactions_and_prefixes",
 			},
@@ -255,7 +246,6 @@ class TestMethodAPIV2(FrappeAPITestCase):
 		response = self.get(
 			self.method("run_doc_method"),
 			{
-				"sid": self.sid,
 				"document": dns.as_dict(),
 				"method": "get_options",
 				"kwargs": {"doctype": "Webhook", "unknown": "what"},
@@ -267,16 +257,14 @@ class TestMethodAPIV2(FrappeAPITestCase):
 		method = "frappe.tests.test_api.test"
 
 		expected_message = "Failed v2"
-		response = self.get(self.method(method), {"sid": self.sid, "message": expected_message}).json
+		response = self.get(self.method(method), {"message": expected_message}).json
 
 		self.assertIsInstance(response["messages"], list)
 		self.assertEqual(response["messages"][0]["message"], expected_message)
 
 		# Cause handled failured
 		with suppress_stdout():
-			response = self.get(
-				self.method(method), {"sid": self.sid, "message": expected_message, "fail": True}
-			).json
+			response = self.get(self.method(method), {"message": expected_message, "fail": True}).json
 		self.assertIsInstance(response["errors"], list)
 		self.assertEqual(response["errors"][0]["message"], expected_message)
 		self.assertEqual(response["errors"][0]["type"], "ValidationError")
@@ -286,7 +274,7 @@ class TestMethodAPIV2(FrappeAPITestCase):
 		with suppress_stdout():
 			response = self.get(
 				self.method(method),
-				{"sid": self.sid, "message": expected_message, "fail": True, "handled": False},
+				{"message": expected_message, "fail": True, "handled": False},
 			).json
 
 		self.assertIsInstance(response["errors"], list)
@@ -303,10 +291,6 @@ class TestMethodAPIV2(FrappeAPITestCase):
 
 class TestDocTypeAPIV2(FrappeAPITestCase):
 	version = "v2"
-
-	def setUp(self) -> None:
-		self.post(self.method("login"), {"sid": self.sid})
-		return super().setUp()
 
 	def test_meta(self):
 		response = self.get(self.doctype_path("ToDo", "meta"))
@@ -332,16 +316,14 @@ class TestReadOnlyMode(FrappeAPITestCase):
 		update_site_config("maintenance_mode", 1)
 
 	def test_reads(self):
-		response = self.get(self.resource("ToDo"), {"sid": self.sid})
+		response = self.get(self.resource("ToDo"))
 		self.assertEqual(response.status_code, 200)
 		self.assertIsInstance(response.json, dict)
 		self.assertIsInstance(response.json["data"], list)
 
 	def test_blocked_writes_v2(self):
 		with suppress_stdout():
-			response = self.post(
-				self.resource("ToDo"), {"description": frappe.mock("paragraph"), "sid": self.sid}
-			)
+			response = self.post(self.resource("ToDo"), {"description": frappe.mock("paragraph")})
 		self.assertEqual(response.status_code, 503)
 		self.assertEqual(response.json["errors"][0]["type"], "InReadOnlyMode")
 

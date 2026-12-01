@@ -13,8 +13,8 @@ import frappe
 from frappe.auth import LoginAttemptTracker, validate_api_key_secret, validate_auth
 from frappe.core.doctype.user.user import generate_keys
 from frappe.frappeclient import AuthError, FrappeClient
-from frappe.sessions import Session, get_expired_sessions, get_expiry_in_seconds
-from frappe.tests.test_api import FrappeAPITestCase
+from frappe.sessions import Session, get_expired_sessions, get_expiry_in_seconds, get_requested_sid
+from frappe.tests.test_api import FrappeAPITestCase, make_request
 from frappe.tests.utils import FrappeTestCase, change_settings
 from frappe.utils import get_datetime, get_site_url, now
 from frappe.utils.data import add_to_date
@@ -282,6 +282,58 @@ class TestAPIKeyAuthFailureLog(FrappeTestCase):
 			validate_api_key_secret(self.api_key, "x", frappe_authorization_source="ToDo")
 
 		self.assertEqual(self._entries(), [])
+
+
+class TestRequestedSid(FrappeTestCase):
+	def setUp(self):
+		request, form_dict = getattr(frappe.local, "request", None), frappe.local.form_dict
+		self.addCleanup(setattr, frappe.local, "request", request)
+		self.addCleanup(setattr, frappe.local, "form_dict", form_dict)
+		self.addCleanup(frappe.local.flags.pop, "login_token_sid", None)
+
+		frappe.utils.set_request(path="/app", headers={"Cookie": "sid=cookie_sid"})
+		frappe.local.form_dict = frappe._dict(sid="param_sid")
+
+	def test_sid_comes_from_the_cookie(self):
+		self.assertEqual(get_requested_sid(), "cookie_sid")
+
+		frappe.utils.set_request(path="/app")
+		self.assertEqual(get_requested_sid(), "Guest")
+
+	def test_login_token_sid_wins(self):
+		frappe.local.flags.login_token_sid = "token_sid"
+		self.assertEqual(get_requested_sid(), "token_sid")
+
+
+class TestSidParamOverHTTP(FrappeAPITestCase):
+	def test_sid_param_does_not_authenticate(self):
+		sid = self.sid
+		self.TEST_CLIENT.delete_cookie("sid")
+		path = self.method("frappe.auth.get_logged_user")
+
+		responses = {
+			"query": self.get(f"{path}?sid={sid}"),
+			"json body": self.post(path, {"sid": sid}),
+			"form body": make_request(
+				target=self.TEST_CLIENT.post, args=(path,), kwargs={"data": {"sid": sid}}
+			),
+		}
+		for where, response in responses.items():
+			with self.subTest(where=where):
+				self.assertEqual(response.status_code, 403)
+
+	def test_session_cookie_authenticates(self):
+		response = self.get(self.method("frappe.auth.get_logged_user"))
+		self.assertEqual(response.json["message"], "Administrator")
+
+	def test_login_via_token_sets_session_cookie(self):
+		login_token = frappe.generate_hash(length=32)
+		frappe.cache.set_value(f"login_token:{login_token}", self.sid, expires_in_sec=120)
+		self.TEST_CLIENT.delete_cookie("sid")
+
+		self.get(self.method("frappe.www.login.login_via_token"), {"login_token": login_token})
+		response = self.get(self.method("frappe.auth.get_logged_user"))
+		self.assertEqual(response.json["message"], "Administrator")
 
 
 class TestLoginAttemptTracker(FrappeTestCase):

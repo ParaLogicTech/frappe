@@ -1179,7 +1179,7 @@ def browse(
 	frappe.init(site=site)
 	frappe.connect()
 
-	sid = ""
+	login_path = ""
 	if user:
 		if not frappe.db.exists("User", user):
 			click.echo(f"User {user} does not exist")
@@ -1190,11 +1190,13 @@ def browse(
 			frappe.local.cookie_manager = CookieManager()
 			frappe.local.login_manager = LoginManager()
 			frappe.local.login_manager.login_as(user, session_end, user_for_audit)
-			sid = f"/app?sid={frappe.session.sid}"
+			login_token = frappe.generate_hash(length=32)
+			frappe.cache.set_value(f"login_token:{login_token}", frappe.session.sid, expires_in_sec=120)
+			login_path = f"/api/method/frappe.www.login.login_via_token?login_token={login_token}"
 		else:
 			click.echo("Please enable developer mode to login as a user")
 
-	url = f"{frappe.utils.get_site_url(site)}{sid}"
+	url = f"{frappe.utils.get_site_url(site)}{login_path}"
 
 	if user == "Administrator":
 		click.echo(f"Login URL: {url}")

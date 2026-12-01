@@ -655,9 +655,11 @@ class TestUser(FrappeTestCase):
 class TestImpersonation(FrappeAPITestCase):
 	def test_impersonation(self):
 		with test_user(roles=["System Manager"], commit=True) as user:
+			# test_user commits only on exit, and the request reads the user on its own database connection
+			frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
 			self.post(
 				self.method("frappe.core.doctype.user.user.impersonate"),
-				{"user": user.name, "reason": "test", "sid": self.sid},
+				{"user": user.name, "reason": "test"},
 			)
 			resp = self.get(self.method("frappe.auth.get_logged_user"))
 			self.assertEqual(resp.json["message"], user.name)
