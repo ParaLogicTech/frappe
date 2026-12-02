@@ -108,6 +108,9 @@ Read this first: these differences are the most likely to surprise someone who k
 - **Whitelisted method type checks** pass a dict, list, set or tuple argument through as the caller's object unless
   pydantic converted something in it. Upstream passes pydantic's rebuilt copy, so a `frappe._dict` arrives as a
   plain dict and changes the method makes to the argument don't reach the caller. (`utils/typing_validations.py`)
+- **Empty values**: a whitelisted method argument sent as `""` (form-encoded requests send unset values that way)
+  becomes `None` when its type hint takes `None` but rejects `""`, e.g. `float | None` or `bool | None`. Upstream
+  raises a type error; upstream `develop` instead sends JSON request bodies, where unset values arrive as `None`.
 - **developer_mode** also lets Customize Form edit core and Single DocTypes, makes system-generated Custom Fields
   editable and renamable, and allows deleting standard navbar items.
 

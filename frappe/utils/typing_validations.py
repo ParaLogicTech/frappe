@@ -146,7 +146,15 @@ def transform_parameter_types(func: Callable, args: tuple, kwargs: dict):
 		try:
 			current_arg_value_after = TypeAdapter(current_arg_type).validate_python(current_arg_value)
 		except (TypeError, PyValidationError) as e:
-			raise_type_error(current_arg, current_arg_type, current_arg_value, current_exception=e)
+			# form-encoded requests send an empty value as "": pass None when the type takes None but not ""
+			if (
+				isinstance(current_arg_value, str)
+				and current_arg_value == ""
+				and accepts_none(current_arg_type)
+			):
+				current_arg_value_after = None
+			else:
+				raise_type_error(current_arg, current_arg_type, current_arg_value, current_exception=e)
 
 		if isinstance(current_arg_value_after, EllipsisType):
 			raise_type_error(current_arg, current_arg_type, current_arg_value)
@@ -167,3 +175,14 @@ def transform_parameter_types(func: Callable, args: tuple, kwargs: dict):
 			new_args[arg_names.index(current_arg)] = current_arg_value_after
 
 	return new_args, new_kwargs
+
+
+def accepts_none(type_) -> bool:
+	from pydantic import ValidationError as PyValidationError
+
+	try:
+		TypeAdapter(type_).validate_python(None)
+	except (TypeError, PyValidationError):
+		return False
+
+	return True

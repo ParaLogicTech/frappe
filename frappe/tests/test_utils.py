@@ -1881,6 +1881,35 @@ class TestArgumentTypingValidations(FrappeTestCase):
 		# converted containers are still passed on as converted
 		self.assertEqual(convert({"a": "1"}, [1]), ({"a": 1}, (1,)))
 
+	def test_empty_string_as_none(self):
+		import datetime
+
+		from frappe.utils.typing_validations import FrappeTypeError, validate_argument_types
+
+		@validate_argument_types
+		def optional_types(
+			amount: float | None,
+			flag: bool | None = True,
+			date: datetime.date | None = None,
+			text: str | None = None,
+			amount_or_text: float | str | None = None,
+		):
+			return amount, flag, date, text, amount_or_text
+
+		# "" becomes None only where the type takes None but not ""
+		self.assertEqual(optional_types("", "", "", "", ""), (None, None, None, "", ""))
+		# values that validate are kept
+		self.assertEqual(optional_types("1.5", "0"), (1.5, False, None, None, None))
+
+		@validate_argument_types
+		def required_types(amount: float, qty: float = 1):
+			return amount, qty
+
+		with self.assertRaises(FrappeTypeError):
+			required_types("")
+		with self.assertRaises(FrappeTypeError):
+			required_types(1, "")
+
 
 class TestChangeLog(FrappeTestCase):
 	def test_parse_latest_non_beta_release_skips_invalid_tags(self):
