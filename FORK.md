@@ -105,6 +105,9 @@ Read this first: these differences are the most likely to surprise someone who k
 - Version diffs compare formatted values (Int with thousand separators, Percent without `.00`).
 - Website home page: hooks win over role home pages. (`website/utils.py`)
 - Some return type hints are removed (`-> "Document"` on `get_doc`, `new_doc`, `insert`, …).
+- **Whitelisted method type checks** pass a dict, list, set or tuple argument through as the caller's object unless
+  pydantic converted something in it. Upstream passes pydantic's rebuilt copy, so a `frappe._dict` arrives as a
+  plain dict and changes the method makes to the argument don't reach the caller. (`utils/typing_validations.py`)
 - **developer_mode** also lets Customize Form edit core and Single DocTypes, makes system-generated Custom Fields
   editable and renamable, and allows deleting standard navbar items.
 

@@ -1854,6 +1854,33 @@ class TestArgumentTypingValidations(FrappeTestCase):
 		with self.assertRaises(FrappeTypeError):
 			test_doctypes("a")
 
+	def test_containers_keep_caller_object(self):
+		from frappe.utils.typing_validations import validate_argument_types
+
+		@validate_argument_types
+		def add_key(values: dict, items: list | None = None):
+			values["added"] = 1
+			if items is not None:
+				items.append(2)
+			return values
+
+		values = frappe._dict(a=1)
+		result = add_key(values)
+		self.assertIs(result, values)
+		self.assertEqual(values.added, 1)
+
+		plain, items = {"a": 1}, [1]
+		add_key(plain, items)
+		self.assertEqual(plain, {"a": 1, "added": 1})
+		self.assertEqual(items, [1, 2])
+
+		@validate_argument_types
+		def convert(values: dict[str, int], items: tuple):
+			return values, items
+
+		# converted containers are still passed on as converted
+		self.assertEqual(convert({"a": "1"}, [1]), ({"a": 1}, (1,)))
+
 
 class TestChangeLog(FrappeTestCase):
 	def test_parse_latest_non_beta_release_skips_invalid_tags(self):
