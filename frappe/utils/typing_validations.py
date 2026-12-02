@@ -151,6 +151,15 @@ def transform_parameter_types(func: Callable, args: tuple, kwargs: dict):
 		if isinstance(current_arg_value_after, EllipsisType):
 			raise_type_error(current_arg, current_arg_type, current_arg_value)
 
+		# pydantic rebuilds containers: keep the caller's object (e.g. a frappe._dict, or a dict the function
+		# updates for the caller) unless validation converted something in it
+		if (
+			current_arg_value_after is not current_arg_value
+			and isinstance(current_arg_value, dict | list | set | tuple)
+			and current_arg_value_after == current_arg_value
+		):
+			current_arg_value_after = current_arg_value
+
 		# update the args and kwargs with possibly casted value
 		if current_arg in kwargs:
 			new_kwargs[current_arg] = current_arg_value_after
