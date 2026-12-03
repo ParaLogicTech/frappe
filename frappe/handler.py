@@ -365,7 +365,8 @@ def run_doc_method(method, docs=None, dt=None, dn=None, arg=None, args=None):
 		response = doc.run_method(method, args)
 
 	else:
-		response = doc.run_method(method, **args)
+		# like frappe.call: drop arguments the method doesn't take, and `ignore_permissions` and `flags`
+		response = doc.run_method(method, **frappe.get_newargs(fn, args))
 
 	frappe.response.docs.append(doc)
 	if response is None:
