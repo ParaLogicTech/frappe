@@ -143,6 +143,24 @@ class TestOAuth20(FrappeRequestTestCase):
 		self.assertEqual(openid_response.status_code, 200)
 		self.assertEqual(openid_response.json.get("email"), "test@example.com")
 
+	def test_api_request_rejects_bearer_token_of_disabled_user(self):
+		from frappe.auth import validate_auth
+		from frappe.utils import set_request
+
+		access_token, _token = self._make_bearer_token()
+		headers = {"Authorization": f"Bearer {access_token}"}
+
+		with self.set_user("Guest"):
+			set_request(path="/api/method/frappe.auth.get_logged_user", headers=headers)
+			validate_auth()
+			self.assertEqual(frappe.session.user, "test@example.com")
+
+		frappe.db.set_value("User", "test@example.com", "enabled", 0)
+		with self.set_user("Guest"):
+			set_request(path="/api/method/frappe.auth.get_logged_user", headers=headers)
+			self.assertRaises(frappe.AuthenticationError, validate_auth)
+			self.assertEqual(frappe.session.user, "Guest")
+
 	def test_invalid_login(self):
 		with suppress_stdout():
 			self.assertFalse(check_valid_openid_response(client=self))
