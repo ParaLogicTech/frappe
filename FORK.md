@@ -213,6 +213,11 @@ Read this first: these differences are the most likely to surprise someone who k
 ### Integrations, security and admin
 
 - Google Drive backups auto-delete old backups; Google Settings Maps.
+- **Desk-only methods:** `@frappe.whitelist(desk_only=True)` refuses website users (logged-in users who aren't
+  System Users). An app whose `hooks.py` sets `desk_only_whitelist = True` makes all its whitelisted methods
+  desk-only, except those marked `allow_website=True` or `allow_guest=True`. Checked in `is_whitelisted`, so it covers
+  every request route (method calls, doc methods, dropdown queries, tree methods) but not Python calls.
+  `whitelist_for_tests` passes these options on. (`__init__.py`, `is_desk_only`)
 - Integration Request: `ip_address`, `url` index, empty JSON stored as NULL.
 - Role `bypass_two_factor_auth`. Role "Impersonation User" may `impersonate` (not yourself, Administrator or Guest).
 - Site config `allowed_embedding_domains` (CSP `frame-ancestors`), `default_cookie_samesite`; `get_url` honours

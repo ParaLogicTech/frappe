@@ -769,3 +769,124 @@ class TestWriteResponsesFieldLevelRead(FrappeAPITestCase):
 
 		todo = frappe.get_doc(doctype="ToDo", description="x")
 		self.assertIs(todo.copy_with_fieldlevel_read_permissions(), todo)
+
+
+@whitelist_for_tests(desk_only=True)
+def desk_only_method():
+	return "ok"
+
+
+@whitelist_for_tests
+def plain_method():
+	return "ok"
+
+
+@whitelist_for_tests(allow_website=True)
+def website_method():
+	return "ok"
+
+
+desk_only_query_calls = []
+
+
+@whitelist_for_tests(desk_only=True)
+def desk_only_query(
+	doctype: str,
+	txt: str,
+	searchfield: str | None,
+	start: int,
+	page_len: int,
+	filters: dict | None,
+	**kwargs,
+):
+	desk_only_query_calls.append(txt)
+	return []
+
+
+class TestDeskOnlyWhitelist(FrappeAPITestCase):
+	user = "api.websiteuser@example.com"
+
+	def setUp(self):
+		super().setUp()
+		from frappe.core.doctype.user.user import generate_keys
+
+		frappe.set_user("Administrator")
+		if not frappe.db.exists("User", self.user):
+			frappe.get_doc(
+				doctype="User", email=self.user, first_name="API Website User", send_welcome_email=0
+			).insert()
+		self.assertEqual(frappe.db.get_value("User", self.user, "user_type"), "Website User")
+		keys = generate_keys(self.user)
+		self.headers = {"Authorization": f"token {keys['api_key']}:{keys['api_secret']}"}
+		frappe.db.commit()  # nosemgrep
+
+	def tearDown(self):
+		try:
+			frappe.set_user("Administrator")
+			frappe.db.rollback()
+			frappe.delete_doc_if_exists("User", self.user)
+			frappe.db.commit()  # nosemgrep
+		finally:
+			super().tearDown()
+
+	def assertRefused(self, method):
+		self.assertRaises(frappe.PermissionError, frappe.is_whitelisted, method)
+
+	def test_desk_only_method(self):
+		frappe.set_user(self.user)
+		self.assertRefused(desk_only_method)
+		frappe.is_whitelisted(plain_method)
+
+		frappe.set_user("Administrator")
+		frappe.is_whitelisted(desk_only_method)
+
+	def test_desk_only_app(self):
+		with patch.dict(frappe._desk_only_apps, {"frappe": True}):
+			frappe.set_user(self.user)
+			self.assertRefused(plain_method)
+			frappe.is_whitelisted(website_method)
+			# a method open to guests is open to website users too
+			with patch.object(frappe, "guest_methods", [*frappe.guest_methods, plain_method]):
+				frappe.is_whitelisted(plain_method)
+
+			frappe.set_user("Administrator")
+			frappe.is_whitelisted(plain_method)
+
+			# Python callers aren't checked
+			frappe.set_user(self.user)
+			self.assertEqual(plain_method(), "ok")
+
+	def test_desk_only_app_from_hooks(self):
+		with patch.dict(frappe._desk_only_apps, clear=True):
+			with patch_hooks({"desk_only_whitelist": [True]}):
+				self.assertTrue(frappe.is_desk_only(plain_method))
+
+		with patch.dict(frappe._desk_only_apps, clear=True):
+			with patch_hooks({"desk_only_whitelist": [False]}):
+				self.assertFalse(frappe.is_desk_only(plain_method))
+
+	def test_desk_only_dropdown_query(self):
+		from frappe.desk.search import search_widget
+
+		desk_only_query_calls.clear()
+		frappe.set_user(self.user)
+		search_widget("ToDo", "x", query="frappe.tests.test_api.desk_only_query")
+		self.assertEqual(desk_only_query_calls, [])
+
+		frappe.set_user("Administrator")
+		search_widget("ToDo", "x", query="frappe.tests.test_api.desk_only_query")
+		self.assertEqual(desk_only_query_calls, ["x"])
+
+	def test_desk_only_request(self):
+		path = "/api/method/frappe.tests.test_api.desk_only_method"
+		response = make_request(
+			get_test_client(use_cookies=False).get, args=(path,), kwargs={"headers": self.headers}
+		)
+		self.assertEqual(response.status_code, 403)
+
+		path = "/api/method/frappe.tests.test_api.plain_method"
+		response = make_request(
+			get_test_client(use_cookies=False).get, args=(path,), kwargs={"headers": self.headers}
+		)
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual(response.json["message"], "ok")
