@@ -9,12 +9,12 @@ from frappe.utils import add_to_date, now
 UI_TEST_USER = "frappe@example.com"
 
 
-def whitelist_for_tests(fn=None, methods=None):
+def whitelist_for_tests(fn=None, methods=None, **kwargs):
 	def decorator(fn):
 		if frappe.request and not (frappe.flags.in_test or getattr(frappe.local, "dev_server", 0)):
 			frappe.throw("Cannot run UI tests. Use a development server with `bench start`")
 
-		return frappe.whitelist(methods=methods)(fn)
+		return frappe.whitelist(methods=methods, **kwargs)(fn)
 
 	if fn:
 		return decorator(fn)

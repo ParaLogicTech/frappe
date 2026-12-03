@@ -835,15 +835,20 @@ whitelisted = []
 guest_methods = []
 xss_safe_methods = []
 allowed_http_methods_for_whitelisted_func = {}
+desk_only_methods = []
+website_methods = []
+_desk_only_apps = {}
 
 
-def whitelist(allow_guest=False, xss_safe=False, methods=None):
+def whitelist(allow_guest=False, xss_safe=False, methods=None, desk_only=False, allow_website=False):
 	"""
 	Decorator for whitelisting a function and making it accessible via HTTP.
 	Standard request will be `/api/method/[path.to.method]`
 
 	:param allow_guest: Allow non logged-in user to access this method.
 	:param methods: Allowed http method to access the method.
+	:param desk_only: Refuse website users (logged-in users who aren't System Users).
+	:param allow_website: Allow website users in an app whose hooks set `desk_only_whitelist`.
 
 	Use as:
 
@@ -859,6 +864,7 @@ def whitelist(allow_guest=False, xss_safe=False, methods=None):
 		from frappe.utils.typing_validations import validate_argument_types
 
 		global whitelisted, guest_methods, xss_safe_methods, allowed_http_methods_for_whitelisted_func
+		global desk_only_methods, website_methods
 
 		# validate argument types only if request is present
 		in_request_or_test = lambda: getattr(local, "request", None) or local.flags.in_test  # noqa: E731
@@ -881,6 +887,12 @@ def whitelist(allow_guest=False, xss_safe=False, methods=None):
 			if xss_safe:
 				xss_safe_methods.append(fn)
 
+		if desk_only:
+			desk_only_methods.append(fn)
+
+		if allow_website:
+			website_methods.append(fn)
+
 		return method or fn
 
 	return innerfn
@@ -896,12 +908,38 @@ def is_whitelisted(method):
 		msg = f"<details><summary>{summary}</summary>{detail}</details>"
 		throw(msg, PermissionError, title=_("Method Not Allowed"))
 
+	if not is_guest and is_desk_only(method):
+		from frappe.permissions import is_system_user
+
+		if not is_system_user():
+			throw(_("Not permitted"), PermissionError)
+
 	if is_guest and method not in xss_safe_methods:
 		# strictly sanitize form_dict
 		# escapes html characters like <> except for predefined tags like a, b, ul etc.
 		for key, value in form_dict.items():
 			if isinstance(value, str):
 				form_dict[key] = sanitize_html(value)
+
+
+def is_desk_only(method) -> bool:
+	"""Whether website users are refused: the method is `desk_only`, or its app's hooks set `desk_only_whitelist`
+	and it isn't `allow_website` or `allow_guest`."""
+	if method in desk_only_methods:
+		return True
+
+	if method in website_methods or method in guest_methods:
+		return False
+
+	app = method.__module__.split(".", 1)[0]
+	if app not in _desk_only_apps:
+		# Hooks only change with the code, so the answer can be kept for the life of the process
+		try:
+			_desk_only_apps[app] = any(get_hooks("desk_only_whitelist", app_name=app))
+		except ImportError:
+			_desk_only_apps[app] = False
+
+	return _desk_only_apps[app]
 
 
 def read_only():
