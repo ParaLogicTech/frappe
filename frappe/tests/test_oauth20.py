@@ -143,6 +143,28 @@ class TestOAuth20(FrappeRequestTestCase):
 		self.assertEqual(openid_response.status_code, 200)
 		self.assertEqual(openid_response.json.get("email"), "test@example.com")
 
+	def test_api_request_rejects_bearer_token_of_disabled_user(self):
+		access_token, _token = self._make_bearer_token()
+		# The HTTP request runs in another thread and only sees committed fixtures.
+		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
+		headers = {"Authorization": f"Bearer {access_token}"}
+
+		response = self.get("/api/method/frappe.auth.get_logged_user", headers=headers)
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual(response.json.get("message"), "test@example.com")
+
+		frappe.db.set_value("User", "test@example.com", "enabled", 0)
+		self.addCleanup(self.enable_test_user)
+		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
+
+		response = self.get("/api/method/frappe.auth.get_logged_user", headers=headers)
+		self.assertEqual(response.status_code, 401)
+		self.assertNotEqual(response.json.get("message"), "test@example.com")
+
+	def enable_test_user(self):
+		frappe.db.set_value("User", "test@example.com", "enabled", 1)
+		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
+
 	def test_invalid_login(self):
 		with suppress_stdout():
 			self.assertFalse(check_valid_openid_response(client=self))
