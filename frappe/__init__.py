@@ -912,12 +912,7 @@ def is_whitelisted(method):
 		from frappe.permissions import is_system_user
 
 		if not is_system_user():
-			summary = _("You are not permitted to access this resource")
-			detail = _("Function {0} is only for desk users.").format(
-				bold(f"{method.__module__}.{method.__name__}")
-			)
-			msg = f"<details><summary>{summary}</summary>{detail}</details>"
-			throw(msg, PermissionError, title=_("Method Not Allowed"))
+			throw(_("Not permitted"), PermissionError)
 
 	if is_guest and method not in xss_safe_methods:
 		# strictly sanitize form_dict
