@@ -63,6 +63,9 @@ Read this first: these differences are the most likely to surprise someone who k
   `keep_private_outside_public_attachments`; `public/js/frappe/file_uploader/file_uploader.bundle.js`)
 - **Print settings** give the same error for a missing document as for one the user can't read.
   (`printing/page/print/print.py`)
+- **`run_doc_method`** filters request arguments like `frappe.call` and the v2 API do (`get_newargs`): it drops
+  `ignore_permissions`, `flags` and arguments the method doesn't take. Upstream passes them all through. A method
+  that takes `args` still gets the whole dict. (`handler.py`)
 
 ### Different defaults
 
