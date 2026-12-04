@@ -826,8 +826,10 @@ def get_match_cond(doctype, as_condition=True):
 	return ((" and (" + cond + ")") if cond else "").replace("%", "%%")
 
 
-def build_match_conditions(doctype, user=None, as_condition=True):
-	match_conditions = DatabaseQuery(doctype, user=user).build_match_conditions(as_condition=as_condition)
+def build_match_conditions(doctype, user=None, as_condition=True, require_read=True):
+	match_conditions = DatabaseQuery(doctype, user=user).build_match_conditions(
+		as_condition=as_condition, require_read=require_read
+	)
 	if as_condition:
 		return match_conditions.replace("%", "%%")
 	return match_conditions

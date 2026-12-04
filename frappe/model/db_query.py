@@ -1359,8 +1359,12 @@ from {tables}
 
 		return condition
 
-	def build_match_conditions(self, as_condition=True) -> str | list:
-		"""add match conditions if applicable"""
+	def build_match_conditions(self, as_condition=True, require_read=True) -> str | list:
+		"""add match conditions if applicable
+
+		With `require_read=False`, the user's roles needn't read the doctype: User Permissions, owner-only roles,
+		shares and permission query conditions apply as if they could. For a report's own query on a doctype its
+		users can't open, since the report's roles decide who runs it."""
 		self.match_filters = []
 		self.match_conditions = []
 		only_if_shared = False
@@ -1371,9 +1375,11 @@ from {tables}
 			self.extract_tables()
 
 		role_permissions = frappe.permissions.get_role_permissions(self.doctype_meta, user=self.user)
+		has_read = role_permissions.get("select") or role_permissions.get("read")
 		if (
 			not self.doctype_meta.istable
-			and not (role_permissions.get("select") or role_permissions.get("read"))
+			and not has_read
+			and require_read
 			and not self.flags.ignore_permissions
 			and not has_any_user_permission_for_doctype(self.doctype, self.user, self.reference_doctype)
 		):
@@ -1392,8 +1398,8 @@ from {tables}
 					f"`tab{self.doctype}`.`owner` = {frappe.db.escape(self.user, percent=False)}"
 				)
 
-			# add user permission only if role has read perm
-			elif role_permissions.get("read") or role_permissions.get("select"):
+			# add user permission only if role has read perm, or read isn't required
+			elif has_read or not require_read:
 				if frappe.flags.get("ignore_user_permissions_for_doctype") != self.doctype:
 					# get user permissions
 					user_permissions = frappe.permissions.get_user_permissions(self.user)

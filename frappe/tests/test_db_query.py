@@ -226,6 +226,39 @@ class TestDBQuery(FrappeTestCase):
 
 		frappe.set_user("Administrator")
 
+	def test_build_match_conditions_without_read(self):
+		"""require_read=False: a report's own query on a doctype its users can't open still gets their User
+		Permissions and shares."""
+		user = "test_match_without_read@example.com"
+		if not frappe.db.exists("User", user):
+			frappe.get_doc(
+				{"doctype": "User", "email": user, "first_name": "Without Read", "send_welcome_email": 0}
+			).insert(ignore_permissions=True)
+
+		add_user_permission("Blog Category", "-test-blog-category", user)
+		self.addCleanup(clear_user_permissions_for_doctype, "Blog Category", user)
+		self.addCleanup(frappe.set_user, "Administrator")
+		shared_post = frappe.get_all(
+			"Blog Post", filters={"blog_category": "-test-blog-category-1"}, pluck="name", limit=1
+		)[0]
+
+		frappe.set_user(user)
+		self.assertFalse(frappe.has_permission("Blog Post", "read"))
+		self.assertRaises(frappe.PermissionError, DatabaseQuery("Blog Post").build_match_conditions)
+
+		conditions = DatabaseQuery("Blog Post").build_match_conditions(require_read=False)
+		self.assertIn("`blog_category`", conditions)
+		self.assertIn("('-test-blog-category')", conditions)
+		self.assertNotIn(shared_post, conditions)
+
+		# A document shared with the user still counts
+		frappe.set_user("Administrator")
+		frappe.share.add_docshare("Blog Post", shared_post, user, flags={"ignore_share_permission": True})
+		frappe.set_user(user)
+		conditions = DatabaseQuery("Blog Post").build_match_conditions(require_read=False)
+		self.assertIn("('-test-blog-category')", conditions)
+		self.assertIn(shared_post, conditions)
+
 	def test_fields(self):
 		self.assertTrue(
 			{"name": "DocType", "issingle": 0}
