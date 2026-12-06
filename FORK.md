@@ -241,6 +241,7 @@ Read this first: these differences are the most likely to surprise someone who k
   release workflows and `.releaserc` are deleted.
 - Dependencies `pyhanko`, `signature_pad`; `@paralogic/frappe-datatable` and `@paralogic/air-datepicker` replace the
   upstream packages.
+- `filelock~=4.3.0` (upstream `~=4.2.7`): 4.2.x has security advisories that pip-audit reports, fixed in 4.3.0.
 - Fork patches in `patches.txt`, including the `notification_type` → `notification_key` rename.
 
 ## Backports
