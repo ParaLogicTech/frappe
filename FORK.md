@@ -194,6 +194,9 @@ Read this first: these differences are the most likely to surprise someone who k
 - **Export** sends the data on screen (`report_data` / `visible_columns`) instead of re-running the report; Excel gets
   number and date formats and a frozen header. Report view cells can be edited inline.
 - **Dashboard Chart**: child-table charts (`parent_document_type`), group-by limit.
+- **Match conditions without read**: `build_match_conditions(..., require_read=False)` (`DatabaseQuery` and
+  `frappe.desk.reportview`) applies User Permissions, owner-only roles, shares and permission query conditions even
+  when the user's roles can't read the doctype, for a report's own queries on it.
 - **Desk UI**: grid additions (move selected rows, per-row field properties, columns on editable grids, focus
   helpers), multi-select dialog banner and filters, list paging button, standard filters from child tables and tree
   links, form indicator formatter, richer `frappe.format` options, Google Maps geolocation, signature pad, treeview
@@ -238,6 +241,7 @@ Read this first: these differences are the most likely to surprise someone who k
   release workflows and `.releaserc` are deleted.
 - Dependencies `pyhanko`, `signature_pad`; `@paralogic/frappe-datatable` and `@paralogic/air-datepicker` replace the
   upstream packages.
+- `filelock~=4.3.0` (upstream `~=4.2.7`): 4.2.x has security advisories that pip-audit reports, fixed in 4.3.0.
 - Fork patches in `patches.txt`, including the `notification_type` → `notification_key` rename.
 
 ## Backports
