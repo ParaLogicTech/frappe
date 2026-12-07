@@ -65,7 +65,8 @@ Read this first: these differences are the most likely to surprise someone who k
   (`printing/page/print/print.py`)
 - **`run_doc_method`** filters request arguments like `frappe.call` and the v2 API do (`get_newargs`): it drops
   `ignore_permissions`, `flags` and arguments the method doesn't take. Upstream passes them all through. A method
-  that takes `args` still gets the whole dict. (`handler.py`)
+  that takes `args` still gets the whole dict. A request without arguments runs the method with its defaults;
+  upstream passes `None` as its first argument. (`handler.py`)
 
 ### Different defaults
 

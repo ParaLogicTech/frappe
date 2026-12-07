@@ -358,6 +358,10 @@ def run_doc_method(method, docs=None, dt=None, dn=None, arg=None, args=None):
 
 	fnargs = list(signature(method_obj).parameters)
 
+	if args is None and "args" not in fnargs:
+		# no arguments sent: run the method with its defaults instead of passing None as its first argument
+		args = {}
+
 	if not fnargs or (len(fnargs) == 1 and fnargs[0] == "self"):
 		response = doc.run_method(method)
 
