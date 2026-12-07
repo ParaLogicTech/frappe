@@ -52,16 +52,20 @@ def report_error(status_code):
 			_link_error_with_message_log(error_log, exc_value, frappe.message_log)
 			frappe.local.response.errors = [error_log]
 
+	# The response may hold whatever failed to serialise in the first place (e.g. a document whose
+	# virtual field raises), so fall back to the error keys alone rather than raising out of the
+	# error handler, which would send the server's HTML error page to a client expecting JSON.
 	try:
 		response = build_response("json")
-	except TypeError:
+	except Exception:
+		frappe.logger().error("Failed to build the error response", exc_info=True)
 		error_keys = ("exception", "exc_type", "errors")
 		frappe.local.response = frappe._dict(
 			{key: frappe.local.response[key] for key in error_keys if key in frappe.local.response}
 		)
 		try:
 			response = build_response("json")
-		except TypeError:
+		except Exception:
 			response = Response(json.dumps({"exc_type": exc_type.__name__}), mimetype="application/json")
 
 	response.status_code = status_code
