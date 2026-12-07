@@ -984,6 +984,33 @@ class TestResponse(FrappeTestCase):
 		with self.assertRaises(TypeError):
 			json.dumps(BAD_OBJECT, default=json_handler)
 
+	def test_report_error_with_unserialisable_response(self):
+		from frappe.api import ApiVersion
+		from frappe.utils.response import report_error
+
+		def as_dict(*args, **kwargs):
+			raise SyntaxError("invalid syntax")
+
+		doc = frappe.get_doc("System Settings")
+		doc.as_dict = as_dict
+
+		original_response = frappe.local.response
+		frappe.local.response = frappe._dict(docs=[doc])
+		try:
+			with patch("frappe.api.get_api_version", return_value=ApiVersion.V1):
+				try:
+					raise frappe.ValidationError
+				except frappe.ValidationError:
+					response = report_error(417)
+		finally:
+			frappe.local.response = original_response
+
+		self.assertEqual(response.status_code, 417)
+		self.assertEqual(response.mimetype, "application/json")
+		data = json.loads(response.data)
+		self.assertEqual(data["exc_type"], "ValidationError")
+		self.assertNotIn("docs", data)
+
 
 class TestTimeDeltaUtils(FrappeTestCase):
 	def test_format_timedelta(self):

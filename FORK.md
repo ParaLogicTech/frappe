@@ -114,6 +114,9 @@ Read this first: these differences are the most likely to surprise someone who k
 - **Empty values**: a whitelisted method argument sent as `""` (form-encoded requests send unset values that way)
   becomes `None` when its type hint takes `None` but rejects `""`, e.g. `float | None` or `bool | None`. Upstream
   raises a type error; upstream `develop` instead sends JSON request bodies, where unset values arrive as `None`.
+- **JSON error responses** (`utils/response.py` `report_error`): when the response can't be serialised for any
+  reason, it falls back to the error keys alone. Upstream v15 does that only for a `TypeError`; any other error
+  escapes the error handler, and the client gets the server's HTML error page instead of JSON.
 - **developer_mode** also lets Customize Form edit core and Single DocTypes, makes system-generated Custom Fields
   editable and renamable, and allows deleting standard navbar items.
 
