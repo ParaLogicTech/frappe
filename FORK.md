@@ -61,11 +61,9 @@ Read this first: these differences are the most likely to surprise someone who k
   public" in that case. Uploads start public wherever attachments may be public, including those website settings
   and a file dropped on a form; upstream starts them private there. Upstream lets anyone choose. (`core/doctype/file/file.py`,
   `keep_private_outside_public_attachments`; `public/js/frappe/file_uploader/file_uploader.bundle.js`)
-- **Fields above the user's permlevel** are left out of the document `run_doc_method` sends back, of the version
-  data sent with a form (`docinfo.versions`; versions that only changed such fields are dropped), and of the
-  document every print format renders, where they're `None`. Upstream hides them only in the standard print format
-  and when displaying the timeline. Administrator sees everything. (`handler.py`, `desk/form/load.py`,
-  `www/printview.py`)
+- **Fields above the user's permlevel** are left out of the document `run_doc_method` sends back, and of the
+  document every print format renders, where they're `None`. Upstream (develop too) hides them only in the standard
+  print format. Administrator sees everything. (`handler.py`, `www/printview.py`)
 - **Print settings** give the same error for a missing document as for one the user can't read.
   (`printing/page/print/print.py`)
 - **`run_doc_method`** filters request arguments like `frappe.call` and the v2 API do (`get_newargs`): it drops
@@ -290,6 +288,11 @@ how under **Differs from upstream**.
   file. `c241b22db9`'s change to the Typst PDF emitter isn't ported (v15 has none).
   (`core/doctype/file/file.py`, `utils.py`)
 - Full-length OAuth client secrets, from develop `561bd9925e`. (`integrations/doctype/oauth_client/oauth_client.py`)
+- Version data sent with a form (`docinfo.versions`) leaves out changes to fields the user can't read at their
+  permlevel, keeping `name` and `docstatus`, from develop `eb3c578130`, `d1cffa010a`, `ca313e2e7a`, `1ffb02a84f`,
+  `dfc604807e`, `3a038dbac0` and `82e99a101e`. **Differs from upstream:** without develop's `mask_version_data` (a
+  separate feature), data written with `json.dumps` (v15 has no `orjson_dumps`), and tests on `FrappeTestCase`
+  using user emails as names. (`desk/form/load.py`, `core/doctype/version/version.py`, `tests/test_form_load.py`)
 - Webhook tests mock the request their sample webhook sends instead of sleeping through its retries, from develop
   `e137e36180`. **Differs from upstream:** imports `timeout` from `frappe.tests.utils`, its v15 location.
   (`integrations/doctype/webhook/test_webhook.py`)
