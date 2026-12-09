@@ -286,6 +286,10 @@ how under **Differs from upstream**.
   file. `c241b22db9`'s change to the Typst PDF emitter isn't ported (v15 has none).
   (`core/doctype/file/file.py`, `utils.py`)
 - Full-length OAuth client secrets, from develop `561bd9925e`. (`integrations/doctype/oauth_client/oauth_client.py`)
+- Filters on a field above permlevel 0 need read access at that level, like sorting and grouping by it, from
+  version-15 `572a918f11` (ahead of the last upstream merge). Lists, report views, `frappe.get_list`, link searches
+  and the REST API refuse such a filter instead of applying it. `User.user_type` stays filterable.
+  (`model/db_query.py`)
 - Webhook tests mock the request their sample webhook sends instead of sleeping through its retries, from develop
   `e137e36180`. **Differs from upstream:** imports `timeout` from `frappe.tests.utils`, its v15 location.
   (`integrations/doctype/webhook/test_webhook.py`)
