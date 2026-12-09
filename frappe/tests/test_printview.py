@@ -2,7 +2,7 @@ import frappe
 from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils.weasyprint import get_html
-from frappe.www.printview import get_html_and_style
+from frappe.www.printview import get_html_and_style, get_rendered_template
 
 
 class PrintViewTest(FrappeTestCase):
@@ -94,3 +94,37 @@ class PrintViewTest(FrappeTestCase):
 			get_html_and_style(doc="Note", name=note.name, print_format=print_format.name, no_letterhead=1)
 
 		self.assertEqual(frappe.db.get_value("Note", note.name, "title"), title)
+
+
+class TestPrintFieldLevelRead(FrappeTestCase):
+	def test_print_formats_leave_out_fields_the_user_cant_read(self):
+		fields = [
+			{"label": "Title", "fieldname": "title", "fieldtype": "Data"},
+			{"label": "Secret", "fieldname": "secret", "fieldtype": "Data", "permlevel": 1},
+		]
+		child = new_doctype(fields=fields, istable=1, permissions=[]).insert().name
+		doctype = new_doctype(
+			fields=[*fields, {"label": "Rows", "fieldname": "rows", "fieldtype": "Table", "options": child}],
+			permissions=[{"role": "Desk User", "read": 1, "print": 1}],
+		).insert()
+		print_format = frappe.get_doc(
+			doctype="Print Format",
+			name=frappe.generate_hash(length=10),
+			doc_type=doctype.name,
+			custom_format=1,
+			html="{{ doc.title }}|{{ doc.get_formatted('secret') }}|{% for row in doc.rows %}{{ row.title }}|{{ row.secret or '' }}{% endfor %}",
+		).insert()
+		doc = frappe.get_doc(
+			doctype=doctype.name, title="t1", secret="s1", rows=[{"title": "t2", "secret": "s2"}]
+		).insert()
+
+		self.assertIn("t1|s1|t2|s2", get_rendered_template(doc, print_format=print_format, no_letterhead=1))
+
+		with self.set_user("test@example.com"):
+			html = get_rendered_template(doc, print_format=print_format, no_letterhead=1)
+
+		self.assertIn("t1||t2|", html)
+		self.assertNotIn("s1", html)
+		self.assertNotIn("s2", html)
+		# the document passed in keeps its values
+		self.assertEqual((doc.secret, doc.rows[0].secret), ("s1", "s2"))

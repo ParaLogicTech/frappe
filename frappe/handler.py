@@ -372,7 +372,7 @@ def run_doc_method(method, docs=None, dt=None, dn=None, arg=None, args=None):
 		# like frappe.call: drop arguments the method doesn't take, and `ignore_permissions` and `flags`
 		response = doc.run_method(method, **frappe.get_newargs(fn, args))
 
-	frappe.response.docs.append(doc)
+	frappe.response.docs.append(doc.copy_with_fieldlevel_read_permissions())
 	if response is None:
 		return
 

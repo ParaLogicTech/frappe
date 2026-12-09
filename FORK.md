@@ -61,6 +61,11 @@ Read this first: these differences are the most likely to surprise someone who k
   public" in that case. Uploads start public wherever attachments may be public, including those website settings
   and a file dropped on a form; upstream starts them private there. Upstream lets anyone choose. (`core/doctype/file/file.py`,
   `keep_private_outside_public_attachments`; `public/js/frappe/file_uploader/file_uploader.bundle.js`)
+- **Fields above the user's permlevel** are left out of the document `run_doc_method` sends back, of the version
+  data sent with a form (`docinfo.versions`; versions that only changed such fields are dropped), and of the
+  document every print format renders, where they're `None`. Upstream hides them only in the standard print format
+  and when displaying the timeline. Administrator sees everything. (`handler.py`, `desk/form/load.py`,
+  `www/printview.py`)
 - **Print settings** give the same error for a missing document as for one the user can't read.
   (`printing/page/print/print.py`)
 - **`run_doc_method`** filters request arguments like `frappe.call` and the v2 API do (`get_newargs`): it drops
@@ -186,7 +191,10 @@ Read this first: these differences are the most likely to surprise someone who k
   `doc.creation`; naming rules skip child tables.
 - **Queries**: `subtree of` / `not subtree of` filters; `DatabaseQuery(additional_conditions=)`.
 - `frappe.utils.status_updater.StatusUpdater` (completion %, over-allowance) for apps to share.
-- Hooks `additional_doctype_permissions`, `update_website_list_data`; `meta.get_label(default)`;
+- Hook `additional_doctype_permissions`: permission rows added to a DocType's meta in memory, per DocType. An entry
+  is a row, or the dotted path of a function that gets the meta and returns rows. Rows are cached with the meta:
+  clear the DocType's cache when what the function reads changes. Not applied during patches and installs.
+- Hook `update_website_list_data`; `meta.get_label(default)`;
   `frappe.catch_realtime_msgprint`; `get_fetch_values(skip_fetch_if_empty)`; workflow `update_value = "__user"`;
   ToDo `title`; Server Script event `On Change`.
 

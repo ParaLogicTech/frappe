@@ -252,13 +252,82 @@ def get_filtered_attachments(dt: str, dn: str | int, filters: str):
 def get_versions(doc: "Document") -> list[dict]:
 	if not doc.meta.track_changes:
 		return []
-	return frappe.get_all(
+	versions = frappe.get_all(
 		"Version",
 		filters=dict(ref_doctype=doc.doctype, docname=str(doc.name)),
 		fields=["name", "owner", "creation", "data"],
 		limit=10,
 		order_by="creation desc",
 	)
+	return remove_unreadable_version_changes(doc.meta, versions)
+
+
+def remove_unreadable_version_changes(meta, versions: list[dict]) -> list[dict]:
+	"""Remove changes to fields the user can't read at their permlevel from the versions' data, and drop
+	versions that only changed such fields."""
+	from frappe.desk.form.activity import readable_permlevels
+
+	if not versions or frappe.session.user == "Administrator":
+		return versions
+
+	permlevels = readable_permlevels(meta)
+	if permlevels is None:
+		return versions
+
+	child_tables = {}
+	for df in meta.get_table_fields():
+		child_meta = frappe.get_meta(df.options)
+		child_tables[df.fieldname] = (child_meta, readable_permlevels(child_meta, parenttype=meta.name))
+
+	def is_readable(fieldname, table_fieldname=None):
+		if table_fieldname and table_fieldname not in child_tables:
+			# a table field removed since the version was saved
+			return True
+		field_meta, field_permlevels = (
+			child_tables[table_fieldname] if table_fieldname else (meta, permlevels)
+		)
+		df = field_meta.get_field(fieldname)
+		return not df or field_permlevels is None or df.permlevel in field_permlevels
+
+	hidden = any(not is_readable(df.fieldname) for df in meta.fields) or any(
+		not is_readable(df.fieldname, table_fieldname)
+		for table_fieldname, (child_meta, _) in child_tables.items()
+		for df in child_meta.fields
+	)
+	if not hidden:
+		return versions
+
+	out = []
+	for version in versions:
+		data = json.loads(version.data or "{}")
+		had_changes = any(data.get(key) for key in ("changed", "added", "removed", "row_changed"))
+
+		if "changed" in data:
+			data["changed"] = [d for d in data["changed"] if is_readable(d[0])]
+
+		for key in ("added", "removed"):
+			if key in data:
+				data[key] = [
+					[table, {k: v for k, v in row.items() if is_readable(k, table)}]
+					for table, row in data[key]
+					if is_readable(table)
+				]
+
+		if "row_changed" in data:
+			row_changed = []
+			for table, row_index, row_name, changes in data["row_changed"]:
+				changes = [d for d in changes if is_readable(d[0], table)] if is_readable(table) else []
+				if changes:
+					row_changed.append([table, row_index, row_name, changes])
+			data["row_changed"] = row_changed
+
+		if had_changes and not any(data.get(key) for key in ("changed", "added", "removed", "row_changed")):
+			continue
+
+		version.data = json.dumps(data)
+		out.append(version)
+
+	return out
 
 
 @frappe.whitelist()
