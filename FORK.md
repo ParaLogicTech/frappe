@@ -67,6 +67,10 @@ Read this first: these differences are the most likely to surprise someone who k
   `ignore_permissions`, `flags` and arguments the method doesn't take. Upstream passes them all through. A method
   that takes `args` still gets the whole dict. A request without arguments runs the method with its defaults;
   upstream passes `None` as its first argument. (`handler.py`)
+- **Auto Email Report** runs its report as the report's user ("Based on Permissions For User"), so the report's
+  roles and the permission checks in its own code apply to that user. Upstream passes the user only to the filter
+  checks and runs the report as the session user, which is Administrator in the scheduler. A report whose user
+  lacks its roles now fails instead of sending. (`email/doctype/auto_email_report/auto_email_report.py`, `run_as`)
 
 ### Different defaults
 
@@ -285,6 +289,10 @@ how under **Differs from upstream**.
 - Webhook tests mock the request their sample webhook sends instead of sleeping through its retries, from develop
   `e137e36180`. **Differs from upstream:** imports `timeout` from `frappe.tests.utils`, its v15 location.
   (`integrations/doctype/webhook/test_webhook.py`)
+- Auto Email Report checks who may base a report on another user's permissions, on save, download and send now:
+  only the user themself, or a System Manager choosing a user other than Guest or Administrator, from develop
+  `b639f0336d` and `7e0b1b7901`. Tests use v15's `FrappeTestCase`. **Differs from upstream:** no "impersonate"
+  permission on User, which v15 doesn't have. (`email/doctype/auto_email_report/auto_email_report.py`)
 
 "(backport #…)" commits in older history are from v14 and already in upstream v15.
 
