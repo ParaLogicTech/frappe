@@ -61,9 +61,8 @@ Read this first: these differences are the most likely to surprise someone who k
   public" in that case. Uploads start public wherever attachments may be public, including those website settings
   and a file dropped on a form; upstream starts them private there. Upstream lets anyone choose. (`core/doctype/file/file.py`,
   `keep_private_outside_public_attachments`; `public/js/frappe/file_uploader/file_uploader.bundle.js`)
-- **Fields above the user's permlevel** are left out of the document `run_doc_method` sends back, and of the
-  document every print format renders, where they're `None`. Upstream (develop too) hides them only in the standard
-  print format. Administrator sees everything. (`handler.py`, `www/printview.py`)
+- **`run_doc_method`** sends back the document without the fields the user can't read at their permlevel, like
+  `frappe.client` and form saves. Upstream (develop too) sends the whole document. (`handler.py`)
 - **Print settings** give the same error for a missing document as for one the user can't read.
   (`printing/page/print/print.py`)
 - **`run_doc_method`** filters request arguments like `frappe.call` and the v2 API do (`get_newargs`): it drops

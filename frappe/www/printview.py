@@ -11,7 +11,6 @@ import frappe
 from frappe import _, cstr, get_module_path
 from frappe.core.doctype.access_log.access_log import make_access_log
 from frappe.core.doctype.document_share_key.document_share_key import is_expired
-from frappe.model import table_fields
 from frappe.utils import cint, escape_html, strip_html
 from frappe.utils.jinja_globals import is_rtl
 
@@ -146,7 +145,6 @@ def get_rendered_template(
 			frappe.throw(_("Not allowed to print cancelled documents"), frappe.PermissionError)
 
 	doc.run_method("before_print", print_settings)
-	doc = get_doc_for_print(doc)
 
 	if not hasattr(doc, "print_heading"):
 		doc.print_heading = None
@@ -252,32 +250,6 @@ def get_rendered_template(
 		html += trigger_print_script
 
 	return html
-
-
-def get_doc_for_print(doc: "Document") -> "Document":
-	"""A copy of the document with the values the user can't read set to None, for every print format.
-
-	Unlike `copy_with_fieldlevel_read_permissions`, the copy keeps the attributes `before_print` set, and
-	hidden fields stay defined: the print Jinja environment renders a missing attribute as an error."""
-	if frappe.session.user == "Administrator" or not doc._has_fieldlevel_read_restrictions():
-		return doc
-
-	permlevels = doc.get_permlevel_access("read")
-	print_doc = copy.copy(doc)
-	for table_field in doc.meta.get_table_fields():
-		rows = []
-		for row in doc.get(table_field.fieldname) or []:
-			row = copy.copy(row)
-			row.parent_doc = print_doc
-			rows.append(row)
-		print_doc.__dict__[table_field.fieldname] = rows
-
-	for d in (print_doc, *print_doc.get_all_children()):
-		for df in d.meta.fields:
-			if df.permlevel and df.permlevel not in permlevels:
-				d.__dict__[df.fieldname] = [] if df.fieldtype in table_fields else None
-
-	return print_doc
 
 
 def set_link_titles(doc):
