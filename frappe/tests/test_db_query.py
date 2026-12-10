@@ -203,6 +203,14 @@ class TestDBQuery(FrappeTestCase):
 		self.assertEqual(result[0].allocated_user_email, "admin@example.com")
 		todo.delete()
 
+	def test_as_inside_quoted_text_in_field(self):
+		result = frappe.get_all(
+			"DocType",
+			filters={"name": "DocType"},
+			fields=["name", "locate('Cash as Bank', `tabDocType`.`name`) as `position`"],
+		)
+		self.assertEqual(result, [{"name": "DocType", "position": 0}])
+
 	def test_build_match_conditions(self):
 		clear_user_permissions_for_doctype("Blog Post", "test2@example.com")
 

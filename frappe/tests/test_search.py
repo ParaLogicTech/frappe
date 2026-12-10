@@ -14,6 +14,7 @@ from frappe.desk.search import (
 	awesomebar_search,
 	format_response_values,
 	get_names_for_mentions,
+	get_std_fields_list,
 	relevance_sorter,
 	search_link,
 	search_widget,
@@ -309,6 +310,37 @@ class TestSearch(FrappeTestCase):
 			sorted(["Les", "es-MX", "es"], key=lambda x: relevance_sorter([x], "es", False)),
 			["es", "es-MX", "Les"],
 		)
+
+	def test_search_text_with_sql_like_words(self):
+		# these names look like function calls, SQL keywords or a field alias to db_query
+		names = ["_Test Store (North)", "_Test Case Store", "_Test Cash as Bank"]
+		for name in names:
+			self.make_tag(name)
+
+		for name in names:
+			self.assertEqual(search_widget("Tag", name, as_dict=True)[0]["name"], name)
+			results = search_link("Tag", name, filters=None, page_length=10)
+			self.assertEqual(results[0]["value"], name)
+
+	def test_exact_match_first_before_paging(self):
+		self.make_tag("_Test Exact Store")
+		self.make_tag("_Test Exact Store 2")
+		# the longer name is newer and more used, so it sorts first apart from the exact match
+		frappe.db.set_value("Tag", "_Test Exact Store 2", {"idx": 100, "modified": frappe.utils.now()})
+
+		results = search_widget("Tag", "_Test Exact Store", page_length=1, as_dict=True)
+		self.assertEqual([r["name"] for r in results], ["_Test Exact Store"])
+		self.assertNotIn("_exact_match", results[0])
+		self.assertNotIn("_relevance", results[0])
+
+		results = search_widget("Tag", "_Test Exact Store", page_length=1)
+		self.assertEqual(results[0][0], "_Test Exact Store")
+		self.assertEqual(len(results[0]), len(get_std_fields_list(frappe.get_meta("Tag"), "name")))
+
+	def make_tag(self, name):
+		frappe.get_doc(doctype="Tag", name=name).insert(ignore_if_duplicate=True)
+		# deleted before a later test's DDL implicitly commits the transaction
+		self.addCleanup(frappe.delete_doc, "Tag", name, force=True)
 
 	def test_search_with_paren(self):
 		search = partial(search_link, doctype="Language", filters=None, page_length=10)

@@ -641,6 +641,9 @@ from {tables}
 				alias = None
 				if " as " in field:
 					field, alias = field.split(" as ", 1)
+				# the "." was after " as ", e.g. in quoted text: "locate('Cash as Bank', `tabX`.`name`)"
+				if "." not in field:
+					continue
 				linked_fieldname, fieldname = field.split(".", 1)
 				linked_field = frappe.get_meta(self.doctype).get_field(linked_fieldname)
 				# this is not a link field
