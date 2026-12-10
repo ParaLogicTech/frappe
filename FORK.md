@@ -190,7 +190,10 @@ Read this first: these differences are the most likely to surprise someone who k
   `doc.creation`; naming rules skip child tables.
 - **Queries**: `subtree of` / `not subtree of` filters; `DatabaseQuery(additional_conditions=)`.
 - `frappe.utils.status_updater.StatusUpdater` (completion %, over-allowance) for apps to share.
-- Hooks `additional_doctype_permissions`, `update_website_list_data`; `meta.get_label(default)`;
+- Hook `additional_doctype_permissions`: permission rows added to a DocType's meta in memory, per DocType. An entry
+  is a row, or the dotted path of a function that gets the meta and returns rows. Rows are cached with the meta:
+  clear the DocType's cache when what the function reads changes. Not applied during patches and installs.
+- Hook `update_website_list_data`; `meta.get_label(default)`;
   `frappe.catch_realtime_msgprint`; `get_fetch_values(skip_fetch_if_empty)`; workflow `update_value = "__user"`;
   ToDo `title`; Server Script event `On Change`.
 
@@ -290,6 +293,15 @@ how under **Differs from upstream**.
   version-15 `572a918f11` (ahead of the last upstream merge). Lists, report views, `frappe.get_list`, link searches
   and the REST API refuse such a filter instead of applying it. `User.user_type` stays filterable.
   (`model/db_query.py`)
+- `run_doc_method` sends back the document without the fields the user can't read at their permlevel, from develop
+  `aff1ce224c` (its `handler.py` line only; the rest of that commit is about masked fields). **Differs from
+  upstream:** strips a copy (`copy_with_fieldlevel_read_permissions`, as `frappe.client` does), so webhooks queued on
+  the document during the method keep its values. (`handler.py`)
+- Version data sent with a form (`docinfo.versions`) leaves out changes to fields the user can't read at their
+  permlevel, keeping `name` and `docstatus`, from develop `eb3c578130`, `d1cffa010a`, `ca313e2e7a`, `1ffb02a84f`,
+  `dfc604807e`, `3a038dbac0` and `82e99a101e`. **Differs from upstream:** without develop's `mask_version_data` (a
+  separate feature), data written with `json.dumps` (v15 has no `orjson_dumps`), and tests on `FrappeTestCase`
+  using user emails as names. (`desk/form/load.py`, `core/doctype/version/version.py`, `tests/test_form_load.py`)
 - Webhook tests mock the request their sample webhook sends instead of sleeping through its retries, from develop
   `e137e36180`. **Differs from upstream:** imports `timeout` from `frappe.tests.utils`, its v15 location.
   (`integrations/doctype/webhook/test_webhook.py`)

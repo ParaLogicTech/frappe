@@ -23,6 +23,14 @@ class TestRunDocMethodPermission(FrappeTestCase):
 			.insert()
 			.name
 		)
+		cls.secret_doctype = (
+			new_doctype(
+				fields=[{"label": "Secret", "fieldname": "secret", "fieldtype": "Data", "permlevel": 1}],
+				permissions=[{"role": "Desk User", "read": 1}],
+			)
+			.insert()
+			.name
+		)
 		cls.approval_hooks = {
 			"has_permission": {cls.doctype: ["frappe.tests.test_run_doc_method_permission.approved_only"]}
 		}
@@ -108,3 +116,15 @@ class TestRunDocMethodPermission(FrappeTestCase):
 				docs=self.forged_approval(),
 				args={"name": frappe.generate_hash()},
 			)
+
+	def test_response_leaves_out_fields_the_user_cant_read(self):
+		record = frappe.get_doc({"doctype": self.secret_doctype, "secret": "hidden"}).insert(
+			ignore_permissions=True
+		)
+		frappe.response.docs = []
+
+		run_doc_method("add_comment", dt=self.secret_doctype, dn=record.name, args={"text": "x"})
+
+		self.assertEqual(frappe.response.docs[0].name, record.name)
+		self.assertIsNone(frappe.response.docs[0].get("secret"))
+		self.assertEqual(frappe.db.get_value(self.secret_doctype, record.name, "secret"), "hidden")

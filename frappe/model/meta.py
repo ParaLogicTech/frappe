@@ -572,16 +572,16 @@ class Meta(Document):
 		if self.name in ("DocType", "DocField", "DocPerm", "Custom DocPerm"):
 			return
 
-		permissions = frappe.get_hooks("additional_doctype_permissions", {}).get(self.name, [])
-		for d in permissions:
-			d.update(
-				{
-					"doctype": "Custom DocPerm",
-					"name": None,
-					"parent": self.name,
-				}
-			)
-			self.permissions.append(frappe.get_doc(d))
+		for hook in frappe.get_hooks("additional_doctype_permissions", {}).get(self.name, []):
+			# a row, or the dotted path of a function that gets this meta and returns rows
+			if isinstance(hook, str):
+				rows = frappe.get_attr(hook)(self) or []
+			else:
+				rows = [hook]
+			for d in rows:
+				self.permissions.append(
+					frappe.get_doc({**d, "doctype": "Custom DocPerm", "name": None, "parent": self.name})
+				)
 
 	def get_fieldnames_with_value(self, with_field_meta=False, with_virtual_fields=False):
 		def is_value_field(df):
