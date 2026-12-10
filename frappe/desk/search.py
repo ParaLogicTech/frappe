@@ -223,15 +223,18 @@ def search_widget(
 		# _relevance = f"(1 / nullif(locate({_txt}, `tab{doctype}`.`name`), 0))"
 		_relevance = f"locate({_txt}, `tab{doctype}`.`name`)"
 		formatted_fields.append(f"""{_relevance} as `_relevance`""")
+		# relevance_sorter puts an exact match first, but only within the fetched page.
+		# Selected with an alias because order_by is checked for function calls and SQL keywords,
+		# which the search text may contain, e.g. "Store (North)" or "Case Store"
+		formatted_fields.append(f"`tab{doctype}`.`name` = {_txt} as `_exact_match`")
 		# Since we are sorting by alias postgres needs to know number of column we are sorting
 		if frappe.db.db_type == "mariadb":
-			order_by = f"ifnull(nullif(_relevance, 0), 99999), {order_by}"
+			order_by = f"_exact_match desc, ifnull(nullif(_relevance, 0), 99999), {order_by}"
 		elif frappe.db.db_type == "postgres":
 			# Since we are sorting by alias postgres needs to know number of column we are sorting
-			order_by = f"{len(formatted_fields)} desc nulls last, {order_by}"
-
-		# relevance_sorter puts an exact match first, but only within the fetched page
-		order_by = f"`tab{doctype}`.`name` = {_txt} desc, {order_by}"
+			order_by = (
+				f"{len(formatted_fields)} desc, {len(formatted_fields) - 1} desc nulls last, {order_by}"
+			)
 
 	ignore_permissions = doctype == "DocType" or (
 		cint(ignore_user_permissions)
@@ -268,13 +271,14 @@ def search_widget(
 	if meta.translated_doctype:
 		values = values[start : start + page_length]
 
-	# remove _relevance from results
+	# remove _relevance and _exact_match from results
 	if not meta.translated_doctype:
 		if as_dict:
 			for r in values:
 				r.pop("_relevance", None)
+				r.pop("_exact_match", None)
 		else:
-			values = [r[:-1] for r in values]
+			values = [r[:-2] for r in values]
 
 	if format_values:
 		values = format_response_values(values, as_dict)
