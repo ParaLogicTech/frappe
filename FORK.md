@@ -61,8 +61,6 @@ Read this first: these differences are the most likely to surprise someone who k
   public" in that case. Uploads start public wherever attachments may be public, including those website settings
   and a file dropped on a form; upstream starts them private there. Upstream lets anyone choose. (`core/doctype/file/file.py`,
   `keep_private_outside_public_attachments`; `public/js/frappe/file_uploader/file_uploader.bundle.js`)
-- **`run_doc_method`** sends back the document without the fields the user can't read at their permlevel, like
-  `frappe.client` and form saves. Upstream (develop too) sends the whole document. (`handler.py`)
 - **Print settings** give the same error for a missing document as for one the user can't read.
   (`printing/page/print/print.py`)
 - **`run_doc_method`** filters request arguments like `frappe.call` and the v2 API do (`get_newargs`): it drops
@@ -295,6 +293,10 @@ how under **Differs from upstream**.
   version-15 `572a918f11` (ahead of the last upstream merge). Lists, report views, `frappe.get_list`, link searches
   and the REST API refuse such a filter instead of applying it. `User.user_type` stays filterable.
   (`model/db_query.py`)
+- `run_doc_method` sends back the document without the fields the user can't read at their permlevel, from develop
+  `aff1ce224c` (its `handler.py` line only; the rest of that commit is about masked fields). **Differs from
+  upstream:** strips a copy (`copy_with_fieldlevel_read_permissions`, as `frappe.client` does), so webhooks queued on
+  the document during the method keep its values. (`handler.py`)
 - Version data sent with a form (`docinfo.versions`) leaves out changes to fields the user can't read at their
   permlevel, keeping `name` and `docstatus`, from develop `eb3c578130`, `d1cffa010a`, `ca313e2e7a`, `1ffb02a84f`,
   `dfc604807e`, `3a038dbac0` and `82e99a101e`. **Differs from upstream:** without develop's `mask_version_data` (a
