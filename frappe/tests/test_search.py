@@ -312,8 +312,8 @@ class TestSearch(FrappeTestCase):
 		)
 
 	def test_search_text_with_sql_like_words(self):
-		# these names look like function calls or SQL keywords to db_query
-		names = ["_Test Store (North)", "_Test Case Store"]
+		# these names look like function calls, SQL keywords or a field alias to db_query
+		names = ["_Test Store (North)", "_Test Case Store", "_Test Cash as Bank"]
 		for name in names:
 			self.make_tag(name)
 
