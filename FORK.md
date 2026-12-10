@@ -65,7 +65,12 @@ Read this first: these differences are the most likely to surprise someone who k
   (`printing/page/print/print.py`)
 - **`run_doc_method`** filters request arguments like `frappe.call` and the v2 API do (`get_newargs`): it drops
   `ignore_permissions`, `flags` and arguments the method doesn't take. Upstream passes them all through. A method
-  that takes `args` still gets the whole dict. (`handler.py`)
+  that takes `args` still gets the whole dict. A request without arguments runs the method with its defaults;
+  upstream passes `None` as its first argument. (`handler.py`)
+- **Auto Email Report** runs its report as the report's user ("Based on Permissions For User"), so the report's
+  roles and the permission checks in its own code apply to that user. Upstream passes the user only to the filter
+  checks and runs the report as the session user, which is Administrator in the scheduler. A report whose user
+  lacks its roles now fails instead of sending. (`email/doctype/auto_email_report/auto_email_report.py`, `run_as`)
 
 ### Different defaults
 
@@ -185,7 +190,10 @@ Read this first: these differences are the most likely to surprise someone who k
   `doc.creation`; naming rules skip child tables.
 - **Queries**: `subtree of` / `not subtree of` filters; `DatabaseQuery(additional_conditions=)`.
 - `frappe.utils.status_updater.StatusUpdater` (completion %, over-allowance) for apps to share.
-- Hooks `additional_doctype_permissions`, `update_website_list_data`; `meta.get_label(default)`;
+- Hook `additional_doctype_permissions`: permission rows added to a DocType's meta in memory, per DocType. An entry
+  is a row, or the dotted path of a function that gets the meta and returns rows. Rows are cached with the meta:
+  clear the DocType's cache when what the function reads changes. Not applied during patches and installs.
+- Hook `update_website_list_data`; `meta.get_label(default)`;
   `frappe.catch_realtime_msgprint`; `get_fetch_values(skip_fetch_if_empty)`; workflow `update_value = "__user"`;
   ToDo `title`; Server Script event `On Change`.
 
@@ -281,9 +289,26 @@ how under **Differs from upstream**.
   file. `c241b22db9`'s change to the Typst PDF emitter isn't ported (v15 has none).
   (`core/doctype/file/file.py`, `utils.py`)
 - Full-length OAuth client secrets, from develop `561bd9925e`. (`integrations/doctype/oauth_client/oauth_client.py`)
+- Filters on a field above permlevel 0 need read access at that level, like sorting and grouping by it, from
+  version-15 `572a918f11` (ahead of the last upstream merge). Lists, report views, `frappe.get_list`, link searches
+  and the REST API refuse such a filter instead of applying it. `User.user_type` stays filterable.
+  (`model/db_query.py`)
+- `run_doc_method` sends back the document without the fields the user can't read at their permlevel, from develop
+  `aff1ce224c` (its `handler.py` line only; the rest of that commit is about masked fields). **Differs from
+  upstream:** strips a copy (`copy_with_fieldlevel_read_permissions`, as `frappe.client` does), so webhooks queued on
+  the document during the method keep its values. (`handler.py`)
+- Version data sent with a form (`docinfo.versions`) leaves out changes to fields the user can't read at their
+  permlevel, keeping `name` and `docstatus`, from develop `eb3c578130`, `d1cffa010a`, `ca313e2e7a`, `1ffb02a84f`,
+  `dfc604807e`, `3a038dbac0` and `82e99a101e`. **Differs from upstream:** without develop's `mask_version_data` (a
+  separate feature), data written with `json.dumps` (v15 has no `orjson_dumps`), and tests on `FrappeTestCase`
+  using user emails as names. (`desk/form/load.py`, `core/doctype/version/version.py`, `tests/test_form_load.py`)
 - Webhook tests mock the request their sample webhook sends instead of sleeping through its retries, from develop
   `e137e36180`. **Differs from upstream:** imports `timeout` from `frappe.tests.utils`, its v15 location.
   (`integrations/doctype/webhook/test_webhook.py`)
+- Auto Email Report checks who may base a report on another user's permissions, on save, download and send now:
+  only the user themself, or a System Manager choosing a user other than Guest or Administrator, from develop
+  `b639f0336d` and `7e0b1b7901`. Tests use v15's `FrappeTestCase`. **Differs from upstream:** no "impersonate"
+  permission on User, which v15 doesn't have. (`email/doctype/auto_email_report/auto_email_report.py`)
 
 "(backport #…)" commits in older history are from v14 and already in upstream v15.
 

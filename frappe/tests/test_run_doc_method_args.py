@@ -29,6 +29,14 @@ class TestRunDocMethodArgs(FrappeTestCase):
 		run_method.assert_called_once()
 		self.assertEqual(run_method.call_args.kwargs, {"comment_type": "Comment", "text": "Hello"})
 
+	def test_no_arguments_use_the_method_defaults(self):
+		with patch.object(Document, "run_method", autospec=True) as run_method:
+			run_doc_method("add_comment", dt="ToDo", dn=self.todo.name)
+
+		run_method.assert_called_once()
+		self.assertEqual(run_method.call_args.args[1:], ("add_comment",))
+		self.assertEqual(run_method.call_args.kwargs, {})
+
 	def test_doc_method_runs_with_unknown_arguments(self):
 		self.add_comment(unknown_argument=1)
 

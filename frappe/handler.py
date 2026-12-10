@@ -358,6 +358,10 @@ def run_doc_method(method, docs=None, dt=None, dn=None, arg=None, args=None):
 
 	fnargs = list(signature(method_obj).parameters)
 
+	if args is None and "args" not in fnargs:
+		# no arguments sent: run the method with its defaults instead of passing None as its first argument
+		args = {}
+
 	if not fnargs or (len(fnargs) == 1 and fnargs[0] == "self"):
 		response = doc.run_method(method)
 
@@ -368,7 +372,7 @@ def run_doc_method(method, docs=None, dt=None, dn=None, arg=None, args=None):
 		# like frappe.call: drop arguments the method doesn't take, and `ignore_permissions` and `flags`
 		response = doc.run_method(method, **frappe.get_newargs(fn, args))
 
-	frappe.response.docs.append(doc)
+	frappe.response.docs.append(doc.copy_with_fieldlevel_read_permissions())
 	if response is None:
 		return
 

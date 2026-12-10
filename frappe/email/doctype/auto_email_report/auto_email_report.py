@@ -3,11 +3,12 @@
 
 import calendar
 import datetime
+from contextlib import contextmanager
 from datetime import timedelta
 from email.utils import formataddr
 
 import frappe
-from frappe import _
+from frappe import STANDARD_USERS, _
 from frappe.desk.query_report import build_xlsx_data
 from frappe.model.document import Document
 from frappe.model.naming import append_number_if_name_exists
@@ -71,10 +72,27 @@ class AutoEmailReport(Document):
 			self.name = append_number_if_name_exists("Auto Email Report", self.name)
 
 	def validate(self):
+		self.validate_user_permission()
 		self.validate_report_count()
 		self.validate_emails()
 		self.validate_report_format()
 		self.validate_mandatory_fields()
+
+	def validate_user_permission(self):
+		user = frappe.session.user
+		if not self.user or self.user == user:
+			return
+
+		if self.user not in STANDARD_USERS and "System Manager" in frappe.get_roles(user):
+			return
+
+		frappe.throw(
+			_("{0} is not allowed to generate this report based on the permissions of {1}.").format(
+				frappe.bold(user), frappe.bold(self.user)
+			),
+			frappe.PermissionError,
+			title=_("Not Permitted"),
+		)
 
 	@property
 	def sender_email(self):
@@ -158,14 +176,15 @@ class AutoEmailReport(Document):
 		if self.report_type != "Report Builder" and self.dynamic_date_filters_set():
 			self.prepare_dynamic_filters()
 
-		columns, data = report.get_data(
-			limit=self.no_of_rows or 100,
-			user=self.user,
-			filters=self.filters,
-			as_dict=True,
-			ignore_prepared_report=True,
-			are_default_filters=False,
-		)
+		with run_as(self.user):
+			columns, data = report.get_data(
+				limit=self.no_of_rows or 100,
+				user=self.user,
+				filters=self.filters,
+				as_dict=True,
+				ignore_prepared_report=True,
+				are_default_filters=False,
+			)
 
 		if self.report_type == "Script Report":
 			from frappe.desk.query_report import flatten_grouped_report_data
@@ -318,6 +337,7 @@ def download(name: str):
 	"""Download report locally"""
 	auto_email_report = frappe.get_doc("Auto Email Report", name)
 	auto_email_report.check_permission()
+	auto_email_report.validate_user_permission()
 	data = auto_email_report.get_report_content()
 
 	if not data:
@@ -334,7 +354,29 @@ def send_now(name: str):
 	"""Send Auto Email report now"""
 	auto_email_report = frappe.get_doc("Auto Email Report", name)
 	auto_email_report.check_permission()
+	auto_email_report.validate_user_permission()
 	auto_email_report.send()
+
+
+@contextmanager
+def run_as(user):
+	"""Run the report as `user`, so it applies that user's roles and permissions.
+
+	Restores the session afterwards, including its sid and data, which `frappe.set_user` resets."""
+	session = frappe.local.session
+	if not user or user == session.user:
+		yield
+		return
+
+	previous_user, sid, data = session.user, session.sid, session.data
+	form_dict = frappe.local.form_dict
+	frappe.set_user(user)
+	try:
+		yield
+	finally:
+		frappe.set_user(previous_user)
+		session.sid, session.data = sid, data
+		frappe.local.form_dict = form_dict
 
 
 def send_daily():
