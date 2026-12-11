@@ -309,6 +309,8 @@ how under **Differs from upstream**.
   only the user themself, or a System Manager choosing a user other than Guest or Administrator, from develop
   `b639f0336d` and `7e0b1b7901`. Tests use v15's `FrappeTestCase`. **Differs from upstream:** no "impersonate"
   permission on User, which v15 doesn't have. (`email/doctype/auto_email_report/auto_email_report.py`)
+- Monthly goal results aggregate the goal field's column instead of its name as a string, which summed to 0 on
+  MariaDB (the Company dashboard's sales graph in ERPNext), from develop `181f1e079d`. (`utils/goal.py`)
 
 "(backport #…)" commits in older history are from v14 and already in upstream v15.
 
