@@ -156,16 +156,16 @@ jobs:
             --total-builds ${{ strategy.job-total }}
         working-directory: /home/runner/frappe-bench
 
-      # Bench runs commands from sites/, so that's where coverage.xml is written.
-      # Not failing the job on upload errors: a Codecov outage shouldn't turn the tests red.
+      # Bench runs commands from sites/, so that's where coverage.xml is written. It's written when tests fail too.
+      # The coverage job sends the jobs' files to Codecov together
       - name: Upload Coverage
-        if: ${{ env.WITH_COVERAGE == 'true' }}
-        uses: codecov/codecov-action@v5
+        if: ${{ always() && env.WITH_COVERAGE == 'true' }}
+        uses: actions/upload-artifact@v4
         with:
-          token: ${{ secrets.CODECOV_TOKEN }}
-          files: /home/runner/frappe-bench/sites/coverage.xml
-          flags: server
-          fail_ci_if_error: false
+          name: coverage-${{ matrix.container }}
+          path: /home/runner/frappe-bench/sites/coverage.xml
+          if-no-files-found: ignore
+          retention-days: 1
 
       - name: Show bench output
         if: ${{ always() }}
@@ -181,6 +181,51 @@ jobs:
       - name: Setup tmate session
         uses: mxschmitt/action-tmate@v3
         if: ${{ contains( github.event.pull_request.labels.*.name, 'debug-gha') }}
+
+  # Codecov shows a commit's coverage as the merge of whatever was uploaded for it, so a run that lost a test job
+  # (failed setup, timeout, cancelled by a newer push) would show low coverage. Only complete sets are sent:
+  # otherwise Codecov keeps showing the last complete commit. Failed tests still count, as their jobs ran in full.
+  # Not failing the job on upload errors: a Codecov outage shouldn't turn the run red.
+  coverage:
+    name: Upload Coverage
+    needs: test
+    if: ${{ !cancelled() && needs.test.result != 'skipped' && github.ref == 'refs/heads/version-15' && github.event_name != 'pull_request' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+
+    steps:
+      # Codecov matches the report's file paths to the repository's files
+      - name: Clone
+        uses: actions/checkout@v4
+
+      # One folder per job, as every job's file is named coverage.xml
+      - name: Download Job Coverage
+        uses: actions/download-artifact@v4
+        with:
+          pattern: coverage-*
+          path: job-coverage
+
+      - name: Check All Jobs
+        id: check
+        run: |
+          shopt -s nullglob
+          files=(job-coverage/*/coverage.xml)
+          echo "Coverage from ${#files[@]} of 2 test jobs"
+          if [ "${#files[@]}" -eq 2 ]; then
+            echo "files=$(IFS=,; echo "${files[*]}")" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::Coverage not uploaded: only ${#files[@]} of 2 test jobs have coverage"
+          fi
+
+      - name: Upload Coverage
+        if: ${{ steps.check.outputs.files != '' }}
+        uses: codecov/codecov-action@v5
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: ${{ steps.check.outputs.files }}
+          flags: server
+          disable_search: true
+          fail_ci_if_error: false
 
   # This is required because github still doesn't understand knowingly skipped tests
   faux-test:
