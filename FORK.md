@@ -208,9 +208,10 @@ Read this first: these differences are the most likely to surprise someone who k
 - **Match conditions without read**: `build_match_conditions(..., require_read=False)` (`DatabaseQuery` and
   `frappe.desk.reportview`) applies User Permissions, owner-only roles, shares and permission query conditions even
   when the user's roles can't read the doctype, for a report's own queries on it.
-- **Multi-select dialog searches**: replies from an older search are dropped, so the filters that Link defaults set as
-  the dialog opens apply. Upstream's `get_value() || df.default` in `get_filters_from_setters` (frappe#39419) isn't
-  kept: with it, a cleared filter that has a default still filters by the default.
+- **Multi-select dialog searches**: the first search waits for the filters' defaults (Link defaults are set once
+  validated; `FieldGroup.defaults_set` is the promise), and the filter changes they cause don't search again. Replies
+  from an older search are dropped. Upstream's `get_value() || df.default` in `get_filters_from_setters` (frappe#39419)
+  isn't kept: with it, a cleared filter that has a default still filters by the default.
 - **Desk UI**: grid additions (move selected rows, per-row field properties, columns on editable grids, focus
   helpers), multi-select dialog banner and filters, list paging button, standard filters from child tables and tree
   links, form indicator formatter, richer `frappe.format` options, Google Maps geolocation, signature pad, treeview

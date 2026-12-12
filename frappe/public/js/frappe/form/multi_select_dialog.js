@@ -82,6 +82,9 @@ frappe.ui.form.MultiSelectDialog = class MultiSelectDialog {
 	make() {
 		let title = __("Select {0}", [this.for_select ? __("value") : __(this.doctype)]);
 
+		// each filter default triggers a filter change as it's set: search once they're all set
+		this.setting_defaults = true;
+
 		this.dialog = new frappe.ui.Dialog({
 			title: title,
 			fields: this.fields,
@@ -114,7 +117,10 @@ frappe.ui.form.MultiSelectDialog = class MultiSelectDialog {
 
 		this.setup_results();
 		this.bind_events();
-		this.get_results();
+		this.dialog.defaults_set.finally(() => {
+			this.setting_defaults = false;
+			this.get_results();
+		});
 		this.dialog.show();
 	}
 
@@ -448,6 +454,8 @@ frappe.ui.form.MultiSelectDialog = class MultiSelectDialog {
 	}
 
 	on_filter_change() {
+		if (this.setting_defaults) return;
+
 		frappe.flags.auto_scroll = false;
 		if (this.is_child_selection_enabled()) {
 			this.show_child_results();
@@ -727,7 +735,7 @@ frappe.ui.form.MultiSelectDialog = class MultiSelectDialog {
 	}
 
 	async get_results() {
-		// Link filters search again as their defaults are set while the dialog opens: show only the latest search
+		// filters can change while a search runs, and replies can arrive out of order: show only the latest search
 		const search_id = (this.search_id = (this.search_id || 0) + 1);
 		const args = this.get_args_for_search();
 		let [results, more] = await this.perform_search(args);

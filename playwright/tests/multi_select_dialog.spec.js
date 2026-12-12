@@ -143,4 +143,38 @@ test.describe("MultiSelectDialog", () => {
 		await expect(results).toContainText("Test");
 		await expect(results).not.toContainText("Test Open");
 	});
+
+	test("searches once, with the filter defaults", async () => {
+		await shared.desk.hide_dialog();
+
+		const searches = [];
+		const record_search = (request) => {
+			if (request.url().includes("search_widget")) {
+				searches.push(decodeURIComponent(request.url() + (request.postData() || "")));
+			}
+		};
+		shared.page.on("request", record_search);
+
+		await shared.page.evaluate(() => {
+			new frappe.ui.form.MultiSelectDialog({
+				doctype: "Contact",
+				target: {},
+				setters: [
+					{
+						fieldtype: "Select",
+						label: "Status",
+						fieldname: "status",
+						options: "\nPassive\nOpen\nReplied",
+						default: "Passive",
+					},
+				],
+			});
+		});
+		await expect(shared.desk.get_open_dialog().locator(".results")).toContainText("Test");
+		await shared.page.waitForTimeout(1000);
+		shared.page.off("request", record_search);
+
+		expect(searches).toHaveLength(1);
+		expect(searches[0]).toContain('"status":"Passive"');
+	});
 });
