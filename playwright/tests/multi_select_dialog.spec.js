@@ -140,8 +140,8 @@ test.describe("MultiSelectDialog", () => {
 		await shared.page.unroute(/search_widget/);
 
 		const results = shared.desk.get_open_dialog().locator(".results");
-		await expect(results).toContainText("Test");
-		await expect(results).not.toContainText("Test Open");
+		await expect(results).toContainText("Passive");
+		await expect(results).not.toContainText("Open");
 	});
 
 	test("searches once, with the filter defaults", async () => {
@@ -170,7 +170,7 @@ test.describe("MultiSelectDialog", () => {
 				],
 			});
 		});
-		await expect(shared.desk.get_open_dialog().locator(".results")).toContainText("Test");
+		await expect(shared.desk.get_open_dialog().locator(".results")).toContainText("Passive");
 		await shared.page.waitForTimeout(1000);
 		shared.page.off("request", record_search);
 
