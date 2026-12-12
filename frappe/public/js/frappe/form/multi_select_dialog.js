@@ -727,8 +727,11 @@ frappe.ui.form.MultiSelectDialog = class MultiSelectDialog {
 	}
 
 	async get_results() {
+		// Link filters search again as their defaults are set while the dialog opens: show only the latest search
+		const search_id = (this.search_id = (this.search_id || 0) + 1);
 		const args = this.get_args_for_search();
 		let [results, more] = await this.perform_search(args);
+		if (search_id !== this.search_id) return;
 
 		if (more) {
 			results = results.splice(0, this.page_length);

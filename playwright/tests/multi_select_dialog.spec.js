@@ -106,4 +106,41 @@ test.describe("MultiSelectDialog", () => {
 
 		await expect(rows()).toHaveCount(0);
 	});
+
+	test("shows only the latest search", async ({ admin }) => {
+		await shared.desk.hide_dialog();
+		await admin.insert_doc("Contact", { first_name: "Test Open", status: "Open" }, true);
+
+		// the first search, made before the filter is set, answers last
+		let delay_search = true;
+		await shared.page.route(/search_widget/, async (route) => {
+			if (delay_search) {
+				delay_search = false;
+				await new Promise((resolve) => setTimeout(resolve, 2000));
+			}
+			await route.continue();
+		});
+
+		await shared.page.evaluate(() => {
+			new frappe.ui.form.MultiSelectDialog({
+				doctype: "Contact",
+				target: {},
+				setters: [
+					{
+						fieldtype: "Select",
+						label: "Status",
+						fieldname: "status",
+						options: "\nPassive\nOpen\nReplied",
+					},
+				],
+			});
+		});
+		await control("status").locator("select").selectOption("Passive");
+		await shared.page.waitForTimeout(3000);
+		await shared.page.unroute(/search_widget/);
+
+		const results = shared.desk.get_open_dialog().locator(".results");
+		await expect(results).toContainText("Test");
+		await expect(results).not.toContainText("Test Open");
+	});
 });
