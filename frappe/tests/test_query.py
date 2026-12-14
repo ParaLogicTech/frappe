@@ -2562,6 +2562,15 @@ class TestQuery(IntegrationTestCase):
 						**{clause: "published"},
 					)
 
+	def test_extract_date_part_must_be_known_unit(self):
+		query = frappe.qb.get_query("User", fields=[{"EXTRACT": ["'YEAR'", "creation"], "as": "y"}])
+		self.assertIn("EXTRACT(YEAR FROM `creation`) `y`", query.get_sql())
+
+		with self.assertRaises(frappe.ValidationError):
+			frappe.qb.get_query(
+				"User", fields=[{"EXTRACT": ["'YEAR FROM creation), 1 AS x -- '", "creation"]}]
+			)
+
 	def test_between_datetime_expansion(self):
 		"""Test that date strings are expanded to datetime ranges for Datetime fields with 'between' operator"""
 		# Test with creation field (standard datetime field)
