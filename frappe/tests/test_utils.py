@@ -48,6 +48,8 @@ from frappe.utils import (
 	validate_url,
 )
 from frappe.utils.change_log import (
+	check_for_update,
+	get_fork_release,
 	get_source_url,
 	parse_github_url,
 	parse_latest_non_beta_release,
@@ -1963,6 +1965,61 @@ class TestChangeLog(FrappeTestCase):
 
 	def test_get_remote_url(self):
 		self.assertIsInstance(get_source_url("frappe"), str)
+
+	def test_get_fork_release(self):
+		from semantic_version import Version
+
+		self.assertEqual(get_fork_release(Version("15.128.0+pl.8")), 8)
+		self.assertEqual(get_fork_release(Version("15.128.0")), 0)
+		self.assertEqual(get_fork_release(Version("15.128.0+build.5")), 0)
+
+	def test_parse_latest_fork_release(self):
+		from semantic_version import Version
+
+		# semantic_version doesn't order build metadata, so the fork release number decides
+		releases = [{"tag_name": f"v15.128.0+pl.{n}"} for n in (7, 9, 8)]
+		self.assertEqual(parse_latest_non_beta_release(releases, Version("15.128.0+pl.7")), "15.128.0+pl.9")
+		releases.append({"tag_name": "v15.129.0+pl.1"})
+		self.assertEqual(parse_latest_non_beta_release(releases, Version("15.128.0+pl.7")), "15.129.0+pl.1")
+
+	def test_check_for_update_with_fork_releases(self):
+		def get_updates(installed, latest):
+			versions = {"frappe": {"title": "Frappe Framework", "version": installed}}
+			with (
+				# the site may have turned the update popup off
+				patch("frappe.get_system_settings", return_value=0),
+				patch("frappe.utils.change_log.get_versions", return_value=versions),
+				patch(
+					"frappe.utils.change_log.get_source_url",
+					return_value="https://github.com/ParaLogicTech/frappe",
+				),
+				patch(
+					"frappe.utils.change_log._get_latest_releases",
+					return_value=[{"tag_name": f"v{v}"} for v in latest],
+				),
+				patch("frappe.utils.change_log._get_security_issues", return_value=[]),
+				patch("frappe.utils.change_log.add_message_to_redis"),
+			):
+				updates = check_for_update()
+
+			return {
+				update_type: [u.available_version for u in updates[update_type]]
+				for update_type in updates
+				if updates[update_type]
+			}
+
+		# a newer fork release of the same upstream version is a patch update
+		self.assertEqual(
+			get_updates("15.128.0+pl.7", ["15.128.0+pl.8", "15.128.0+pl.7"]), {"patch": ["15.128.0+pl.8"]}
+		)
+		self.assertEqual(get_updates("15.128.0+pl.8", ["15.128.0+pl.8", "15.128.0+pl.7"]), {})
+		# the installed version is newer than the latest release
+		self.assertEqual(get_updates("15.128.0+pl.9", ["15.128.0+pl.8"]), {})
+		# a newer upstream version goes by its own update type
+		self.assertEqual(get_updates("15.128.0+pl.8", ["15.129.0+pl.1"]), {"minor": ["15.129.0+pl.1"]})
+		# apps with their own plain versions (crm, erpnext)
+		self.assertEqual(get_updates("15.0.1", ["15.1.0", "15.0.1"]), {"minor": ["15.1.0"]})
+		self.assertEqual(get_updates("15.1.0", ["15.1.0"]), {})
 
 	def test_parse_github_url(self):
 		# using erpnext as repo in order to be different from the owner
