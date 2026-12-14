@@ -96,9 +96,9 @@ dependencies = [
 
 [project.urls]
 Homepage = "https://frappe.io/framework"
-Repository = "https://github.com/frappe/frappe.git"
+Repository = "https://github.com/ParaLogicTech/frappe"
 Documentation = "https://docs.frappe.io/framework"
-"Bug Reports" = "https://github.com/frappe/frappe/issues"
+"Bug Reports" = "https://github.com/ParaLogicTech/frappe/issues"
 
 [build-system]
 requires = ["flit_core >=3.4,<4"]

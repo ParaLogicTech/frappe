@@ -254,6 +254,10 @@ Read this first: these differences are the most likely to surprise someone who k
 - Version `<upstream>+pl.<n>`; releases via the Prepare Release workflow, which opens a release PR daily when
   there are unreleased changes, and Publish Release, which publishes the release once that PR is merged. Upstream's
   release workflows and `.releaserc` are deleted.
+- Update check: `pyproject.toml`'s Repository and Bug Reports point at ParaLogicTech/frappe, so the weekly "New
+  updates are available" popup offers the fork's releases. A newer `+pl.<n>` of the same upstream version counts as a
+  patch update, and the latest release is picked by it too (`get_fork_release` in `utils/change_log.py`), since
+  semantic_version doesn't compare build metadata.
 - Dependencies `pyhanko`, `signature_pad`; `@paralogic/frappe-datatable` and `@paralogic/air-datepicker` replace the
   upstream packages.
 - `filelock~=4.3.0` (upstream `~=4.2.7`): 4.2.x has security advisories that pip-audit reports, fixed in 4.3.0.
