@@ -73,7 +73,8 @@ frappe.ui.FieldGroup = class FieldGroup extends frappe.ui.form.Layout {
 				defaults[field.df.fieldname] = def_value;
 			});
 
-			this.set_values(defaults).then(() => {
+			// Link defaults are set once validated: callers can wait for them
+			this.defaults_set = this.set_values(defaults).then(() => {
 				me.refresh_dependency();
 			});
 
