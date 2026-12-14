@@ -319,6 +319,9 @@ how under **Differs from upstream**.
   permission on User, which v15 doesn't have. (`email/doctype/auto_email_report/auto_email_report.py`)
 - Monthly goal results aggregate the goal field's column instead of its name as a string, which summed to 0 on
   MariaDB (the Company dashboard's sales graph in ERPNext), from develop `181f1e079d`. (`utils/goal.py`)
+- Report PDFs read `domains` site config entries stored as dicts, which `bench setup add-domain` writes for a domain
+  with an SSL certificate (upstream v15 fails every report PDF on such a site with a TypeError), from version-16
+  `2bdd126d25` (#44483). The test is the fork's; upstream has none. (`utils/print_format.py`, `tests/test_pdf.py`)
 
 "(backport #…)" commits in older history are from v14 and already in upstream v15.
 
