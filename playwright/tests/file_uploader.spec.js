@@ -25,6 +25,27 @@ async function drop_example_file(page, dialog) {
 	});
 }
 
+async function open_upload_dialog_with_image(page, desk, frm) {
+	await page.evaluate((frm) => {
+		new frappe.ui.FileUploader({ frm });
+	}, frm);
+	await page.waitForFunction(() => window.cur_dialog && cur_dialog.$wrapper.is(":visible"));
+	const dialog = desk.get_open_dialog();
+
+	const data_transfer = await page.evaluateHandle(async () => {
+		const canvas = document.createElement("canvas");
+		const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+		const data_transfer = new DataTransfer();
+		data_transfer.items.add(new File([blob], "image.png", { type: "image/png" }));
+		return data_transfer;
+	});
+	await dialog.locator(".file-upload-area").dispatchEvent("drop", {
+		dataTransfer: data_transfer,
+	});
+	await expect(dialog.locator(".file-name")).toContainText("image.png");
+	return dialog;
+}
+
 const wait_for_upload = (page) =>
 	page.waitForResponse(
 		(res) => res.request().method() === "POST" && res.url().includes("/api/method/upload_file")
@@ -81,5 +102,41 @@ test.describe("FileUploader", () => {
 		const response = await (await upload_file).json();
 		expect(response.message).toHaveProperty("file_name", "example.json");
 		await expect(page.locator(".modal:visible")).toHaveCount(0);
+	});
+
+	test("should hide Optimize when the form disables image optimization", async ({
+		page,
+		desk,
+	}) => {
+		let dialog = await open_upload_dialog_with_image(page, desk, {});
+		await expect(dialog.getByText("Optimize", { exact: true })).toBeVisible();
+		await desk.hide_dialog();
+
+		dialog = await open_upload_dialog_with_image(page, desk, {
+			disable_image_optimization: true,
+		});
+		await expect(dialog.getByText("Optimize", { exact: true })).toHaveCount(0);
+		await desk.hide_dialog();
+	});
+
+	test("attach fields should hide Optimize when the form disables image optimization", async ({
+		page,
+		desk,
+	}) => {
+		await page.goto("/app/todo/new");
+		await desk.ready();
+
+		const allow_toggle_optimize = await page.evaluate(() => {
+			cur_frm.disable_image_optimization = true;
+			const control = frappe.ui.form.make_control({
+				df: { fieldtype: "Attach Image", fieldname: "image", label: "Image" },
+				frm: cur_frm,
+				parent: $("<div>"),
+				render_input: true,
+			});
+			control.set_upload_options();
+			return control.upload_options.allow_toggle_optimize;
+		});
+		expect(allow_toggle_optimize).toBe(false);
 	});
 });
