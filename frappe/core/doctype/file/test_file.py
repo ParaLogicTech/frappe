@@ -345,6 +345,19 @@ class TestSameFileName(FrappeTestCase):
 		_file = frappe.get_doc("File", {"file_url": _file2.file_url})
 		self.assertEqual(_file.get_content(), test_content2)
 
+	def test_name_with_unsafe_characters_does_not_overwrite(self):
+		# "#" is saved as "_", so the second upload must get its own path instead of overwriting the first
+		_file1 = frappe.get_doc(
+			{"doctype": "File", "file_name": "testing#unsafe.txt", "content": test_content1}
+		).insert()
+		_file2 = frappe.get_doc(
+			{"doctype": "File", "file_name": "testing#unsafe.txt", "content": test_content2}
+		).insert()
+
+		self.assertNotEqual(_file1.file_url, _file2.file_url)
+		self.assertEqual(frappe.get_doc("File", _file1.name).get_content(), test_content1)
+		self.assertEqual(frappe.get_doc("File", _file2.name).get_content(), test_content2)
+
 
 class TestSameContent(FrappeTestCase):
 	def setUp(self):
