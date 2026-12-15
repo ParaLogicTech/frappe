@@ -207,7 +207,9 @@ def generate_file_name(
 	"""
 
 	def different_file_exists_at_path(name, is_private):
-		path = encode(get_files_path(name, is_private=is_private))
+		# the file is written under its safe name (File.save_file_on_filesystem), so a name like "a#b.jpg" must be
+		# checked as "a_b.jpg", or a different file already saved there is overwritten
+		path = encode(get_files_path(get_safe_file_name(name), is_private=is_private))
 		if not os.path.exists(path):
 			return False
 		if content_hash:

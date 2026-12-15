@@ -124,6 +124,10 @@ Read this first: these differences are the most likely to surprise someone who k
   escapes the error handler, and the client gets the server's HTML error page instead of JSON.
 - **developer_mode** also lets Customize Form edit core and Single DocTypes, makes system-generated Custom Fields
   editable and renamable, and allows deleting standard navbar items.
+- **Upload names with `#`, `%`, `?`, `/` or `\`**: a file is saved with those characters replaced by `_`, and the
+  check for a name already taken now looks at that saved name. Upstream checks the name as uploaded, which is never
+  on disk, so a different file uploaded under the same name overwrote the earlier one in place, at the same URL.
+  (`core/doctype/file/utils.py`, `generate_file_name`)
 
 ## Fork features
 
