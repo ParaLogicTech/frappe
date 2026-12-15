@@ -84,6 +84,11 @@ frappe.ui.form.ControlAttach = class ControlAttach extends frappe.ui.form.Contro
 			options.make_attachments_public = this.df.make_attachment_public
 				? 1
 				: this.frm.meta.make_attachments_public;
+
+			// set here, not by passing frm: the uploader would then also apply the form's attachment limit
+			if (this.frm.disable_image_optimization) {
+				options.allow_toggle_optimize = false;
+			}
 		}
 
 		if (this.df.options) {

@@ -43,6 +43,11 @@ class FileUploader {
 		}
 		this.allow_toggle_private = allow_toggle_private !== false;
 
+		// a form whose images must keep their size (e.g. dimensions read from pixels) hides "Optimize"
+		if (frm?.disable_image_optimization) {
+			allow_toggle_optimize = false;
+		}
+
 		if (!wrapper) {
 			this.make_dialog(dialog_title);
 		} else {

@@ -216,6 +216,10 @@ Read this first: these differences are the most likely to surprise someone who k
   helpers), multi-select dialog banner and filters, list paging button, standard filters from child tables and tree
   links, form indicator formatter, richer `frappe.format` options, Google Maps geolocation, signature pad, treeview
   realtime updates, and fork SCSS across Desk, print preview, dark mode and website.
+- **`frm.disable_image_optimization`**: set by a form script, hides the uploader's "Optimize" checkbox for files
+  uploaded to that form (sidebar, dropped on the form, Attach and Attach Image fields), for forms that read sizes
+  from an image's pixels. Hides the option only: the upload API still accepts `optimize`.
+  (`public/js/frappe/file_uploader/file_uploader.bundle.js`, `form/controls/attach.js`)
 
 ### Website
 
