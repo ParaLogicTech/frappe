@@ -51,7 +51,7 @@ from .utils.jinja import (
 )
 from .utils.lazy_loader import lazy_import
 
-__version__ = "15.128.0+pl.9"
+__version__ = "15.131.1"
 __title__ = "Frappe Framework"
 
 # This if block is never executed when running the code. It is only used for
@@ -840,13 +840,17 @@ website_methods = []
 _desk_only_apps = {}
 
 
-def whitelist(allow_guest=False, xss_safe=False, methods=None, desk_only=False, allow_website=False):
+def whitelist(
+	allow_guest=False, xss_safe=False, methods=None, rate_limit=None, desk_only=False, allow_website=False
+):
 	"""
 	Decorator for whitelisting a function and making it accessible via HTTP.
 	Standard request will be `/api/method/[path.to.method]`
 
 	:param allow_guest: Allow non logged-in user to access this method.
 	:param methods: Allowed http method to access the method.
+	:param rate_limit: Pass `rate_limit=None` on a guest method that is deliberately not rate limited.
+						To rate limit a method, put `@frappe.rate_limiter.rate_limit` below this decorator.
 	:param desk_only: Refuse website users (logged-in users who aren't System Users).
 	:param allow_website: Allow website users in an app whose hooks set `desk_only_whitelist`.
 
@@ -856,6 +860,12 @@ def whitelist(allow_guest=False, xss_safe=False, methods=None, desk_only=False, 
 	        def myfunc(param1, param2):
 	                pass
 	"""
+
+	if rate_limit is not None:
+		raise TypeError(
+			"Use the @rate_limit(...) decorator to rate limit a method; "
+			"rate_limit=None only marks a guest method as deliberately not rate limited."
+		)
 
 	if not methods:
 		methods = ["GET", "POST", "PUT", "DELETE"]
@@ -2228,7 +2238,9 @@ def attach_print(
 	print_settings = db.get_singles_dict("Print Settings")
 
 	if print_letterhead and not letterhead:
-		letterhead = get_cached_value("Letter Head", {"is_default": 1}, "name")
+		if not doc:
+			doc = get_doc(doctype, name)
+		letterhead = doc.get("letter_head") or get_cached_value("Letter Head", {"is_default": 1}, "name")
 
 	kwargs = dict(
 		print_format=print_format,

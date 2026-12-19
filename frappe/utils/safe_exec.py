@@ -8,7 +8,8 @@ import mimetypes
 import types
 from collections import OrderedDict
 from contextlib import contextmanager
-from functools import lru_cache
+from copy import deepcopy
+from functools import lru_cache, partial
 from itertools import chain
 from types import FunctionType, MethodType, ModuleType
 from typing import TYPE_CHECKING, Any
@@ -26,6 +27,7 @@ from frappe import _
 from frappe.core.utils import html2text
 from frappe.frappeclient import FrappeClient
 from frappe.handler import execute_cmd
+from frappe.model.base_document import BaseDocument
 from frappe.model.delete_doc import delete_doc
 from frappe.model.mapper import get_mapped_doc
 from frappe.model.rename_doc import rename_doc
@@ -150,6 +152,30 @@ def safe_eval(code, eval_globals=None, eval_locals=None):
 		eval_globals,
 		eval_locals,
 	)
+
+
+def expression_safe_globals():
+	return NamespaceDict(frappe=NamespaceDict(utils=NamespaceDict(SAFE_DATA_UTILS)))
+
+
+def expression_safe_globals_with_reads():
+	"""`expression_safe_globals` plus read-only lookups, so expressions can check linked records."""
+	eval_globals = expression_safe_globals()
+	eval_globals.frappe.update(
+		get_cached_value=frappe.get_cached_value,
+		get_list=safe_get_list,
+		get_all=safe_get_all,
+		db=NamespaceDict(
+			get_list=safe_get_list,
+			get_all=safe_get_all,
+			get_value=safe_get_value,
+			get_single_value=safe_get_single_value,
+			exists=frappe.db.exists,
+			count=frappe.db.count,
+		),
+	)
+	eval_globals.update(cint=frappe.utils.cint, cstr=frappe.utils.cstr, flt=frappe.utils.flt)
+	return eval_globals
 
 
 def _validate_safe_eval_syntax(code):
@@ -793,6 +819,10 @@ def _getitem(obj, key):
 	return obj[key]
 
 
+EXPRESSION_DOCUMENT_METHODS = frozenset(
+	{"get", "get_doc_before_save", "get_formatted", "has_value_changed", "is_new"}
+)
+
 UNSAFE_ATTRIBUTES = {
 	# Generator Attributes
 	"gi_frame",
@@ -841,7 +871,36 @@ def _get_attr_for_eval(object, name, default=ARGUMENT_NOT_SET):
 
 	# Use vanilla getattr to raise correct attribute error. Safe exec has been supressing attribute
 	# error which is bad for DX/UX in general.
-	return getattr(object, name) if default is ARGUMENT_NOT_SET else getattr(object, name, default)
+	value = getattr(object, name) if default is ARGUMENT_NOT_SET else getattr(object, name, default)
+	if isinstance(object, BaseDocument):
+		_validate_document_attribute(name, value)
+		if name == "get":
+			return partial(_get_document_field, object)
+		return _copy_if_container(value)
+	return value
+
+
+def _get_document_field(doc, fieldname, *args, **kwargs):
+	value = doc.get(fieldname, *args, **kwargs)
+	if isinstance(fieldname, str):
+		_validate_attribute_read(doc, fieldname)
+		_validate_document_attribute(fieldname, value)
+	return _copy_if_container(value)
+
+
+def _copy_if_container(value):
+	if isinstance(value, list):
+		return [item if isinstance(item, BaseDocument) else deepcopy(item) for item in value]
+	if isinstance(value, dict):
+		return deepcopy(value)
+	return value
+
+
+def _validate_document_attribute(name, value):
+	if name == "flags" or (callable(value) and name not in EXPRESSION_DOCUMENT_METHODS):
+		raise frappe.DocumentAccessNotAllowedError(
+			_("Expressions cannot use {0} of a document").format(frappe.bold(name))
+		)
 
 
 def _validate_attribute_read(object, name):

@@ -234,6 +234,35 @@ class TestNotification(FrappeTestCase):
 		self.assertRaises(frappe.ValidationError, notification.save)
 		notification.delete()
 
+	def test_condition_reads_records_but_cannot_write(self):
+		from .notification import get_condition_context
+
+		context = get_condition_context(frappe.new_doc("ToDo", description="condition globals"))
+
+		for expression, expected in {
+			"frappe.get_cached_value('User', 'Administrator', 'name')": "Administrator",
+			"frappe.db.get_value('User', 'Administrator', 'name')": "Administrator",
+			"frappe.db.exists('User', 'Administrator')": "Administrator",
+			"frappe.db.count('User', {'name': 'Administrator'})": 1,
+			"len(frappe.get_all('User', filters={'name': 'Administrator'}))": 1,
+			"flt('1.5') + frappe.utils.cint('2')": 3.5,
+			"doc.description": "condition globals",
+		}.items():
+			with self.subTest(expression):
+				self.assertEqual(frappe.safe_eval(expression, None, context), expected)
+
+		for expression in (
+			"frappe.db.set_value('User', 'Administrator', 'first_name', 'x')",
+			"frappe.db.sql('select 1')",
+			"frappe.get_doc('User', 'Administrator')",
+		):
+			with self.subTest(expression):
+				self.assertRaises(AttributeError, frappe.safe_eval, expression, None, context)
+
+		self.assertRaises(
+			frappe.DocumentAccessNotAllowedError, frappe.safe_eval, "doc.insert()", None, context
+		)
+
 	def test_value_changed(self):
 		event = frappe.new_doc("Event")
 		event.subject = "test"
