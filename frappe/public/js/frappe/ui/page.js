@@ -511,13 +511,14 @@ frappe.ui.Page = class Page {
 			$icon = `<span class="menu-item-icon">${frappe.utils.icon(icon)}</span>`;
 		}
 
+		const data_label = encodeURIComponent(label);
 		if (shortcut) {
 			let shortcut_obj = this.prepare_shortcut_obj(shortcut, click, label);
 			$li = $(`
 				<li>
 					<a class="grey-link dropdown-item" href="#" onClick="return false;">
 						${$icon}
-						<span class="menu-item-label">${label}</span>
+						<span class="menu-item-label" data-label="${data_label}">${label}</span>
 						<kbd class="pull-right">
 							<span>${shortcut_obj.shortcut_label}</span>
 						</kbd>
@@ -530,7 +531,7 @@ frappe.ui.Page = class Page {
 				<li>
 					<a class="grey-link dropdown-item" href="#" onClick="return false;">
 						${$icon}
-						<span class="menu-item-label">${label}</span>
+						<span class="menu-item-label" data-label="${data_label}">${label}</span>
 					</a>
 				</li>
 			`);
