@@ -330,6 +330,11 @@ how under **Differs from upstream**.
 - Report PDFs read `domains` site config entries stored as dicts, which `bench setup add-domain` writes for a domain
   with an SSL certificate (upstream v15 fails every report PDF on such a site with a TypeError), from version-16
   `2bdd126d25` (#44483). The test is the fork's; upstream has none. (`utils/print_format.py`, `tests/test_pdf.py`)
+- Page menu items carry `data-label`, so adding a label that's already in the menu returns the existing item instead
+  of adding it again (upstream v15 repeats "New <DocType>" in the list view menu on every refresh), from develop
+  `4ce5a5bf93` (#41369; only its `data-label` lines, the rest is a dropdown redesign). It also lets
+  `frm.remove_custom_button` remove the button's copy from the small-screen menu. **Differs from upstream:** an
+  existing item is returned as its `<a>`, like a new one, not as its label `<span>`. (`public/js/frappe/ui/page.js`)
 
 "(backport #…)" commits in older history are from v14 and already in upstream v15.
 
