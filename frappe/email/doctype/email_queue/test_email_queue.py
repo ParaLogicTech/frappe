@@ -288,9 +288,10 @@ class TestEmailQueue(FrappeTestCase):
 			'<p><a href="https://example.com/raw">https://example.com/raw</a></p>'
 			'<p><a href="mailto:jane@example.com">jane@example.com</a></p>'
 		)
+		# the brand logo isn't wrapped in a link to the site, so it adds only its image URL
 		for case, kwargs, url_count in (
 			("no URLs", {}, 0),
-			("brand logo", {"brand_logo": "https://example.com/logo.png"}, 2),
+			("brand logo", {"brand_logo": "https://example.com/logo.png"}, 1),
 			("body links", {"message": body_links}, 2),
 			("unsubscribe link", unsubscribe, 1),
 			("tracker", {"email_read_tracker_url": "/api/method/frappe.ping"}, 1),
@@ -302,7 +303,7 @@ class TestEmailQueue(FrappeTestCase):
 					"email_read_tracker_url": "/api/method/frappe.ping",
 					**unsubscribe,
 				},
-				6,
+				5,
 			),
 		):
 			with self.subTest(case=case):
