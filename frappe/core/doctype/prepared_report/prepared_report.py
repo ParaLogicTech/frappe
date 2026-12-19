@@ -287,14 +287,17 @@ def get_permission_query_condition(user):
 
 	from frappe.utils.user import UserPermissions
 
-	user = UserPermissions(user)
+	user_perms = UserPermissions(user)
 
-	if "System Manager" in user.roles:
+	if "System Manager" in user_perms.roles:
 		return None
 
-	reports = [frappe.db.escape(report) for report in user.get_all_reports().keys()]
+	reports = [frappe.db.escape(report) for report in user_perms.get_all_reports().keys()]
 
-	return """`tabPrepared Report`.report_name in ({reports})""".format(reports=",".join(reports))
+	reports = ",".join(reports)
+	owner = frappe.db.escape(user)
+
+	return f"""`tabPrepared Report`.report_name in ({reports}) and `tabPrepared Report`.owner = {owner}"""
 
 
 def has_permission(doc, user):
@@ -310,7 +313,7 @@ def has_permission(doc, user):
 	if "System Manager" in user.roles:
 		return True
 
-	return doc.report_name in user.get_all_reports().keys()
+	return doc.report_name in user.get_all_reports().keys() and doc.owner == user.name
 
 
 @frappe.whitelist()
@@ -352,7 +355,7 @@ def convert_json_to_csv(prepared_report_name):
 
 	output = StringIO()
 	writer = csv.DictWriter(output, fieldnames=fieldnames)
-	writer.writeheader()
+	writer.writerow({field: escape_formula_injection(field) for field in fieldnames})
 	for row in result:
 		if isinstance(row, dict):
 			writer.writerow({key: escape_formula_injection(row.get(key, "")) for key in fieldnames})

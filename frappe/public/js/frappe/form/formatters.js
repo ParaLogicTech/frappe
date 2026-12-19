@@ -157,7 +157,7 @@ frappe.form.formatters = {
 		return __(frappe.form.formatters["Data"](value, df, options));
 	},
 	Select: function (value, df, options) {
-		return __(frappe.form.formatters["Data"](value, df, options));
+		return __(frappe.form.formatters["Data"](value, df, options), null, df?.parent);
 	},
 	Float: function (value, docfield, options, doc) {
 		// don't allow 0 precision for Floats, hence or'ing with null

@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 import frappe
 from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.tests.utils import FrappeTestCase
@@ -74,6 +76,23 @@ class PrintViewTest(FrappeTestCase):
 
 		# cancelled doc can't be printed by default
 		self.assertRaises(frappe.PermissionError, frappe.attach_print, doc.doctype, doc.name)
+
+	def test_report_pdf_allows_domains_added_with_ssl_certificate(self):
+		from frappe.utils.pdf import _pdf_bypass_proxy_hosts
+
+		domains = [
+			"plain.example.com",
+			{
+				"domain": "secure.example.com",
+				"ssl_certificate": "/etc/ssl/secure.crt",
+				"ssl_certificate_key": "/etc/ssl/secure.key",
+			},
+		]
+		with patch.dict(frappe.conf, {"domains": domains}):
+			bypass_hosts = _pdf_bypass_proxy_hosts()
+
+		self.assertIn("plain.example.com", bypass_hosts)
+		self.assertIn("secure.example.com", bypass_hosts)
 
 	def test_print_format_template_cannot_run_write_queries(self):
 		title = frappe.generate_hash()

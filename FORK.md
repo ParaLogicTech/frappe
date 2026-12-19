@@ -26,10 +26,14 @@ Read this first: these differences are the most likely to surprise someone who k
 - **Modules blocked on Administrator** are hidden for everyone except System Managers (upstream: everyone).
   (`config/__init__.py`)
 - **Prepared reports** aren't switched on automatically after 15 s. (`core/doctype/report/report.py`)
-- **Assignments**: closing or cancelling doesn't clear `assigned_to`, which is only set when it's a Link to User.
-  (`desk/form/assign_to.py`)
+- **Assignments** set, move and clear a document's `assigned_to` only when it's a Link to User, so a field linking
+  elsewhere (e.g. to an Employee) keeps its value. (`desk/form/assign_to.py`)
 - **Saving a User** doesn't update the existing Contact's name or numbers. (`core/doctype/user/user.py`)
 - **`/apps`** is bypassed: the default path after login is always `/app`. (`apps.py`)
+- **Notification conditions** can also read records: `frappe.get_cached_value`, `frappe.get_list` / `get_all`,
+  `frappe.db.get_value` / `get_single_value` / `exists` / `count` / `get_list` / `get_all`, and `cint` / `cstr` / `flt`.
+  Upstream allows only `doc`, `nowdate` and the `frappe.utils` data helpers. In both, conditions can't write or call
+  document methods other than reads. (`utils/safe_exec.py`, `expression_safe_globals_with_reads`)
 - **Integration Request** logs aren't auto-cleared (upstream: 90 days). (`hooks.py`, `default_log_clearing_doctypes`)
 - **Received emails** reopen an Issue only when it's Replied, like other DocTypes (upstream: from any status).
   Feedback and Automated Message communications don't update the parent at all.
@@ -128,6 +132,9 @@ Read this first: these differences are the most likely to surprise someone who k
   check for a name already taken now looks at that saved name. Upstream checks the name as uploaded, which is never
   on disk, so a different file uploaded under the same name overwrote the earlier one in place, at the same URL.
   (`core/doctype/file/utils.py`, `generate_file_name`)
+- **Email template** (`templates/emails/standard.html`, `public/scss/email.bundle.scss`): the brand logo is 60 px
+  high and isn't a link (upstream: 40 px, linked to the site URL). The email container is always full width (upstream:
+  600 px with a header) with less padding, and paragraphs in it keep their normal margins (upstream: 5 px).
 
 ## Fork features
 
@@ -147,8 +154,7 @@ Read this first: these differences are the most likely to surprise someone who k
 - **Notification Count** (new): sends per document, child row, notification key and channel (Email, SMS, System
   Notification), with last scheduled/sent times. Desk: `frappe.get_notification_count(_str)`.
 - **Notification** fields: `notification_key` (defaults to the name), `use_email_template` + `email_template`,
-  `send_only_once`, `timeline_field`, `with_container`; jinja `recipient` on recipient rows. Conditions use safe
-  globals.
+  `send_only_once`, `timeline_field`, `with_container`; jinja `recipient` on recipient rows.
 - Controller hooks `validate_notification(notification_key, child_doctype, child_name, throw)` (block any channel) and
   `get_notification_attachment(notification_key)`; `has_notification()`.
 - Child-row notifications: `doc.run_method(..., context=)`; `frappe.sendmail`, Email Queue and
@@ -268,7 +274,6 @@ Read this first: these differences are the most likely to surprise someone who k
   semantic_version doesn't compare build metadata.
 - Dependencies `pyhanko`, `signature_pad`; `@paralogic/frappe-datatable` and `@paralogic/air-datepicker` replace the
   upstream packages.
-- `filelock~=4.3.0` (upstream `~=4.2.7`): 4.2.x has security advisories that pip-audit reports, fixed in 4.3.0.
 - Fork patches in `patches.txt`, including the `notification_type` → `notification_key` rename.
 
 ## Backports
@@ -278,8 +283,6 @@ how under **Differs from upstream**.
 
 - Network printing `print_by_server` (letterhead parameter, `no_letterhead` inversion, `_lang`) from develop
   `9f67e077ff`. (`printing/page/print/print.js`, `utils/print_format.py`)
-- Email composer skips the Email Account signature lookup for users who can't read Email Account, which left the
-  message empty, from develop `08f8f2ddd6`. (`public/js/frappe/views/communication.js`)
 - Text editor image resize and alignment in frappe (`text_editor_image_resize.js`), replacing
   `frappe-quill-image-resize`, which bundled Quill 1, from develop `31758c5aec` and `779f70f74a`. **Differs
   from upstream:** v15 icons (`es-line-align*`), `btn` classes and v15 CSS variables instead of v16's tokens.
@@ -305,10 +308,6 @@ how under **Differs from upstream**.
   file. `c241b22db9`'s change to the Typst PDF emitter isn't ported (v15 has none).
   (`core/doctype/file/file.py`, `utils.py`)
 - Full-length OAuth client secrets, from develop `561bd9925e`. (`integrations/doctype/oauth_client/oauth_client.py`)
-- Filters on a field above permlevel 0 need read access at that level, like sorting and grouping by it, from
-  version-15 `572a918f11` (ahead of the last upstream merge). Lists, report views, `frappe.get_list`, link searches
-  and the REST API refuse such a filter instead of applying it. `User.user_type` stays filterable.
-  (`model/db_query.py`)
 - `run_doc_method` sends back the document without the fields the user can't read at their permlevel, from develop
   `aff1ce224c` (its `handler.py` line only; the rest of that commit is about masked fields). **Differs from
   upstream:** strips a copy (`copy_with_fieldlevel_read_permissions`, as `frappe.client` does), so webhooks queued on
@@ -327,9 +326,10 @@ how under **Differs from upstream**.
   permission on User, which v15 doesn't have. (`email/doctype/auto_email_report/auto_email_report.py`)
 - Monthly goal results aggregate the goal field's column instead of its name as a string, which summed to 0 on
   MariaDB (the Company dashboard's sales graph in ERPNext), from develop `181f1e079d`. (`utils/goal.py`)
-- Report PDFs read `domains` site config entries stored as dicts, which `bench setup add-domain` writes for a domain
-  with an SSL certificate (upstream v15 fails every report PDF on such a site with a TypeError), from version-16
-  `2bdd126d25` (#44483). The test is the fork's; upstream has none. (`utils/print_format.py`, `tests/test_pdf.py`)
+- PDFs read `domains` site config entries stored as dicts, which `bench setup add-domain` writes for a domain with
+  an SSL certificate (upstream v15 fails every PDF on such a site with a TypeError), from version-16 `2bdd126d25`
+  (#44483), and its test from `48d0f5bfbe` as version-16 has it now (calling `_pdf_bypass_proxy_hosts`).
+  (`utils/pdf.py`, `tests/test_printview.py`)
 - Page menu items carry `data-label`, so adding a label that's already in the menu returns the existing item instead
   of adding it again (upstream v15 repeats "New <DocType>" in the list view menu on every refresh), from develop
   `4ce5a5bf93` (#41369; only its `data-label` lines, the rest is a dropdown redesign). It also lets

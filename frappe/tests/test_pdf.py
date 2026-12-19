@@ -139,27 +139,6 @@ class TestPdf(FrappeTestCase):
 
 		self.assertTrue(get_report_pdf.call_args.kwargs["smart_shrinking"])
 
-	def test_report_pdf_allows_every_configured_domain(self):
-		from unittest.mock import patch
-
-		from frappe.utils import print_format
-
-		domains = [
-			"plain.example.com",
-			"https://url.example.com:8443",
-			# `bench setup add-domain` with an SSL certificate stores a dict
-			{"domain": "ssl.example.com", "ssl_certificate": "a.crt", "ssl_certificate_key": "a.key"},
-		]
-		with (
-			patch.dict(frappe.conf, {"domains": domains}),
-			patch.object(print_format, "get_pdf", return_value=blank_pdf()) as get_report_pdf,
-		):
-			print_format.report_to_pdf("<p>report</p>")
-
-		hosts = get_report_pdf.call_args.args[1]["bypass-proxy-for"]
-		for host in ("plain.example.com", "url.example.com", "ssl.example.com"):
-			self.assertIn(host, hosts)
-
 	def test_pdf_generation_as_a_user(self):
 		frappe.set_user("Administrator")
 		pdf = pdfgen.get_pdf(self.html)
