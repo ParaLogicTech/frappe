@@ -451,7 +451,6 @@ class TestNotification(IntegrationTestCase):
 			get_notification_last_scheduled,
 		)
 		from frappe.email.doctype.notification.notification import has_notification
-		from frappe.email.queue import flush
 
 		config = {
 			"name": "_Test Notification Key",
@@ -478,9 +477,13 @@ class TestNotification(IntegrationTestCase):
 			self.assertEqual(email_keys, ["_Test Key"])
 			self.assertTrue(get_notification_last_scheduled("ToDo", todo.name, "_Test Key", "Email"))
 
-			# sending commits, which would keep this test's notification on the site
+			# sending commits, which would keep this test's notification on the site;
+			# send directly, as flush() skips emails still in their 10 second undo window
+			email_queue = frappe.get_doc(
+				"Email Queue", {"reference_doctype": "ToDo", "reference_name": todo.name}
+			)
 			with patch.object(frappe.db, "commit"):
-				flush()
+				email_queue.send()
 			self.assertEqual(get_notification_count("ToDo", todo.name, "_Test Key", "Email"), 1)
 
 	def test_notification_key_defaults_to_name(self):
@@ -655,7 +658,8 @@ class TestNotification(IntegrationTestCase):
 			frappe.db.delete("Notification Log", {"subject": n.subject})
 
 			user = frappe.get_doc("User", "test@example.com")
-			user.birth_date = frappe.utils.add_days(user.birth_date, 1).date()
+			# fork: getdate, as the birth date saved by an earlier run comes back as a date
+			user.birth_date = frappe.utils.add_days(frappe.utils.getdate(user.birth_date), 1)
 			user.save()
 
 			user.reload()
@@ -1077,6 +1081,8 @@ class TestNotification(IntegrationTestCase):
 				"recipients": [{"receiver_by_document_field": "allocated_to"}],
 			}
 		).insert()
+		# fork: later tests commit, which would leave this notification emailing every ToDo
+		self.addCleanup(notification.delete)
 
 		todo = frappe.new_doc("ToDo")
 		todo.description = "Checking email notification with jinja template"
@@ -1107,6 +1113,7 @@ class TestNotification(IntegrationTestCase):
 		notification.channel = "Email"
 		notification.append("recipients", {"receiver_by_document_field": "allocated_to"})
 		notification.save()
+		self.addCleanup(notification.delete)  # fork: as above
 
 		todo = frappe.new_doc("ToDo")
 		todo.description = "Checking email notification with filters condition"
