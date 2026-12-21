@@ -75,7 +75,7 @@ test.describe("Grid", () => {
 		}
 	});
 
-	test("update docfield property using toggle_reqd", async ({ page, desk }) => {
+	test("update docfield property using toggle_reqd", async ({ page }) => {
 		const table = get_table(page);
 		const table_form = page.locator(".grid-row-open");
 		await page.evaluate(() => cur_frm.get_field("phone_nos").grid.toggle_reqd("phone", false));
@@ -83,7 +83,8 @@ test.describe("Grid", () => {
 		for (const idx of [1, 2]) {
 			await table.locator(`[data-idx="${idx}"] .btn-open-row`).click();
 			await expect(table_form).toBeVisible();
-			const phone_field = desk.get_field("phone");
+			// fork: Contact's own phone field is editable too, so look in the row form
+			const phone_field = table_form.locator('[data-fieldname="phone"] input:visible');
 			await phone_field.focus();
 			await phone_field.clear();
 			await phone_field.blur();

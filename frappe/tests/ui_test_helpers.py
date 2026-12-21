@@ -145,7 +145,8 @@ def create_contact_phone_nos_records():
 	doc.first_name = "Test Contact"
 	for index in range(1000):
 		doc.append("phone_nos", {"phone": f"123456{index}"})
-	doc.insert()
+	# fork: Contacts are named by a series, and the UI tests open this one by name
+	doc.insert(set_name="Test Contact")
 
 
 @whitelist_for_tests()
@@ -243,7 +244,7 @@ def db_set_values(doctype: str, name: str, values: str | dict):
 def insert_contact(first_name, phone_number):
 	doc = frappe.get_doc({"doctype": "Contact", "first_name": first_name})
 	doc.append("phone_nos", {"phone": phone_number})
-	doc.insert()
+	doc.insert(set_name=first_name)  # fork: as create_contact_phone_nos_records
 
 
 @whitelist_for_tests()
