@@ -12,6 +12,7 @@
   "description_and_status",
   "status",
   "priority",
+  "title",
   "column_break_2",
   "color",
   "date",
@@ -37,7 +38,6 @@
    "default": "Open",
    "fieldname": "status",
    "fieldtype": "Select",
-   "in_global_search": 1,
    "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Status",
@@ -65,7 +65,6 @@
   },
   {
    "allow_in_quick_entry": 1,
-   "default": "Today",
    "fieldname": "date",
    "fieldtype": "Date",
    "in_list_view": 1,
@@ -151,6 +150,13 @@
    "read_only": 1
   },
   {
+   "allow_in_quick_entry": 1,
+   "fieldname": "title",
+   "fieldtype": "Data",
+   "in_standard_filter": 1,
+   "label": "Title"
+  },
+  {
    "fieldname": "allocated_to",
    "fieldtype": "Link",
    "ignore_user_permissions": 1,
@@ -162,8 +168,9 @@
  ],
  "icon": "list-todo",
  "idx": 2,
+ "is_calendar_and_gantt": 1,
  "links": [],
- "modified": "2024-03-23 16:03:58.758787",
+ "modified": "2026-12-21 15:42:02.000000",
  "modified_by": "Administrator",
  "module": "Desk",
  "name": "ToDo",
@@ -200,8 +207,8 @@
  "sort_field": "creation",
  "sort_order": "DESC",
  "states": [],
- "subject_field": "description",
- "title_field": "description",
+ "subject_field": "title",
+ "title_field": "title",
  "track_changes": 1,
  "track_seen": 1
 }

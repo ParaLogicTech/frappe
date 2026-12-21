@@ -11,7 +11,7 @@ import frappe
 from frappe import _
 from frappe.model.docstatus import DocStatus
 from frappe.model.document import Document
-from frappe.utils import cint
+from frappe.utils import cint, cstr
 
 if TYPE_CHECKING:
 	from frappe.workflow.doctype.workflow.workflow import Workflow
@@ -95,7 +95,7 @@ def get_workflow_safe_globals():
 
 
 def is_transition_condition_satisfied(transition, doc) -> bool:
-	if not transition.condition:
+	if not cstr(transition.condition).strip():
 		return True
 	else:
 		return frappe.safe_eval(transition.condition, get_workflow_safe_globals(), dict(doc=doc.as_dict()))
@@ -150,9 +150,12 @@ def run_workflow_transition(doc: Document | str | dict, action: str) -> Document
 
 	# update any additional field
 	if next_state.update_field:
-		update_value = evaluate_workflow_value(
-			next_state.update_value, next_state.evaluate_as_expression, doc
-		)
+		if next_state.update_value == "__user":
+			update_value = frappe.session.user
+		else:
+			update_value = evaluate_workflow_value(
+				next_state.update_value, next_state.evaluate_as_expression, doc
+			)
 		doc.set(next_state.update_field, update_value)
 
 	if transition.transition_tasks:

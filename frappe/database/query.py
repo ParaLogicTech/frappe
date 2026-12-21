@@ -275,6 +275,7 @@ class Engine:
 		reference_doctype: str | None = None,
 		or_filters: dict[str, FilterValue] | FilterValue | list[list | FilterValue] | None = None,
 		db_query_compat: bool = False,
+		require_read: bool = True,
 	) -> QueryBuilder:
 		"""Build a query with optional compatibility mode for legacy db_query behavior.
 
@@ -284,6 +285,9 @@ class Engine:
 			ignore_user_permissions: Ignore user permissions for the query.
 				Useful for link search queries when the link field has `ignore_user_permissions` set.
 			validate_filters: DEPRECATED. Will be removed in future versions.
+			require_read: When False, permission conditions (user permissions, owner-only roles, shares,
+				permission query conditions) still apply to users whose roles can't read the doctype,
+				for a report's own queries on it.
 		"""
 
 		qb = frappe.local.qb
@@ -296,6 +300,7 @@ class Engine:
 		self.reference_doctype = reference_doctype
 		self.apply_permissions = not ignore_permissions
 		self.ignore_user_permissions = ignore_user_permissions
+		self.require_read = require_read
 		self.function_aliases = set()
 		self.field_aliases = set()
 		self.db_query_compat = db_query_compat
@@ -746,7 +751,7 @@ class Engine:
 			nodes = get_nested_set_hierarchy_result(ref_doctype, docname, hierarchy)
 			operator_fn = (
 				OPERATOR_MAP["not in"]
-				if hierarchy in ("not ancestors of", "not descendants of")
+				if hierarchy in ("not ancestors of", "not descendants of", "not subtree of")
 				else OPERATOR_MAP["in"]
 			)
 			return operator_fn(_field, nodes or ("",))
@@ -1717,7 +1722,7 @@ class Engine:
 		role_permissions = frappe.permissions.get_role_permissions(doctype, user=self.user)
 		has_role_permission = role_permissions.get("read") or role_permissions.get("select")
 
-		if not has_role_permission:
+		if not has_role_permission and getattr(self, "require_read", True):
 			# no role permissions, apply only share permissions
 			shared_docs = frappe.share.get_shared(doctype, self.user)
 			if not shared_docs:
@@ -2324,7 +2329,17 @@ def get_nested_set_hierarchy_result(doctype: str, name: str, hierarchy: str) -> 
 	except IndexError:
 		lft, rgt = None, None
 
-	if hierarchy in ("descendants of", "not descendants of", "descendants of (inclusive)"):
+	if hierarchy in ("subtree of", "not subtree of"):
+		# the node itself and its descendants
+		result = (
+			frappe.qb.from_(table)
+			.select(table.name)
+			.where(table.lft >= lft)
+			.where(table.rgt <= rgt)
+			.orderby(table.lft, order=Order.asc)
+			.run(pluck=True)
+		)
+	elif hierarchy in ("descendants of", "not descendants of", "descendants of (inclusive)"):
 		result = (
 			frappe.qb.from_(table)
 			.select(table.name)

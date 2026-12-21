@@ -8,12 +8,12 @@
  "engine": "InnoDB",
  "field_order": [
   "is_system_generated",
-  "label_and_type",
   "label",
   "fieldtype",
   "fieldname",
   "non_negative",
   "reqd",
+  "search_index",
   "unique",
   "is_virtual",
   "in_list_view",
@@ -36,7 +36,6 @@
   "fetch_from",
   "fetch_if_empty",
   "show_dashboard",
-  "permissions",
   "depends_on",
   "permlevel",
   "hidden",
@@ -52,16 +51,12 @@
   "remember_last_selected_value",
   "hide_border",
   "ignore_xss_filter",
-  "property_depends_on_section",
   "mandatory_depends_on",
-  "column_break_33",
   "read_only_depends_on",
-  "display",
   "button_color",
   "in_filter",
   "hide_seconds",
   "hide_days",
-  "column_break_21",
   "description",
   "placeholder",
   "print_hide",
@@ -74,26 +69,23 @@
  ],
  "fields": [
   {
-   "fieldname": "label_and_type",
-   "fieldtype": "Section Break",
-   "label": "Label and Type"
-  },
-  {
+   "columns": 2,
    "fieldname": "label",
    "fieldtype": "Data",
    "in_list_view": 1,
-   "label": "Label",
+   "label": "Field Label",
    "length": 255,
    "oldfieldname": "label",
    "oldfieldtype": "Data",
    "search_index": 1
   },
   {
+   "columns": 1,
    "default": "Data",
    "fieldname": "fieldtype",
    "fieldtype": "Select",
    "in_list_view": 1,
-   "label": "Type",
+   "label": "Field Type",
    "oldfieldname": "fieldtype",
    "oldfieldtype": "Select",
    "options": "Autocomplete\nAttach\nAttach Image\nAttachment Gallery\nBarcode\nButton\nCheck\nCode\nColor\nColumn Break\nCurrency\nData\nDate\nDatetime\nDuration\nDynamic Link\nFloat\nFold\nGeolocation\nHeading\nHTML\nHTML Editor\nIcon\nImage\nInt\nJSON\nLink\nLong Text\nMarkdown Editor\nPassword\nPercent\nPhone\nRating\nRead Only\nSection Break\nSelect\nSignature\nSmall Text\nTab Break\nTable\nTable MultiSelect\nText\nText Editor\nTime\nVue Component",
@@ -102,13 +94,14 @@
    "sort_options": 1
   },
   {
+   "columns": 2,
    "fieldname": "fieldname",
    "fieldtype": "Data",
    "in_list_view": 1,
-   "label": "Name",
+   "label": "Field Name",
+   "no_copy": 1,
    "oldfieldname": "fieldname",
    "oldfieldtype": "Data",
-   "read_only": 1,
    "search_index": 1
   },
   {
@@ -138,17 +131,21 @@
    "label": "Is Virtual"
   },
   {
+   "columns": 1,
    "default": "0",
    "depends_on": "eval:doc.fieldtype !== 'Attachment Gallery' && (!doc.is_virtual)",
    "fieldname": "in_list_view",
    "fieldtype": "Check",
+   "in_list_view": 1,
    "label": "In List View"
   },
   {
+   "columns": 1,
    "default": "0",
    "depends_on": "eval:doc.fieldtype !== 'Attachment Gallery'",
    "fieldname": "in_standard_filter",
    "fieldtype": "Check",
+   "in_list_view": 1,
    "label": "In Standard Filter"
   },
   {
@@ -166,7 +163,7 @@
    "label": "Bold"
   },
   {
-   "default": "1",
+   "default": "0",
    "depends_on": "eval:['Data', 'Select', 'Text', 'Small Text', 'Text Editor'].includes(doc.fieldtype)",
    "fieldname": "translatable",
    "fieldtype": "Check",
@@ -191,6 +188,7 @@
    "label": "Length"
   },
   {
+   "columns": 2,
    "depends_on": "eval:doc.fieldtype !== 'Attachment Gallery'",
    "fieldname": "options",
    "fieldtype": "Small Text",
@@ -202,25 +200,20 @@
   {
    "fieldname": "fetch_from",
    "fieldtype": "Small Text",
-   "label": "Fetch From"
+   "label": "Fetch From",
+   "max_height": "3rem"
   },
   {
    "default": "0",
-   "description": "If unchecked, the value will always be re-fetched on save.",
    "fieldname": "fetch_if_empty",
    "fieldtype": "Check",
    "label": "Fetch on Save if Empty"
   },
   {
-   "fieldname": "permissions",
-   "fieldtype": "Section Break",
-   "label": "Permissions"
-  },
-  {
-   "description": "This field will appear only if the fieldname defined here has value OR the rules are true (examples):\nmyfield\neval:doc.myfield=='My Value'\neval:doc.age&gt;18",
    "fieldname": "depends_on",
    "fieldtype": "Code",
-   "label": "Depends On",
+   "label": "Display Depends On (JS)",
+   "max_height": "3rem",
    "oldfieldname": "depends_on",
    "oldfieldtype": "Data",
    "options": "JS"
@@ -230,7 +223,6 @@
    "depends_on": "eval:!in_list(['Section Break', 'Column Break', 'Tab Break'], doc.fieldtype)",
    "fieldname": "permlevel",
    "fieldtype": "Int",
-   "in_list_view": 1,
    "label": "Perm Level",
    "oldfieldname": "permlevel",
    "oldfieldtype": "Int"
@@ -269,7 +261,8 @@
    "depends_on": "eval:doc.fieldtype==\"Section Break\"",
    "fieldname": "collapsible_depends_on",
    "fieldtype": "Code",
-   "label": "Collapsible Depends On",
+   "label": "Collapsible Depends On (JS)",
+   "max_height": "3rem",
    "options": "JS"
   },
   {
@@ -314,15 +307,11 @@
    "label": "Remember Last Selected Value"
   },
   {
-   "fieldname": "display",
-   "fieldtype": "Section Break",
-   "label": "Display"
-  },
-  {
    "depends_on": "eval:doc.fieldtype !== 'Attachment Gallery'",
    "fieldname": "default",
    "fieldtype": "Small Text",
    "label": "Default",
+   "max_height": "3rem",
    "oldfieldname": "default",
    "oldfieldtype": "Text"
   },
@@ -338,13 +327,10 @@
    "width": "50px"
   },
   {
-   "fieldname": "column_break_21",
-   "fieldtype": "Column Break"
-  },
-  {
    "fieldname": "description",
    "fieldtype": "Text",
    "label": "Description",
+   "max_height": "3rem",
    "oldfieldname": "description",
    "oldfieldtype": "Text",
    "print_width": "300px",
@@ -393,7 +379,6 @@
    "depends_on": "eval:doc.fieldtype !== 'Attachment Gallery'",
    "fieldname": "width",
    "fieldtype": "Data",
-   "in_list_view": 1,
    "label": "Width",
    "oldfieldname": "width",
    "oldfieldtype": "Data",
@@ -416,25 +401,18 @@
    "label": "Allow in Quick Entry"
   },
   {
-   "fieldname": "property_depends_on_section",
-   "fieldtype": "Section Break",
-   "label": "Property Depends On"
-  },
-  {
    "depends_on": "eval:doc.fieldtype !== 'Attachment Gallery'",
    "fieldname": "mandatory_depends_on",
    "fieldtype": "Code",
-   "label": "Mandatory Depends On",
+   "label": "Mandatory Depends On (JS)",
+   "max_height": "3rem",
    "options": "JS"
-  },
-  {
-   "fieldname": "column_break_33",
-   "fieldtype": "Column Break"
   },
   {
    "fieldname": "read_only_depends_on",
    "fieldtype": "Code",
-   "label": "Read Only Depends On",
+   "label": "Read Only Depends On (JS)",
+   "max_height": "3rem",
    "options": "JS"
   },
   {
@@ -504,6 +482,12 @@
   },
   {
    "default": "0",
+   "fieldname": "search_index",
+   "fieldtype": "Check",
+   "label": "Search Index"
+  },
+  {
+   "default": "0",
    "depends_on": "eval: doc.fieldtype === 'Select'",
    "fieldname": "sort_options",
    "fieldtype": "Check",
@@ -544,12 +528,12 @@
    "label": "Set only once"
   }
  ],
- "grid_page_length": 50,
+ "grid_page_length": 500,
  "idx": 1,
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-10-23 16:52:20.730244",
+ "modified": "2026-12-21 15:42:02.000000",
  "modified_by": "Administrator",
  "module": "Custom",
  "name": "Customize Form Field",

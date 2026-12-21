@@ -24,6 +24,7 @@
   "track_changes",
   "track_views",
   "allow_auto_repeat",
+  "allow_auto_value_setter",
   "allow_import",
   "allow_bulk_edit",
   "queue_in_background",
@@ -69,7 +70,7 @@
   "links",
   "document_states_section",
   "states",
-  "fields_section_break",
+  "fields_tab",
   "fields",
   "form_tab",
   "form_builder"
@@ -193,13 +194,6 @@
    "fieldtype": "Select",
    "label": "Sort Order",
    "options": "ASC\nDESC"
-  },
-  {
-   "collapsible": 1,
-   "depends_on": "doc_type",
-   "fieldname": "fields_section_break",
-   "fieldtype": "Section Break",
-   "label": "Fields"
   },
   {
    "allow_bulk_edit": 1,
@@ -415,6 +409,12 @@
    "label": "Is Calendar and Gantt"
   },
   {
+   "default": "0",
+   "fieldname": "allow_auto_value_setter",
+   "fieldtype": "Check",
+   "label": "Allow Auto Value Setter"
+  },
+  {
    "fieldname": "form_builder",
    "fieldtype": "HTML",
    "label": "Form Builder"
@@ -440,6 +440,13 @@
    "fieldname": "sender_name_field",
    "fieldtype": "Data",
    "label": "Sender Name Field"
+  },
+  {
+   "collapsible": 1,
+   "depends_on": "doc_type",
+   "fieldname": "fields_tab",
+   "fieldtype": "Tab Break",
+   "label": "Fields"
   },
   {
    "depends_on": "istable",
@@ -489,7 +496,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-10-14 10:00:00.000000",
+ "modified": "2026-12-21 15:42:02.000000",
  "modified_by": "Administrator",
  "module": "Custom",
  "name": "Customize Form",

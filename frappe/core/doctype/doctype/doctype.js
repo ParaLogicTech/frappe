@@ -2,6 +2,10 @@
 // MIT License. See license.txt
 
 frappe.ui.form.on("DocType", {
+	setup: function (frm) {
+		frm.page.toggle_sidebar(false);
+	},
+
 	onload: function (frm) {
 		if (frm.is_new()) {
 			frm.set_value("allow_auto_repeat", 0);
@@ -100,8 +104,23 @@ frappe.ui.form.on("DocType", {
 		frm.cscript.autoname(frm);
 		frm.cscript.set_naming_rule_description(frm);
 		frm.trigger("setup_default_views");
+		frm.trigger("setup_edit_child");
 
 		render_form_builder(frm);
+	},
+
+	setup_edit_child: (frm) => {
+		frm.doc.fields.forEach(function (f) {
+			if (f.fieldtype == "Table") {
+				frm.add_custom_button(
+					f.options,
+					function () {
+						frappe.set_route("Form", "DocType", f.options);
+					},
+					__("Edit Child Table")
+				);
+			}
+		});
 	},
 
 	istable: (frm) => {

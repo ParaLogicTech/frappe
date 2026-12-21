@@ -94,7 +94,7 @@ def make_property_setter(
 	property_type,
 	for_doctype=False,
 	validate_fields_for_doctype=True,
-	is_system_generated=True,
+	is_system_generated=False,
 ):
 	# WARNING: Ignores Permissions
 	property_setter = frappe.get_doc(

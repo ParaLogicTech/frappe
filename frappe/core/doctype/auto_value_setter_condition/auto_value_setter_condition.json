@@ -1,0 +1,35 @@
+{
+ "creation": "2019-11-02 13:04:31.538663",
+ "doctype": "DocType",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "value",
+  "condition"
+ ],
+ "fields": [
+  {
+   "fieldname": "value",
+   "fieldtype": "Code",
+   "in_list_view": 1,
+   "label": "Value"
+  },
+  {
+   "fieldname": "condition",
+   "fieldtype": "Code",
+   "in_list_view": 1,
+   "label": "Condition"
+  }
+ ],
+ "istable": 1,
+ "modified": "2020-03-03 15:34:42.000587",
+ "modified_by": "Administrator",
+ "module": "Core",
+ "name": "Auto Value Setter Condition",
+ "owner": "Administrator",
+ "permissions": [],
+ "quick_entry": 1,
+ "sort_field": "modified",
+ "sort_order": "DESC",
+ "track_changes": 1
+}

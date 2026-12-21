@@ -59,6 +59,7 @@
   "allow_import",
   "allow_events_in_timeline",
   "allow_auto_repeat",
+  "allow_auto_value_setter",
   "make_attachments_public",
   "enable_upload_first_workflow",
   "view_settings",
@@ -87,7 +88,6 @@
   "recipient_account_field",
   "subject_field",
   "fields_tab",
-  "fields_section",
   "fields",
   "actions_section",
   "actions",
@@ -105,8 +105,7 @@
   "advanced",
   "engine",
   "migration_hash",
-  "row_format",
-  "connections_tab"
+  "row_format"
  ],
  "fields": [
   {
@@ -139,6 +138,7 @@
    "description": "Child Tables are shown as a Grid in other DocTypes",
    "fieldname": "istable",
    "fieldtype": "Check",
+   "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Is Child Table",
    "oldfieldname": "istable",
@@ -150,6 +150,7 @@
    "description": "Single Types have only one record no tables associated. Values are stored in tabSingles",
    "fieldname": "issingle",
    "fieldtype": "Check",
+   "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Is Single",
    "oldfieldname": "issingle",
@@ -229,6 +230,8 @@
    "options": "DocField"
   },
   {
+   "collapsible": 1,
+   "collapsible_depends_on": "eval:true",
    "fieldname": "sb1",
    "fieldtype": "Tab Break",
    "label": "Naming"
@@ -249,6 +252,7 @@
   },
   {
    "collapsible": 1,
+   "collapsible_depends_on": "eval:true",
    "depends_on": "eval:!doc.istable",
    "fieldname": "form_settings_section",
    "fieldtype": "Section Break",
@@ -324,6 +328,7 @@
   },
   {
    "collapsible": 1,
+   "collapsible_depends_on": "eval:true",
    "depends_on": "eval:!doc.istable",
    "fieldname": "view_settings",
    "fieldtype": "Section Break",
@@ -430,6 +435,7 @@
   },
   {
    "collapsible": 1,
+   "collapsible_depends_on": "eval:true",
    "depends_on": "eval:doc.custom===0 && !doc.istable",
    "fieldname": "web_view",
    "fieldtype": "Tab Break",
@@ -490,6 +496,12 @@
    "label": "Parent Field (Tree)"
   },
   {
+   "default": "0",
+   "fieldname": "allow_auto_value_setter",
+   "fieldtype": "Check",
+   "label": "Allow Auto Value Setter"
+  },
+  {
    "description": "URL for documentation or help",
    "fieldname": "documentation",
    "fieldtype": "Data",
@@ -497,7 +509,7 @@
   },
   {
    "collapsible": 1,
-   "collapsible_depends_on": "actions",
+   "collapsible_depends_on": "eval:true",
    "depends_on": "eval:!doc.istable",
    "fieldname": "actions_section",
    "fieldtype": "Tab Break",
@@ -511,7 +523,7 @@
   },
   {
    "collapsible": 1,
-   "collapsible_depends_on": "links",
+   "collapsible_depends_on": "eval:true",
    "depends_on": "eval:!doc.istable",
    "fieldname": "links_section",
    "fieldtype": "Tab Break",
@@ -544,6 +556,7 @@
   },
   {
    "collapsible": 1,
+   "collapsible_depends_on": "eval:true",
    "depends_on": "eval:!doc.istable",
    "fieldname": "email_settings_sb",
    "fieldtype": "Section Break",
@@ -597,6 +610,7 @@
   },
   {
    "collapsible": 1,
+   "collapsible_depends_on": "eval:true",
    "depends_on": "eval:!doc.istable",
    "fieldname": "document_states_section",
    "fieldtype": "Tab Break",
@@ -674,7 +688,8 @@
   {
    "fieldname": "settings_tab",
    "fieldtype": "Tab Break",
-   "label": "Settings"
+   "label": "Settings",
+   "show_dashboard": 1
   },
   {
    "depends_on": "eval:!doc.__islocal",
@@ -686,17 +701,6 @@
    "fieldname": "form_builder",
    "fieldtype": "HTML",
    "label": "Form Builder"
-  },
-  {
-   "fieldname": "fields_section",
-   "fieldtype": "Section Break",
-   "label": "Fields"
-  },
-  {
-   "fieldname": "connections_tab",
-   "fieldtype": "Tab Break",
-   "label": "Connections",
-   "show_dashboard": 1
   },
   {
    "depends_on": "email_append_to",
@@ -715,6 +719,7 @@
    "fieldtype": "Column Break"
   },
   {
+   "collapsible": 1,
    "fieldname": "fields_tab",
    "fieldtype": "Tab Break",
    "label": "Fields"
@@ -728,7 +733,7 @@
    "options": "Dynamic\nCompressed"
   },
   {
-   "default": "50",
+   "default": "500",
    "depends_on": "istable",
    "fieldname": "grid_page_length",
    "fieldtype": "Int",
@@ -765,7 +770,6 @@
    "label": "Allow Bulk Edit"
   }
  ],
- "grid_page_length": 50,
  "icon": "database",
  "idx": 6,
  "index_web_pages_for_search": 1,
@@ -789,6 +793,11 @@
    "group": "Customization",
    "link_doctype": "Custom Field",
    "link_fieldname": "dt"
+  },
+  {
+   "group": "Customization",
+   "link_doctype": "Property Setter",
+   "link_fieldname": "doc_type"
   },
   {
    "group": "Customization",
@@ -841,7 +850,7 @@
    "link_fieldname": "document_type"
   }
  ],
- "modified": "2026-10-14 10:00:00.000000",
+ "modified": "2026-12-21 15:42:02.000000",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "DocType",
@@ -873,7 +882,6 @@
  "route": "doctype",
  "row_format": "Dynamic",
  "search_fields": "module",
- "show_name_in_global_search": 1,
  "sort_field": "creation",
  "sort_order": "DESC",
  "states": [],

@@ -1487,6 +1487,30 @@ def are_sms_muted():
 from frappe.deprecation_dumpster import frappe_get_test_records as get_test_records
 
 
+def catch_realtime_msgprint(exc=ValidationError):
+	def decorator(fn):
+		def run_and_catch(*args, **kwargs):
+			try:
+				return fn(*args, **kwargs)
+			except exc:
+				message = (
+					message_log[-1]
+					if message_log
+					else {
+						"message": _("There was an error processing your action in background"),
+						"title": _("Background Task Error"),
+						"indicator": "red",
+					}
+				)
+				publish_realtime("msgprint", message, user=session.user)
+				raise
+
+		fn.catch = run_and_catch
+		return fn
+
+	return decorator
+
+
 def task(**task_kwargs):
 	def decorator_task(f):
 		f.enqueue = lambda **fun_kwargs: enqueue(f, **task_kwargs, **fun_kwargs)

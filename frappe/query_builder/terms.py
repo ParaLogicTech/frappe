@@ -67,7 +67,8 @@ class ParameterizedValueWrapper(ValueWrapper):
 			if isinstance(self.value, timedelta):
 				self.value = format_timedelta(self.value)
 			elif isinstance(self.value, time):
-				self.value = format_time(self.value)
+				# keep microseconds, e.g. for posting times compared in stock ledger queries
+				self.value = self.value.strftime("%H:%M:%S.%f")
 			elif isinstance(self.value, datetime):
 				self.value = frappe.db.format_datetime(self.value)
 

@@ -4,7 +4,7 @@
 
 import frappe
 from frappe import _
-from frappe.core.doctype.doctype.doctype import validate_series
+from frappe.core.doctype.doctype.doctype import validate_fields_for_doctype, validate_series
 from frappe.model.document import Document
 from frappe.model.naming import NamingSeries
 from frappe.permissions import get_doctypes_with_read
@@ -97,7 +97,7 @@ class DocumentNamingSettings(Document):
 				evalauted_prefix.add(prefix)
 			except Exception:
 				frappe.clear_last_message()
-				frappe.log_error(f"Invalid naming series {series_template}")
+				# frappe.log_error(f"Invalid naming series {series_template}")
 
 		return sorted(evalauted_prefix)
 
@@ -134,9 +134,9 @@ class DocumentNamingSettings(Document):
 		option_string = "\n".join(options)
 
 		# Erase default first, it might not be in new options.
-		self.update_naming_series_property_setter(doctype, "default", "")
 		self.update_naming_series_property_setter(doctype, "options", option_string)
 		self.update_naming_series_property_setter(doctype, "default", default)
+		validate_fields_for_doctype(doctype)
 
 		self.naming_series_options = option_string
 
@@ -145,7 +145,9 @@ class DocumentNamingSettings(Document):
 	def update_naming_series_property_setter(self, doctype, property, value):
 		from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 
-		make_property_setter(doctype, "naming_series", property, value, "Text")
+		make_property_setter(
+			doctype, "naming_series", property, value, "Text", validate_fields_for_doctype=False
+		)
 
 	def check_duplicate(self):
 		def stripped_series(s: str) -> str:
@@ -243,7 +245,7 @@ class DocumentNamingSettings(Document):
 			return ""
 		try:
 			doc = self._fetch_last_doc_if_available()
-			return "\n".join(NamingSeries(series).get_preview(doc=doc))
+			return "\n".join(NamingSeries(series).get_preview(doc=doc or frappe._dict()))
 		except Exception as e:
 			frappe.clear_last_message()
 			return _("Failed to generate names from the series") + f"\n{e!s}"

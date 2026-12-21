@@ -390,6 +390,38 @@ class TestReportview(IntegrationTestCase):
 		).insert()
 		self.addCleanup(property_setter.delete)
 
+	def test_build_match_conditions_without_read(self):
+		"""require_read=False (fork): a report's own query on a doctype its users can't open still gets
+		their User Permissions and shares."""
+		from frappe.desk.reportview import build_match_conditions
+		from frappe.permissions import add_user_permission
+
+		user = "test_match_without_read@example.com"
+		if not frappe.db.exists("User", user):
+			frappe.get_doc(
+				{"doctype": "User", "email": user, "first_name": "Without Read", "send_welcome_email": 0}
+			).insert(ignore_permissions=True)
+
+		add_user_permission("Salutation", "Mr", user)
+		shared_contact = frappe.get_doc(doctype="Contact", first_name="_Test Shared Without Read").insert()
+
+		with self.set_user(user):
+			self.assertFalse(frappe.has_permission("Contact", "read"))
+			self.assertRaises(frappe.PermissionError, build_match_conditions, "Contact")
+
+			conditions = build_match_conditions("Contact", require_read=False)
+			self.assertIn("`salutation`", conditions)
+			self.assertIn("'Mr'", conditions)
+			self.assertNotIn(shared_contact.name, conditions)
+
+		frappe.share.add_docshare(
+			"Contact", shared_contact.name, user, flags={"ignore_share_permission": True}
+		)
+		with self.set_user(user):
+			conditions = build_match_conditions("Contact", require_read=False)
+			self.assertIn("'Mr'", conditions)
+			self.assertIn(shared_contact.name, conditions)
+
 	def make_todo(self, description):
 		return frappe.get_doc(
 			doctype="ToDo",

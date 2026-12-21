@@ -1021,11 +1021,11 @@ def get_match_cond(doctype, as_condition=True):
 	return ((" and (" + cond + ")") if cond else "").replace("%", "%%")
 
 
-def build_match_conditions(doctype, user=None, as_condition=True):
+def build_match_conditions(doctype, user=None, as_condition=True, require_read=True):
 	from frappe.database.query import Engine
 
 	engine = Engine()
-	engine.get_query(doctype, user=user, db_query_compat=True)
+	engine.get_query(doctype, user=user, db_query_compat=True, require_read=require_read)
 	match_conditions = engine.build_match_conditions(as_condition=as_condition)
 	if as_condition:
 		return match_conditions.replace("%", "%%")

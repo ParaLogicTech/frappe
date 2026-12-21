@@ -841,6 +841,24 @@ class TestQuery(IntegrationTestCase):
 			),
 		)
 
+		# subtree of: the node itself and its descendants (fork)
+		subtree = [*get_descendants_of("Test Tree DocType", "Parent 1"), "Parent 1"]
+		self.assertCountEqual(
+			frappe.get_all("Test Tree DocType", filters={"name": ("subtree of", "Parent 1")}, pluck="name"),
+			subtree,
+		)
+		self.assertFalse(
+			set(subtree)
+			& set(
+				frappe.get_all(
+					"Test Tree DocType", filters={"name": ("not subtree of", "Parent 1")}, pluck="name"
+				)
+			)
+		)
+		self.assertEqual(
+			frappe.get_all("Test Tree DocType", filters={"name": ("subtree of", "No Such Node")}), []
+		)
+
 		frappe.db.sql("delete from `tabDocType` where `name` = 'Test Tree DocType'")
 		frappe.db.sql_ddl("drop table if exists `tabTest Tree DocType`")
 

@@ -26,7 +26,7 @@ INCLUDE_DIRECTIVE_PATTERN = re.compile(r"""{% include\s['"](.*)['"]\s%}""")
 def set_default(doc, key):
 	"""Set is_default property of given doc and unset all others filtered by given key."""
 	if not doc.is_default:
-		frappe.db.set(doc, "is_default", 1)
+		doc.db_set("is_default", 1)
 
 	frappe.db.sql(
 		"""update `tab{}` set `is_default`=0
@@ -92,8 +92,8 @@ def render_include(content):
 	return content
 
 
-def get_fetch_values(doctype, fieldname, value):
-	"""Return fetch value dict for the given object.
+def get_fetch_values(doctype, fieldname, value, skip_fetch_if_empty=False):
+	"""Returns fetch value dict for the given object
 
 	:param doctype: Target doctype
 	:param fieldname: Link fieldname selected
@@ -105,7 +105,9 @@ def get_fetch_values(doctype, fieldname, value):
 
 	# fieldname in target doctype: fieldname in source doctype
 	fields_to_fetch = {
-		df.fieldname: df.fetch_from.split(".", 1)[1] for df in meta.get_fields_to_fetch(fieldname)
+		df.fieldname: df.fetch_from.split(".", 1)[1]
+		for df in meta.get_fields_to_fetch(fieldname)
+		if not df.fetch_if_empty or not skip_fetch_if_empty
 	}
 
 	# nothing to fetch

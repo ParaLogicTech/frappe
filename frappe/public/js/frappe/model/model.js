@@ -530,7 +530,7 @@ $.extend(frappe.model, {
 		docname,
 		fieldname,
 		value,
-		fieldtype,
+		fieldtype = "",
 		skip_dirty_trigger = false
 	) {
 		/* help: Set a value locally (if changed) and execute triggers */
@@ -692,11 +692,13 @@ $.extend(frappe.model, {
 		var doc = locals[doctype] && locals[doctype][name];
 		if (!doc) return;
 
-		var parent = null;
+		var parent = null,
+			parenttype = null,
+			parentfield = null;
 		if (doc.parenttype) {
 			parent = doc.parent;
-			var parenttype = doc.parenttype,
-				parentfield = doc.parentfield;
+			parenttype = doc.parenttype;
+			parentfield = doc.parentfield;
 		}
 		delete locals[doctype][name];
 		if (parent) {
@@ -815,18 +817,22 @@ $.extend(frappe.model, {
 		d.show();
 	},
 
-	round_floats_in: function (doc, fieldnames) {
+	round_floats_in: function (doc, fieldnames, excluding) {
 		if (!doc) {
 			return;
 		}
 		if (!fieldnames) {
 			fieldnames = frappe.meta.get_fieldnames(doc.doctype, doc.parent, {
-				fieldtype: ["in", ["Currency", "Float"]],
+				fieldtype: ["in", ["Currency", "Float", "Percent"]],
 			});
 		}
 		for (var i = 0, j = fieldnames.length; i < j; i++) {
 			var fieldname = fieldnames[i];
-			doc[fieldname] = flt(doc[fieldname], precision(fieldname, doc));
+			if (excluding && excluding.includes(fieldname)) {
+				doc[fieldname] = flt(doc[fieldname]);
+			} else {
+				doc[fieldname] = flt(doc[fieldname], precision(fieldname, doc));
+			}
 		}
 	},
 

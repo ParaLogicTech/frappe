@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 	from frappe.model.meta import Meta
 
 
-NAMING_SERIES_PATTERN = re.compile(r"^[\w\- \/.#{}]+$", re.UNICODE)
+NAMING_SERIES_PATTERN = re.compile(r"^[\w\- \/.#{}()]+$", re.UNICODE)
 BRACED_PARAMS_PATTERN = re.compile(r"(\{[\w | #]+\})")
 
 
@@ -64,7 +64,7 @@ class NamingSeries:
 		if not NAMING_SERIES_PATTERN.match(self.series):
 			frappe.throw(
 				_(
-					"Special Characters except '-', '#', '.', '/', '{{' and '}}' not allowed in naming series {0}"
+					"Special Characters except '-', '#', '.', '/', '(', ')', '{{' and '}}' not allowed in naming series {0}"
 				).format(frappe.bold(self.series)),
 				exc=InvalidNamingSeriesError,
 			)
@@ -77,12 +77,12 @@ class NamingSeries:
 				exc=InvalidNamingSeriesError,
 			)
 
-	def generate_next_name(self, doc: "Document", *, ignore_validate=False) -> str:
+	def generate_next_name(self, doc: "Document", *, ignore_validate=False, series_value_field="") -> str:
 		if not ignore_validate:
 			self.validate()
 
 		parts = self.series.split(".")
-		return parse_naming_series(parts, doc=doc)
+		return parse_naming_series(parts, doc=doc, series_value_field=series_value_field)
 
 	def get_prefix(self, doc: "Document | None" = None) -> str:
 		"""Naming series stores prefix to maintain a counter in DB. This prefix can be used to update counter or validations.
@@ -243,6 +243,8 @@ def set_naming_from_document_naming_rule(doc):
 
 	if doc.doctype in IGNORED_DOCTYPES:
 		return
+	if doc.meta.istable:
+		return
 
 	document_naming_rules = frappe.cache_manager.get_doctype_map(
 		"Document Naming Rule",
@@ -257,7 +259,7 @@ def set_naming_from_document_naming_rule(doc):
 			break
 
 
-def set_name_by_naming_series(doc):
+def set_name_by_naming_series(doc, series_value_field=""):
 	"""Sets name by the `naming_series` property"""
 	if not doc.naming_series:
 		doc.naming_series = get_default_naming_series(doc.doctype)
@@ -265,10 +267,10 @@ def set_name_by_naming_series(doc):
 	if not doc.naming_series:
 		frappe.throw(frappe._("Naming Series mandatory"))
 
-	doc.name = make_autoname(doc.naming_series + ".#####", "", doc)
+	doc.name = make_autoname(doc.naming_series + ".#####", "", doc, series_value_field=series_value_field)
 
 
-def make_autoname(key="", doctype="", doc="", *, ignore_validate=False):
+def make_autoname(key="", doctype="", doc="", *, ignore_validate=False, series_value_field=""):
 	"""
 	     Creates an autoname from the given key:
 
@@ -290,7 +292,9 @@ def make_autoname(key="", doctype="", doc="", *, ignore_validate=False):
 		return (_get_timestamp_prefix() + _generate_random_string(7))[:10]
 
 	series = NamingSeries(key)
-	return series.generate_next_name(doc, ignore_validate=ignore_validate)
+	return series.generate_next_name(
+		doc, ignore_validate=ignore_validate, series_value_field=series_value_field
+	)
 
 
 def _get_timestamp_prefix():
@@ -328,6 +332,7 @@ def parse_naming_series(
 	doctype=None,
 	doc: "Document" | None = None,
 	number_generator: Callable[[str, int], str] | None = None,
+	series_value_field=None,
 ) -> str:
 	"""Parse the naming series and get next name.
 
@@ -346,7 +351,7 @@ def parse_naming_series(
 		number_generator = getseries
 
 	series_set = False
-	today = now_datetime()
+	today = frappe.utils.get_datetime(doc.get("creation") if doc else None)
 	for e in parts:
 		if not e:
 			continue
@@ -355,7 +360,14 @@ def parse_naming_series(
 		if e.startswith("#"):
 			if not series_set:
 				digits = len(e)
-				part = number_generator(name, digits)
+
+				if series_value_field and doc and cint(doc.get(series_value_field)):
+					part = ("%0" + str(digits) + "d") % cint(doc.get(series_value_field))
+				else:
+					part = number_generator(name, digits)
+					if series_value_field and doc:
+						doc.set(series_value_field, cint(part))
+
 				series_set = True
 		elif method := has_custom_parser(e):
 			part = frappe.get_attr(method[0])(doc, e)
@@ -376,6 +388,8 @@ def parse_naming_series(
 		elif doc and (e.startswith("{") or doc.get(e, _sentinel) is not _sentinel):
 			e = e.replace("{", "").replace("}", "")
 			part = doc.get(e)
+		elif method := has_custom_parser(e):
+			part = frappe.get_attr(method[0])(doc or frappe._dict(), e)
 		else:
 			part = e
 

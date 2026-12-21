@@ -26,7 +26,7 @@ def calculate_hash(path: str) -> str:
 
 
 ignore_values = {
-	"Report": ["disabled", "prepared_report", "add_total_row", "default_print_format"],
+	"Report": ["disabled", "prepared_report", "default_print_format"],
 	"Print Format": ["disabled"],
 	"Notification": ["enabled"],
 	"Print Style": ["disabled"],
@@ -123,7 +123,7 @@ def import_file_by_path(
 			# modified timestamp in db, none if doctype's first import
 			db_modified_timestamp = frappe.db.get_value(doc["doctype"], doc["name"], "modified")
 			is_db_timestamp_latest = db_modified_timestamp and (
-				get_datetime(doc.get("modified")) <= get_datetime(db_modified_timestamp)
+				get_datetime(doc.get("modified")) == get_datetime(db_modified_timestamp)
 			)
 
 			# board names are global, so an app's board never replaces a site's own
