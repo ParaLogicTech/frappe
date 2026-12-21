@@ -3,6 +3,7 @@
 
 import frappe
 from frappe import _
+from frappe.core.doctype.notification_count.notification_count import add_notification_count
 from frappe.desk.doctype.notification_settings.notification_settings import (
 	is_email_notifications_enabled_for_type,
 	is_notifications_enabled,
@@ -130,7 +131,15 @@ def get_title_html(title):
 	return f'<b class="subject-title">{title}</b>'
 
 
-def enqueue_create_notification(users: list[str] | str, doc: dict, dedupe_on: list[str] | None = None):
+def enqueue_create_notification(
+	users: list[str] | str,
+	doc: dict,
+	notification_key=None,
+	child_doctype=None,
+	child_name=None,
+	enqueue_after_commit=True,
+	dedupe_on: list[str] | None = None,
+):
 	"""Send notification to users.
 
 	users: list of user emails or string of users with comma separated emails
@@ -158,12 +167,21 @@ def enqueue_create_notification(users: list[str] | str, doc: dict, dedupe_on: li
 		"frappe.desk.doctype.notification_log.notification_log.make_notification_logs",
 		doc=doc,
 		users=users,
+		notification_key=notification_key,
+		child_doctype=child_doctype,
+		child_name=child_name,
 		now=frappe.in_test,
-		enqueue_after_commit=not frappe.in_test,
+		enqueue_after_commit=enqueue_after_commit and not frappe.in_test,
 	)
 
 
-def make_notification_logs(doc, users):
+def make_notification_logs(
+	doc,
+	users,
+	notification_key=None,
+	child_doctype=None,
+	child_name=None,
+):
 	dedupe_on = doc.pop("dedupe_on", None) if isinstance(doc, dict) else None
 	self_notify_types = get_self_notify_types()
 
@@ -176,6 +194,23 @@ def make_notification_logs(doc, users):
 		notification.for_user = user
 		if notification.for_user != notification.from_user or doc.type in self_notify_types:
 			notification.insert(ignore_permissions=True)
+
+			if notification_key and doc.get("document_type") and doc.get("document_name"):
+				add_notification_count(
+					doc.get("document_type"),
+					doc.get("document_name"),
+					notification_key,
+					"System Notification",
+					child_doctype=child_doctype,
+					child_name=child_name,
+				)
+
+
+def make_notification_logs_for_role(notification_doc, role):
+	from frappe.core.doctype.role.role import get_info_based_on_role
+
+	emails = list(set(get_info_based_on_role(role, "email", ignore_permissions=True)))
+	make_notification_logs(notification_doc, emails)
 
 
 def _notification_exists(doc, user, dedupe_on) -> bool:

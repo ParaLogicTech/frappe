@@ -7,11 +7,18 @@
  "engine": "InnoDB",
  "field_order": [
   "sms_gateway_url",
+  "use_post",
+  "column_break_w0ufm",
   "message_parameter",
   "receiver_parameter",
   "static_parameters_section",
   "parameters",
-  "use_post",
+  "section_break_7",
+  "response_validation",
+  "column_break_9",
+  "error_message",
+  "number_formatting_section",
+  "number_formatter",
   "allowed_roles_section",
   "allowed_roles"
  ],
@@ -42,7 +49,8 @@
   },
   {
    "fieldname": "static_parameters_section",
-   "fieldtype": "Column Break",
+   "fieldtype": "Section Break",
+   "label": "Static Parameters",
    "width": "50%"
   },
   {
@@ -57,6 +65,44 @@
    "fieldname": "use_post",
    "fieldtype": "Check",
    "label": "Use POST"
+  },
+  {
+   "fieldname": "response_validation",
+   "fieldtype": "Code",
+   "label": "Response Validation Expression",
+   "max_height": "100px"
+  },
+  {
+   "fieldname": "section_break_7",
+   "fieldtype": "Section Break",
+   "label": "Response Validation"
+  },
+  {
+   "fieldname": "column_break_9",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "error_message",
+   "fieldtype": "Code",
+   "label": "Error Message Expression",
+   "max_height": "100px",
+   "options": "Python"
+  },
+  {
+   "fieldname": "column_break_w0ufm",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "number_formatting_section",
+   "fieldtype": "Section Break",
+   "label": "Number Formatting"
+  },
+  {
+   "fieldname": "number_formatter",
+   "fieldtype": "Code",
+   "label": "Number Formatting Expression",
+   "max_height": "100px",
+   "options": "Python"
   },
   {
    "fieldname": "allowed_roles_section",
@@ -74,7 +120,7 @@
  "idx": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-08-31 10:48:45.735288",
+ "modified": "2026-12-21 14:44:58.000000",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "SMS Settings",

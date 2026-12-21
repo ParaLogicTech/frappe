@@ -223,6 +223,7 @@ doc_events = {
 		"after_insert": "frappe.flow.triggers.dispatch",
 		"on_update": [
 			"frappe.desk.notifications.clear_doctype_notifications",
+			"frappe.core.doctype.activity_log.feed.update_feed",
 			"frappe.workflow.doctype.workflow_action.workflow_action.process_workflow_actions",
 			"frappe.core.doctype.file.utils.attach_files_to_document",
 			"frappe.automation.doctype.assignment_rule.assignment_rule.apply",
@@ -313,6 +314,7 @@ scheduler_events = {
 	"all": [
 		"frappe.email.queue.flush",
 		"frappe.email.queue.retry_sending_emails",
+		"frappe.core.doctype.sms_queue.sms_queue.flush",
 		"frappe.monitor.flush",
 		"frappe.integrations.doctype.google_calendar.google_calendar.sync",
 	],
@@ -335,6 +337,7 @@ scheduler_events = {
 		"frappe.desk.utils.delete_old_exported_report_files",
 	],
 	"daily": [
+		"frappe.core.doctype.sms_queue.sms_queue.clear_queue",
 		"frappe.desk.doctype.event.event.send_event_digest",
 		"frappe.email.doctype.notification.notification.trigger_daily_alerts",
 		"frappe.desk.form.document_follow.send_daily_updates",
@@ -515,6 +518,7 @@ ignore_links_on_delete = [
 	"Document Share Key",
 	"Integration Request",
 	"Unhandled Email",
+	"Notification Count",
 	"Webhook Request Log",
 	"Workspace",
 	"Route History",

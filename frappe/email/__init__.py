@@ -171,6 +171,9 @@ def sendmail(
 	redact_message_after_send=False,
 	wrapper=None,
 	auto_submitted=None,
+	notification_key=None,
+	child_doctype=None,
+	child_name=None,
 ) -> EmailQueue | None:
 	"""Send email using user's default **Email Account** or global default **Email Account**.
 
@@ -273,6 +276,9 @@ def sendmail(
 		redact_message_after_send=redact_message_after_send,
 		wrapper=wrapper,
 		auto_submitted=auto_submitted,
+		notification_key=notification_key,
+		child_doctype=child_doctype,
+		child_name=child_name,
 	)
 
 	# build email queue and send the email if send_now is True.

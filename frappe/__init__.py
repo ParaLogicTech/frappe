@@ -1475,6 +1475,15 @@ def are_emails_muted():
 	return flags.mute_emails or cint(conf.get("mute_emails", 0))
 
 
+def are_sms_muted():
+	from frappe.core.doctype.sms_settings.sms_settings import is_automated_sms_enabled
+
+	if not is_automated_sms_enabled():
+		return True
+
+	return flags.mute_sms or cint(conf.get("mute_sms") or 0) or False
+
+
 from frappe.deprecation_dumpster import frappe_get_test_records as get_test_records
 
 

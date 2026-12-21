@@ -105,6 +105,7 @@ def create_notification_settings(user):
 		for notification_type in get_default_email_notification_types():
 			_doc.append("email_notification_types", {"notification_type": notification_type})
 		_doc.insert(ignore_permissions=True)
+		return _doc
 
 
 def get_default_email_notification_types() -> list[str]:

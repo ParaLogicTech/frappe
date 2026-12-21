@@ -63,9 +63,10 @@
    "options": "Jinja"
   }
  ],
+ "grid_page_length": 500,
  "icon": "fa fa-comment",
  "links": [],
- "modified": "2026-05-27 00:00:00.000000",
+ "modified": "2026-12-21 14:44:58.000000",
  "modified_by": "Administrator",
  "module": "Email",
  "name": "Email Template",
@@ -89,6 +90,7 @@
    "write": 1
   }
  ],
+ "show_name_in_global_search": 1,
  "sort_field": "creation",
  "sort_order": "DESC",
  "states": [],

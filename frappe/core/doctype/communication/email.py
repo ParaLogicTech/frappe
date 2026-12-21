@@ -186,6 +186,8 @@ def _make(
 	in_reply_to=None,
 	print_style=None,
 	print_settings=None,
+	timeline_doctype=None,
+	timeline_name=None,
 ) -> dict[str, str]:
 	"""Internal method to make a new communication that ignores Permission checks."""
 
@@ -217,6 +219,16 @@ def _make(
 			"in_reply_to": in_reply_to,
 		}
 	)
+
+	if timeline_doctype and timeline_name:
+		comm.append(
+			"timeline_links",
+			{
+				"link_doctype": timeline_doctype,
+				"link_name": timeline_name,
+			},
+		)
+
 	comm.flags.skip_add_signature = not add_signature or (
 		raw_html and email_template and frappe.get_cached_value("Email Template", email_template, "use_html")
 	)

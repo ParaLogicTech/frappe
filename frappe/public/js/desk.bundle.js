@@ -99,6 +99,7 @@ import "./frappe/utils/pretty_date.js";
 import "./frappe/utils/tools.js";
 import "./frappe/utils/datetime.js";
 import "./frappe/utils/number_format.js";
+import "./frappe/utils/sms_manager.js";
 import "./frappe/utils/help.js";
 import "./frappe/utils/help_links.js";
 import "./frappe/utils/preview_email.js";

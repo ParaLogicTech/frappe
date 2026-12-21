@@ -473,10 +473,14 @@ class NotificationsView extends BaseNotificationsView {
 	}
 
 	setup_notification_listeners() {
+		const play_sound_and_refresh = frappe.utils.debounce(() => {
+			frappe.utils.play_sound("alert");
+			this.update_dropdown();
+		}, 500);
 		frappe.realtime.on("notification", () => {
 			this.settings.seen = 0;
 			this.update_count_badge(this.unread_count + 1);
-			this.update_dropdown();
+			play_sound_and_refresh();
 		});
 
 		frappe.realtime.on("indicator_hide", () => {

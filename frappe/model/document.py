@@ -1567,6 +1567,20 @@ class Document(_DocumentBase):
 
 		return children
 
+	@staticmethod
+	def has_method(doctype: str, method: str):
+		try:
+			controller = get_controller(doctype)
+			if hasattr(controller, method):
+				return True
+		except Exception:
+			pass
+
+		if frappe.get_doc_hooks().get(doctype, {}).get(method):
+			return True
+
+		return False
+
 	def run_method(self, method: str, *args, **kwargs):
 		"""run standard triggers, plus those in hooks"""
 
@@ -1584,7 +1598,7 @@ class Document(_DocumentBase):
 		fn.__name__ = str(method)
 		out = Document.hook(fn)(self, *args, **kwargs)
 
-		self.run_notifications(method)
+		self.run_notifications(method, context=kwargs.get("context"))
 		run_webhooks(self, method)
 		run_server_script_for_doc_event(self, method)
 		run_automations(self, method)
@@ -1594,7 +1608,7 @@ class Document(_DocumentBase):
 	def run_trigger(self, method, *args, **kwargs):
 		return self.run_method(method, *args, **kwargs)
 
-	def run_notifications(self, method):
+	def run_notifications(self, method, context=None):
 		"""Run notifications for this method"""
 		if (
 			method == "onload"
@@ -1629,7 +1643,7 @@ class Document(_DocumentBase):
 			if alert.name in self.flags.notifications_executed:
 				return
 
-			evaluate_alert(self, alert.name, alert.event)
+			evaluate_alert(self, alert.name, alert.event, context=context)
 			self.flags.notifications_executed.append(alert.name)
 
 		event_map = {

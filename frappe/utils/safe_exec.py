@@ -160,6 +160,26 @@ def expression_safe_globals():
 	return NamespaceDict(frappe=NamespaceDict(utils=utils))
 
 
+def expression_safe_globals_with_reads():
+	"""`expression_safe_globals` plus read-only lookups, so expressions can check linked records."""
+	eval_globals = expression_safe_globals()
+	eval_globals.frappe.update(
+		get_cached_value=frappe.get_cached_value,
+		get_list=safe_get_list,
+		get_all=safe_get_all,
+		db=NamespaceDict(
+			get_list=safe_get_list,
+			get_all=safe_get_all,
+			get_value=safe_get_value,
+			get_single_value=safe_get_single_value,
+			exists=frappe.db.exists,
+			count=frappe.db.count,
+		),
+	)
+	eval_globals.update(cint=frappe.utils.cint, cstr=frappe.utils.cstr, flt=frappe.utils.flt)
+	return eval_globals
+
+
 def _remove_excluded_utils(namespace, depth=0):
 	if not issubclass(type(namespace), dict) or depth > 3:
 		return namespace
@@ -1179,10 +1199,13 @@ SAFE_USER_UTILS = {
 
 
 WHITELISTED_SAFE_EVAL_GLOBALS = {
+	"str": str,
 	"int": int,
 	"float": float,
 	"long": int,
 	"round": round,
+	"len": len,
+	"abs": abs,
 	# RestrictedPython specific overrides
 	"_getattr_": _get_attr_for_eval,
 	"_getitem_": _getitem,

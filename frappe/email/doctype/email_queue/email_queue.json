@@ -8,6 +8,7 @@
  "engine": "InnoDB",
  "field_order": [
   "sender",
+  "notification_key",
   "recipients",
   "show_as_cc",
   "message",
@@ -16,6 +17,8 @@
   "message_id",
   "reference_doctype",
   "reference_name",
+  "child_doctype",
+  "child_name",
   "communication",
   "send_after",
   "priority",
@@ -153,6 +156,27 @@
    "options": "Email Account"
   },
   {
+   "fieldname": "child_doctype",
+   "fieldtype": "Link",
+   "label": "Child DocType",
+   "options": "DocType",
+   "read_only": 1
+  },
+  {
+   "fieldname": "child_name",
+   "fieldtype": "Data",
+   "label": "Child Name",
+   "read_only": 1
+  },
+  {
+   "fieldname": "notification_key",
+   "fieldtype": "Data",
+   "in_list_view": 1,
+   "in_standard_filter": 1,
+   "label": "Notification Key",
+   "read_only": 1
+  },
+  {
    "fieldname": "unsubscribe_params",
    "fieldtype": "Code",
    "label": "Unsubscribe Params",
@@ -175,11 +199,12 @@
    "read_only": 1
   }
  ],
+ "grid_page_length": 500,
  "icon": "mail-clock",
  "idx": 1,
  "in_create": 1,
  "links": [],
- "modified": "2026-11-06 16:03:54.759361",
+ "modified": "2026-12-21 14:44:58.000000",
  "modified_by": "Administrator",
  "module": "Email",
  "name": "Email Queue",
@@ -198,6 +223,5 @@
  "row_format": "Compressed",
  "sort_field": "creation",
  "sort_order": "DESC",
- "states": [],
- "track_changes": 1
+ "states": []
 }
