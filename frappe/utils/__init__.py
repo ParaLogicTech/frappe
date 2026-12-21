@@ -286,7 +286,9 @@ def validate_email_address(email_str, throw=False):
 		if not match:
 			if throw:
 				frappe.throw(
-					frappe._("{0} is not a valid Email Address").format(frappe.utils.escape_html(addr)),
+					frappe._("{0} is not a valid Email Address").format(
+						frappe.bold(frappe.utils.escape_html(addr))
+					),
 					frappe.InvalidEmailAddressError,
 				)
 			continue
@@ -1047,6 +1049,27 @@ def create_batch(iterable: Iterable, size: int) -> Generator[Iterable]:
 	total_count = len(iterable)
 	for i in range(0, total_count, size):
 		yield iterable[i : min(i + size, total_count)]
+
+
+def list_original_names(dt, names, cache=False):
+	return [get_original_name(dt, name, cache) for name in names if name]
+
+
+def get_original_name(dt, dn, cache=False):
+	if cache:
+		doc = frappe.get_cached_value(dt, dn, ["name", "amended_from"], as_dict=True)
+	else:
+		doc = frappe.db.get_value(dt, dn, ["name", "amended_from"], as_dict=True)
+	return original_name(doc)
+
+
+def original_name(doc):
+	if not doc:
+		return ""
+	elif doc.get("amended_from"):
+		return doc.name[: doc.name.rfind("-")]
+	else:
+		return doc.name
 
 
 def set_request(**kwargs):

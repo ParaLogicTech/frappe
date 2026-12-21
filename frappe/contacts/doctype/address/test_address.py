@@ -50,8 +50,17 @@ class TestAddress(IntegrationTestCase):
 		display = get_address_display(frappe.get_doc("Address", address).as_dict())
 		self.assertTrue(display)
 
+	def link_to_session_user(self, *addresses):
+		"""The portal list shows the addresses of the parties the user's contacts are linked to."""
+		user = frappe.session.user
+		link = {"link_doctype": "User", "link_name": user}
+		frappe.get_doc(doctype="Contact", first_name="_Test Address List", user=user, links=[link]).insert()
+		for address in addresses:
+			frappe.get_doc("Address", address).append("links", link).save()
+
 	def test_get_address_list_sets_display(self):
 		address = self.create_test_address()
+		self.link_to_session_user(address)
 
 		rows = get_address_list("Address", None, [["name", "=", address]], 0)
 
@@ -60,6 +69,7 @@ class TestAddress(IntegrationTestCase):
 
 	def test_get_address_list_accepts_dict_filters(self):
 		address = self.create_test_address()
+		self.link_to_session_user(address)
 
 		rows = get_address_list("Address", None, frappe._dict(name=address), 0)
 
@@ -71,6 +81,7 @@ class TestAddress(IntegrationTestCase):
 			self.create_test_address(),
 			self.create_test_address(address_title="_Test Address Two"),
 		}
+		self.link_to_session_user(*addresses)
 
 		with patch.object(frappe.db, "get_value", wraps=frappe.db.get_value) as get_value:
 			rows = get_address_list("Address", None, [["name", "in", list(addresses)]], 0)
@@ -80,6 +91,10 @@ class TestAddress(IntegrationTestCase):
 			call for call in get_value.call_args_list if call.args and call.args[0] == "Address Template"
 		]
 		self.assertEqual(address_template_calls, [])
+
+	def test_get_address_list_only_shows_the_users_parties(self):
+		address = self.create_test_address(address_title="_Test Unlinked Address")
+		self.assertNotIn(address, [row.name for row in get_address_list("Address", None, [], 0)])
 
 	def test_get_list_context_preserves_page_template(self):
 		context = get_list_context(frappe._dict(template="www/portal.html"))
@@ -95,6 +110,7 @@ class TestAddress(IntegrationTestCase):
 
 		frappe.get_doc(
 			{
+				"address_title": "Administrator",
 				"address_type": "Billing",
 				"address_line1": "1",
 				"city": "Mumbai",

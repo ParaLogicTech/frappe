@@ -33,11 +33,11 @@
    "label": "Date Format"
   },
   {
-   "default": "HH:mm:ss",
+   "default": "12 Hour",
    "fieldname": "time_format",
    "fieldtype": "Data",
    "in_list_view": 1,
-   "label": "Time format"
+   "label": "Time Format"
   },
   {
    "fieldname": "time_zones",
@@ -58,7 +58,7 @@
  "icon": "globe",
  "idx": 1,
  "links": [],
- "modified": "2025-01-03 13:01:46.030113",
+ "modified": "2026-12-21 15:24:16.000000",
  "modified_by": "Administrator",
  "module": "Geo",
  "name": "Country",

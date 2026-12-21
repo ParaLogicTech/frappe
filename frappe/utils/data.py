@@ -185,6 +185,12 @@ def get_datetime(
 		return parser.parse(datetime_str)
 
 
+def combine_datetime(date, time):
+	date = getdate(date)
+	time = get_time(time)
+	return datetime.datetime.combine(date, time)
+
+
 def get_timedelta(time: str | datetime.timedelta | None = None) -> datetime.timedelta | None:
 	"""Return `datetime.timedelta` object from string value of a valid time format.
 
@@ -388,7 +394,7 @@ def get_eta(from_time: DateTimeLikeObject, percent_complete) -> str:
 
 def get_system_timezone() -> str:
 	"""Return the system timezone."""
-	return frappe.get_system_settings("time_zone") or "Asia/Kolkata"  # Default to India ?!
+	return frappe.get_system_settings("time_zone") or "Asia/Karachi"  # Default to Pakistan ?!
 
 
 def convert_utc_to_timezone(utc_timestamp: datetime.datetime, time_zone: str) -> datetime.datetime:
@@ -1215,9 +1221,43 @@ def cstr(s, encoding="utf-8") -> str:
 	return frappe.as_unicode(s, encoding)
 
 
+def clean_whitespace(s):
+	s = cstr(s)
+	s = sanitize_whitespace(s)
+	s = s.strip()
+	s = re.sub(r"\n\s*\n", "\n", s)
+	s = re.sub(r" +", " ", s)
+	return s
+
+
+ILLEGAL_WHITESPACES = [
+	"\xa0",  # Non-breaking space
+	"\u202f",  # Narrow Non-breaking space
+	"\u200a",  # Hair space
+	"\u200b",  # Zero width space
+	"\u2006",  # Six-per-em space
+	"\u2009",  # Thin space
+	"\u2008",  # Punctuation space
+	"\u2005",  # Four-per-em space
+	"\u2004",  # Three-per-space
+	"\u2007",  # Figure space
+	"\u2002",  # En space
+	"\u2003",  # Em space
+	"\u2800",  # Braille blank
+]
+ILLEGAL_WHITESPACE_RE = re.compile(rf"[{''.join(ILLEGAL_WHITESPACES)}]")
+
+
+def sanitize_whitespace(s):
+	if not isinstance(s, str):
+		return s
+
+	s = ILLEGAL_WHITESPACE_RE.sub(" ", s)
+	return s
+
+
 def sbool(x: str | Any) -> bool | str | Any:
 	"""Convert str object to Boolean if possible.
-
 	Example:
 	        "true" becomes True
 	        "1" becomes True
@@ -1277,6 +1317,37 @@ def _bankers_rounding_legacy(num, precision):
 			num = round(num)
 
 	return (num / multiplier) if precision else num
+
+
+def round_half_up(num, precision=0):
+	multiplier = 10**precision
+	return math.floor(num * multiplier + 0.5) / multiplier
+
+
+def round_half_down(num, precision=0):
+	multiplier = 10**precision
+	return math.ceil(num * multiplier - 0.5) / multiplier
+
+
+def round_half_away_from_zero(num, precision=0):
+	rounded_abs = round_half_up(abs(num), precision)
+	return math.copysign(rounded_abs, num)
+
+
+def round_up(value, decimals):
+	factor = 10**decimals
+
+	value = math.ceil(flt(value * factor, 9)) / factor
+	value = flt(value, 9)
+	return value
+
+
+def round_down(value, decimals):
+	factor = 10**decimals
+
+	value = math.floor(flt(value * factor, 9)) / factor
+	value = flt(value, 9)
+	return value
 
 
 def _round_away_from_zero(num, precision):
@@ -1364,10 +1435,16 @@ def safe_div(numerator: NumericType, denominator: NumericType, precision: int = 
 	return flt(_res, precision)
 
 
-def round_based_on_smallest_currency_fraction(value, currency, precision=2):
-	smallest_currency_fraction_value = flt(
-		frappe.db.get_value("Currency", currency, "smallest_currency_fraction_value", cache=True)
-	)
+def round_based_on_smallest_currency_fraction(
+	value,
+	currency,
+	precision=2,
+	smallest_currency_fraction_value=None,
+):
+	if smallest_currency_fraction_value is None:
+		smallest_currency_fraction_value = flt(
+			frappe.db.get_value("Currency", currency, "smallest_currency_fraction_value", cache=True)
+		)
 
 	if smallest_currency_fraction_value:
 		remainder_val = remainder(value, smallest_currency_fraction_value, precision)
@@ -1418,6 +1495,7 @@ def fmt_money(
 	precision: int | None = None,
 	currency: str | None = None,
 	format: str | None = None,
+	force_symbol: bool = False,
 ) -> str:
 	"""Convert to string with commas for thousands, millions etc."""
 	number_format = NumberFormat.from_string(format) if format else get_number_format()
@@ -1488,7 +1566,11 @@ def fmt_money(
 	if amount != "0":
 		amount = minus + amount
 
-	if currency and frappe.defaults.get_global_default("hide_currency_symbol") not in ("1", "Yes"):
+	if currency and (
+		force_symbol
+		or frappe.defaults.get_global_default("hide_currency_symbol") not in ("1", "Yes")
+		or currency != frappe.defaults.get_global_default("currency")
+	):
 		symbol = frappe.db.get_value("Currency", currency, "symbol", cache=True) or currency
 		symbol_on_right = frappe.db.get_value("Currency", currency, "symbol_on_right", cache=True)
 
@@ -1835,9 +1917,9 @@ def pdf_to_base64(filename: str) -> bytes | None:
 _striptags_re = re.compile(r"(<!--.*?-->|<[^>]*>)")
 
 
-def strip_html(text: str) -> str:
-	"""Remove anything enclosed in and including <>."""
-	return _striptags_re.sub("", text)
+def strip_html(text: str, repl="") -> str:
+	"""removes anything enclosed in and including <>"""
+	return _striptags_re.sub(repl, cstr(text))
 
 
 def escape_html(text: str) -> str:
@@ -2018,6 +2100,7 @@ def get_url(
 		# XXX: This config is used as proxy for "is production mode enabled?"
 		not frappe.conf.restart_supervisor_on_update
 		and not frappe.conf.restart_systemd_on_update
+		and not (frappe.local.conf.host_name or frappe.local.conf.hostname)
 		and host_name
 		and not url_contains_port(host_name)
 		and port
@@ -2059,7 +2142,9 @@ def get_host_name() -> str:
 	return get_url().rsplit("//", 1)[-1]
 
 
-def get_link_to_form(doctype: str, name: str | None = None, label: str | None = None) -> str:
+def get_link_to_form(
+	doctype: str, name: str | None = None, label: str | None = None, target: str | None = None
+) -> str:
 	"""Return the HTML link to the given document's form view.
 
 	e.g. get_link_to_form("Sales Invoice", "INV-0001", "Link Label") returns:
@@ -2070,7 +2155,9 @@ def get_link_to_form(doctype: str, name: str | None = None, label: str | None = 
 	if not label:
 		label = name or _(doctype)
 
-	return f"""<a href="{get_url_to_form(doctype, name)}">{label}</a>"""
+	target_str = ' target="{0}"'.format(target) if target else ""
+
+	return f"""<a href="{get_url_to_form(doctype, name)}"{target_str}>{label}</a>"""
 
 
 def get_url_to_workspace(workspace: str, is_public: bool):

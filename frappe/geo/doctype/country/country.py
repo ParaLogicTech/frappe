@@ -67,7 +67,7 @@ def get_countries_and_currencies():
 				country_name=name,
 				code=country.code,
 				date_format=country.date_format or "dd-mm-yyyy",
-				time_format=country.time_format or "HH:mm:ss",
+				time_format=country.time_format or "12 Hour",
 				time_zones="\n".join(country.timezones or []),
 			)
 		)

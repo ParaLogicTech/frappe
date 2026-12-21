@@ -82,7 +82,7 @@
  "idx": 1,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-08-21 23:24:23.461092",
+ "modified": "2026-12-21 15:24:16.000000",
  "modified_by": "Administrator",
  "module": "Geo",
  "name": "Currency",
@@ -104,19 +104,7 @@
   },
   {
    "read": 1,
-   "role": "Accounts Manager"
-  },
-  {
-   "read": 1,
-   "role": "Accounts User"
-  },
-  {
-   "read": 1,
-   "role": "Sales User"
-  },
-  {
-   "read": 1,
-   "role": "Purchase User"
+   "role": "All"
   },
   {
    "role": "Desk User",
