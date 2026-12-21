@@ -16,6 +16,9 @@ def fake_hooks(apps):
 		merged = []
 		for app_hooks in apps.values():
 			merged += app_hooks.get(hook, [])
+		# fork: like frappe.get_hooks, a hook no app defines gives the default (meta reads a dict hook)
+		if not merged and default is not None:
+			return default
 		return merged
 
 	return get_hooks
@@ -115,7 +118,8 @@ class TestCompleteAppSetup(IntegrationTestCase):
 			frappe.db.get_single_value("System Settings", "rounding_method"), "Banker's Rounding"
 		)
 		self.assertEqual(frappe.db.get_single_value("System Settings", "language"), "en")
-		self.assertEqual(frappe.db.get_single_value("System Settings", "time_zone"), "Asia/Kolkata")
+		# fork: the fallback time zone
+		self.assertEqual(frappe.db.get_single_value("System Settings", "time_zone"), "Asia/Karachi")
 		self.assertEqual(frappe.db.get_single_value("System Settings", "date_format"), "yyyy-mm-dd")
 		self.assertEqual(frappe.db.get_single_value("System Settings", "number_format"), "#,###.##")
 		# An app's setup saves a single setting, like the telemetry choice, through the doc.
