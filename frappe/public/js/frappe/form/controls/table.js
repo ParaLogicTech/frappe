@@ -21,9 +21,9 @@ frappe.ui.form.ControlTable = class ControlTable extends frappe.ui.form.Control 
 			const doctype = grid.doctype;
 			const row_docname = $(e.target).closest(".grid-row").data("name");
 			const in_grid_form = $(e.target).closest(".form-in-grid").length;
-			// fork: also into dialog tables, whose rows live in df.get_data()
-			const in_dialog = !this.frm && !!grid.df.get_data;
-			const get_rows = () => (in_dialog ? grid.df.get_data() : this.frm.doc[table_field]);
+			// fork: also into dialog tables (df.data, or df.get_data() where given)
+			const in_dialog = !this.frm;
+			const get_rows = () => (in_dialog ? grid.get_data() : this.frm.doc[table_field]);
 			const value_formatter_map = {
 				// fork: dates in the user's order with any separator, or ISO
 				Date: (val) => (val ? frappe.datetime.guess_to_str(val) : val),
@@ -35,7 +35,7 @@ frappe.ui.form.ControlTable = class ControlTable extends frappe.ui.form.Control 
 
 			let pasted_data = frappe.utils.get_clipboard_data(e);
 
-			if (!pasted_data || in_grid_form || !row_docname || (!this.frm && !in_dialog)) return;
+			if (!pasted_data || in_grid_form || !row_docname) return;
 
 			let data = frappe.utils.csv_to_array(pasted_data, "\t");
 			// Excel adds a trailing newline to every copy
