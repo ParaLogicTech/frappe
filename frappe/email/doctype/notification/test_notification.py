@@ -1019,6 +1019,15 @@ class TestNotification(IntegrationTestCase):
 			"timeline_field": "assigned_by",
 			"recipients": [{"recipient": "+971501234567"}],
 		}
+
+		def delete_queued_sms():
+			# get_test_notification commits, and a queued SMS blocks deleting its Communication
+			for name in frappe.get_all("SMS Queue", {"notification_key": "_Test SMS Key"}, pluck="name"):
+				frappe.delete_doc("SMS Queue", name, force=True)
+			frappe.db.commit()  # nosemgrep
+
+		self.addCleanup(delete_queued_sms)
+
 		with get_test_notification(config):
 			todo = frappe.get_doc(
 				doctype="ToDo", description="Test SMS notification", assigned_by="test@example.com"
