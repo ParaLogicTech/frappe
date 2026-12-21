@@ -801,7 +801,7 @@ class FilterArea {
 		const fields_dict = this.list_view.page.fields_dict;
 		if (f[2] === "=" && f[1] in fields_dict) {
 			const value = fields_dict[f[1]].get_value();
-			if (value) {
+			if (value || (fields_dict[f[1]].df.yes_no_filter && value !== "" && value != null)) {
 				exists = true;
 			}
 		}
@@ -847,10 +847,14 @@ class FilterArea {
 						fields_dict[fieldname].df.match_type = condition;
 					}
 					// the box adds the wildcards back (get_standard_filters)
-					const box_value =
+					let box_value =
 						condition === "like" && typeof value === "string"
 							? value.replace(/^%([^%]*)%$/, "$1")
 							: value;
+					// fork: a Yes / No box's select would take a 0 for empty
+					if (fields_dict[fieldname].df?.yes_no_filter && box_value != null) {
+						box_value = String(cint(box_value));
+					}
 					return fields_dict[fieldname].set_value(box_value);
 				});
 			} else {
@@ -1334,6 +1338,7 @@ class FilterArea {
 						ignore_link_validation: fieldtype === "Dynamic Link",
 						is_filter: 1,
 						link_filters: df.link_filters,
+						yes_no_filter: df.fieldtype == "Check" && fieldtype == "Select",
 					};
 				})
 		);
@@ -1452,7 +1457,11 @@ class FilterArea {
 		for (let key in fields_dict) {
 			let field = fields_dict[key];
 			let value = field.get_value();
-			if (value) {
+			// fork: a Yes / No box filters on 1 or 0, and 0 is a value
+			if (field.df.yes_no_filter && value !== "" && value != null) {
+				value = cint(value);
+			}
+			if (value || (field.df.yes_no_filter && value === 0)) {
 				let match_type = field.df.match_type || field.df.condition || "=";
 				let condition;
 
@@ -1493,7 +1502,7 @@ class FilterArea {
 			toolbar: this,
 			parent: this.$filter_list_wrapper,
 			doctype: this.list_view.doctype,
-			// filter_button: this.filter_button,
+			filter_button: this.filter_button,
 			filter_x_button: this.filter_x_button,
 			default_filters: [],
 			on_change: () => this.debounced_refresh_list_view(),

@@ -598,8 +598,12 @@ frappe.ui.FilterGroup = class {
 		if (this.fits_toolbar_box(filter, filter.standard_field)) {
 			const condition = filter.get_condition();
 			// a like row's text as typed: the box adds the wildcards itself
-			const box_value =
+			let box_value =
 				condition === "like" ? filter.field.get_value() : filter.get_selected_value();
+			// fork: a Yes / No box's select would take a 0 for empty
+			if (box.df.yes_no_filter && box_value != null && box_value !== "") {
+				box_value = String(cint(box_value));
+			}
 			// the box refreshes the list on every set, changed or not
 			const box_condition = box.df.match_type || box.df.condition || "=";
 			if (box_condition === condition && box.get_value() == box_value) return;
