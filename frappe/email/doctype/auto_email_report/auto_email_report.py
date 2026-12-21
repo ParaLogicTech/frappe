@@ -188,6 +188,12 @@ class AutoEmailReport(Document):
 				are_default_filters=False,
 			)
 
+		# fork: grouped script reports (group_report_data) are sent as flat rows
+		if self.report_type == "Script Report":
+			from frappe.desk.query_report import flatten_grouped_report_data
+
+			data = flatten_grouped_report_data(data)
+
 		# add serial numbers
 		columns.insert(0, frappe._dict(fieldname="sr", label=_("Sr"), fieldtype="Int", width="30px"))
 		for i in range(len(data)):
@@ -223,7 +229,11 @@ class AutoEmailReport(Document):
 
 			if is_excel:
 				xlsx_file = make_xlsx(
-					xlsx_data, "Auto Email Report", column_widths=column_widths, styles=styles
+					xlsx_data,
+					"Auto Email Report",
+					column_widths=column_widths,
+					styles=styles,
+					freeze_rows=1,  # fork: the header row
 				)
 
 				return xlsx_file.getvalue()

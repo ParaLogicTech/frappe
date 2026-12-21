@@ -611,7 +611,7 @@ def _export_query(form_params, csv_params, populate_response=True):
 			has_total_row=bool(add_totals_row),
 		)
 
-		content = make_xlsx(data, doctype, styles=styles).getvalue()
+		content = make_xlsx(data, doctype, styles=styles, freeze_rows=1).getvalue()  # fork: header row
 
 	if not populate_response:
 		return title, file_extension, content
@@ -1057,6 +1057,7 @@ def get_filters_cond(doctype, filters, conditions, ignore_permissions=None, with
 					"not in",
 					"between",
 					"is",
+					"subtree of",
 				):
 					flt.append([doctype, f[0], f[1][0], f[1][1]])
 				else:

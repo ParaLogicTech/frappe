@@ -618,7 +618,8 @@ default_log_clearing_doctypes = {
 	"Webhook Request Log": 30,
 	"Unhandled Email": 30,
 	"Reminder": 30,
-	"Integration Request": 90,
+	# fork: Integration Request logs are kept
+	# "Integration Request": 90,
 	"Activity Log": 90,
 	"Route History": 90,
 	"OAuth Bearer Token": 30,
