@@ -95,7 +95,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-09-23 13:29:53.675855",
+ "modified": "2026-12-21 18:13:33.000000",
  "modified_by": "Administrator",
  "module": "Website",
  "name": "Website",
@@ -118,8 +118,15 @@
  "public": 1,
  "quick_lists": [],
  "restrict_to_domain": "",
- "roles": [],
- "sequence_id": 14.0,
+ "roles": [
+  {
+   "role": "System Manager"
+  },
+  {
+   "role": "Website Manager"
+  }
+ ],
+ "sequence_id": 6000.0,
  "shortcuts": [],
  "standard": 1,
  "title": "Website",

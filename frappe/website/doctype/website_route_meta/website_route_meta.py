@@ -26,3 +26,9 @@ class WebsiteRouteMeta(Document):
 
 		has_meta_tags.clear_cache()
 		return super().clear_cache()
+
+	def on_update(self):
+		# fork: the route's page shows the new meta tags without a full website cache clear
+		from frappe.website.utils import clear_cache
+
+		clear_cache(self.name)

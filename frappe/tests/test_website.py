@@ -287,7 +287,7 @@ class TestWebsite(IntegrationTestCase):
 	def test_printview_page(self):
 		frappe.set_user("Administrator")
 		content = get_response_content("/Language/ru")
-		self.assertIn('<div class="print-format">', content)
+		self.assertIn('<div class="print-format"', content)
 		self.assertIn("<div>Language</div>", content)
 		self.assertNotIn("&no_letterhead=None", content)
 

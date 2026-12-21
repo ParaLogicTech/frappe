@@ -71,6 +71,7 @@
   "column_break_17",
   "google_analytics_id",
   "google_analytics_anonymize_ip",
+  "google_tag_manager_id",
   "account_deletion_settings_section",
   "auto_account_deletion",
   "show_account_deletion_link",
@@ -128,10 +129,9 @@
    "fieldname": "website_theme_image_link",
    "fieldtype": "Code",
    "hidden": 1,
-   "label": "Website Theme image link"
+   "label": "Website Theme Image Link"
   },
   {
-   "collapsible": 1,
    "fieldname": "brand",
    "fieldtype": "Section Break",
    "label": "Brand"
@@ -166,7 +166,6 @@
    "options": "Top Bar Item"
   },
   {
-   "collapsible": 1,
    "collapsible_depends_on": "banner_html",
    "fieldname": "banner",
    "fieldtype": "Section Break",
@@ -207,10 +206,9 @@
    "default": "0",
    "fieldname": "hide_footer_signup",
    "fieldtype": "Check",
-   "label": "Hide footer signup"
+   "label": "Hide Footer Signup"
   },
   {
-   "collapsible": 1,
    "fieldname": "integrations",
    "fieldtype": "Tab Break",
    "label": "Integrations"
@@ -250,7 +248,6 @@
    "label": "Disable signups"
   },
   {
-   "collapsible": 1,
    "fieldname": "section_break_38",
    "fieldtype": "Tab Break",
    "label": "Header, Robots"
@@ -278,14 +275,14 @@
    "description": "To use Google Indexing, enable <a href=\"/desk/google-settings\">Google Settings</a>.",
    "fieldname": "enable_google_indexing",
    "fieldtype": "Check",
-   "label": "Enable Google indexing"
+   "label": "Enable Google Indexing"
   },
   {
    "description": "This is now deprecated, please use the `indexing_refresh_token_secret` field instead.",
    "fieldname": "indexing_refresh_token",
    "fieldtype": "Data",
    "hidden": 1,
-   "label": "Indexing refresh token",
+   "label": "Indexing Refresh Token",
    "read_only": 1
   },
   {
@@ -299,7 +296,7 @@
    "fieldname": "indexing_authorization_code",
    "fieldtype": "Data",
    "hidden": 1,
-   "label": "Indexing authorization code",
+   "label": "Indexing Authorization Code",
    "read_only": 1
   },
   {
@@ -312,7 +309,7 @@
    "default": "0",
    "fieldname": "enable_view_tracking",
    "fieldtype": "Check",
-   "label": "Enable in-app website tracking"
+   "label": "Enable In App Website Tracking"
   },
   {
    "fieldname": "footer_logo",
@@ -374,10 +371,10 @@
    "label": "Edit Values"
   },
   {
-   "default": "1",
+   "default": "0",
    "fieldname": "google_analytics_anonymize_ip",
    "fieldtype": "Check",
-   "label": "Google Analytics anonymise IP"
+   "label": "Google Analytics Anonymize IP"
   },
   {
    "default": "0",
@@ -386,7 +383,6 @@
    "label": "Show Language Picker"
   },
   {
-   "collapsible": 1,
    "collapsible_depends_on": "navbar_template",
    "fieldname": "navbar_template_section",
    "fieldtype": "Section Break",
@@ -430,6 +426,11 @@
    "fieldname": "splash_image",
    "fieldtype": "Attach Image",
    "label": "Splash Image"
+  },
+  {
+   "fieldname": "google_tag_manager_id",
+   "fieldtype": "Data",
+   "label": "Google Tag Manager ID"
   },
   {
    "fieldname": "home_tab",
@@ -486,7 +487,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-10-22 08:58:40.925592",
+ "modified": "2026-12-21 18:13:33.000000",
  "modified_by": "Administrator",
  "module": "Website",
  "name": "Website Settings",

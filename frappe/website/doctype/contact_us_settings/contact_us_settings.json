@@ -6,25 +6,35 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
-  "introduction_section",
+  "settings_section",
   "is_disabled",
   "send_acknowledgement_email",
   "forward_to_email",
+  "column_break_qqzzd",
+  "confirmation_email_template",
+  "section_break_ihchy",
+  "query_options",
+  "do_not_set_default_option",
+  "introduction_section",
   "heading",
   "introduction",
-  "query_options",
   "address",
   "address_title",
   "address_line1",
   "address_line2",
   "city",
+  "column_break_14",
   "state",
   "pincode",
   "country",
-  "column_break_14",
+  "contact_information_section",
   "phone",
+  "column_break_dclhh",
   "email_id",
-  "skype"
+  "map_location_section",
+  "map_url",
+  "column_break_xkmqh",
+  "map_iframe"
  ],
  "fields": [
   {
@@ -52,10 +62,11 @@
    "label": "Introduction"
   },
   {
-   "description": "Contact options, like \"Sales Query, Support Query\" etc each on a new line or separated by commas.",
+   "description": "Contact options, like \"Sales Query, Support Query\" etc.",
    "fieldname": "query_options",
-   "fieldtype": "Small Text",
-   "label": "Query Options"
+   "fieldtype": "Table",
+   "label": "Query Options",
+   "options": "Contact Query Option"
   },
   {
    "fieldname": "address",
@@ -86,12 +97,12 @@
   {
    "fieldname": "state",
    "fieldtype": "Data",
-   "label": "State/Province"
+   "label": "Province/State"
   },
   {
    "fieldname": "pincode",
    "fieldtype": "Data",
-   "label": "Pincode"
+   "label": "Postal Code"
   },
   {
    "fieldname": "country",
@@ -105,19 +116,68 @@
   {
    "fieldname": "phone",
    "fieldtype": "Data",
-   "label": "Phone",
-   "options": "Phone"
+   "label": "Phone"
   },
   {
    "fieldname": "email_id",
    "fieldtype": "Data",
-   "label": "Email Id",
+   "label": "Email Address",
    "options": "Email"
   },
   {
-   "fieldname": "skype",
+   "fieldname": "map_iframe",
+   "fieldtype": "Small Text",
+   "label": "Map Embedding Code"
+  },
+  {
+   "fieldname": "map_url",
    "fieldtype": "Data",
-   "label": "Skype"
+   "label": "Map URL"
+  },
+  {
+   "fieldname": "contact_information_section",
+   "fieldtype": "Section Break",
+   "label": "Contact Information"
+  },
+  {
+   "fieldname": "column_break_dclhh",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "map_location_section",
+   "fieldtype": "Section Break",
+   "label": "Map Location"
+  },
+  {
+   "fieldname": "settings_section",
+   "fieldtype": "Section Break",
+   "label": "Settings"
+  },
+  {
+   "description": "Email to send to visitor after receiving query",
+   "fieldname": "confirmation_email_template",
+   "fieldtype": "Link",
+   "label": "Confirmation Email Template",
+   "options": "Email Template"
+  },
+  {
+   "fieldname": "column_break_qqzzd",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "section_break_ihchy",
+   "fieldtype": "Section Break",
+   "label": "Query Options"
+  },
+  {
+   "fieldname": "column_break_xkmqh",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "0",
+   "fieldname": "do_not_set_default_option",
+   "fieldtype": "Check",
+   "label": "Do Not Set Default Option"
   },
   {
    "default": "1",
@@ -137,12 +197,22 @@
  "idx": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-08-03 15:41:06.808383",
+ "modified": "2026-12-21 18:13:33.000000",
  "modified_by": "Administrator",
  "module": "Website",
  "name": "Contact Us Settings",
  "owner": "Administrator",
  "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
   {
    "create": 1,
    "email": 1,

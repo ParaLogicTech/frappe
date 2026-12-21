@@ -57,12 +57,22 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2024-03-23 16:03:34.722063",
+ "modified": "2026-12-21 18:13:33.000000",
  "modified_by": "Administrator",
  "module": "Website",
  "name": "Portal Settings",
  "owner": "Administrator",
  "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  },
   {
    "create": 1,
    "delete": 1,

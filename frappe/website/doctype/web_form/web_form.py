@@ -349,7 +349,7 @@ def get_context(context):
 			context.web_form_doc.is_web_form_request = True
 			context.web_form_doc.web_form_request_key = web_form_request.key
 
-		if self.show_sidebar and self.website_sidebar:
+		if self.show_sidebar:
 			context.sidebar_items = get_sidebar_items(self.website_sidebar)
 
 		if frappe.form_dict.is_list:

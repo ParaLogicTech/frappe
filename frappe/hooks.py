@@ -76,6 +76,11 @@ web_include_icons = [
 
 email_css = ["email.bundle.css"]
 
+# fork: Contact Us Settings on every website page (the contact form can be placed anywhere)
+update_website_context = [
+	"frappe.website.doctype.contact_us_settings.contact_us_settings.update_website_context"
+]
+
 website_route_rules = [
 	{"from_route": "/kb/<category>", "to_route": "Help Article"},
 	{"from_route": "/profile", "to_route": "me"},
