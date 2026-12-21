@@ -445,6 +445,11 @@ def clean_phone_no(number):
 def get_contact_number(
 	contact_name: str | None = None, ref_doctype: str | None = None, ref_name: str | None = None
 ):
+	if contact_name:
+		frappe.has_permission("Contact", doc=contact_name, throw=True)
+	if ref_doctype and ref_name:
+		frappe.has_permission(ref_doctype, doc=ref_name, throw=True)
+
 	mobile_no = None
 	if contact_name:
 		mobile_no = frappe.db.get_value("Contact", contact_name, "mobile_no")

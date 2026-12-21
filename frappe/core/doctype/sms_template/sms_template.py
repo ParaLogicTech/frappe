@@ -43,6 +43,8 @@ def get_sms_defaults(
 	party_doctype: str | None = None,
 	party: str | None = None,
 ):
+	frappe.has_permission(dt, doc=dn, throw=True)
+
 	if not mobile_no and (contact or party_doctype or party):
 		mobile_no = get_contact_number(contact, party_doctype, party)
 
