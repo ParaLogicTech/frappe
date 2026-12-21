@@ -500,7 +500,7 @@ class TestClassicConverter(IntegrationTestCase):
 										"width": 10,
 									},
 									{
-										"label": "Role",
+										"label": "Has Role",  # fork: Has Role's role field label
 										"fieldname": "role",
 										"fieldtype": "Link",
 										"options": "Role",
