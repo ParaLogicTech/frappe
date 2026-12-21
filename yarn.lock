@@ -3071,6 +3071,11 @@ showdown@^2.1.0:
   dependencies:
     commander "^9.0.0"
 
+signature_pad@^5.1.4:
+  version "5.1.9"
+  resolved "https://registry.yarnpkg.com/signature_pad/-/signature_pad-5.1.9.tgz#e6f0145d008e0cde46327179953743fb03edbb27"
+  integrity sha512-APnSztiw0vu8QHIErCv6+8GcqZHImLaq4nnQSvPaUaN8KjevB78OqnQMI0qTpO61JwsDJiungHsSNEY5P+fI+w==
+
 socket.io-adapter@~2.5.2:
   version "2.5.2"
   resolved "https://registry.yarnpkg.com/socket.io-adapter/-/socket.io-adapter-2.5.2.tgz#5de9477c9182fdc171cd8c8364b9a8894ec75d12"

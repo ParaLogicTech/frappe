@@ -513,3 +513,13 @@ def check_path_safety(base_path: str, requested_path: str) -> bool:
 		)
 		return False
 	return True
+
+
+def get_file_local_path(file_url):
+	if file_url.startswith("/private"):
+		file_url_path = (file_url.lstrip("/"),)
+	else:
+		file_url_path = ("public", file_url.lstrip("/"))
+
+	file_path = frappe.get_site_path(*file_url_path)
+	return file_path

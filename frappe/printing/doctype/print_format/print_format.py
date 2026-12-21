@@ -43,12 +43,14 @@ class PrintFormat(Document):
 
 	if TYPE_CHECKING:
 		from frappe.core.doctype.has_role.has_role import HasRole
+		from frappe.printing.doctype.print_format_signatory.print_format_signatory import PrintFormatSignatory
 		from frappe.types import DF
 
 		absolute_value: DF.Check
 		align_labels_right: DF.Check
 		classic_format_data: DF.Code | None
 		css: DF.Code | None
+		css_file_path: DF.Data | None
 		custom_format: DF.Check
 		default_print_language: DF.Link | None
 		disabled: DF.Check
@@ -81,6 +83,7 @@ class PrintFormat(Document):
 		roles: DF.TableMultiSelect[HasRole]
 		show_label_colon: DF.Check
 		show_section_headings: DF.Check
+		signatories: DF.Table[PrintFormatSignatory]
 		standard: DF.Literal["No", "Yes"]
 		value_color: DF.Color | None
 	# end: auto-generated types

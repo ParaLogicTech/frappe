@@ -92,6 +92,7 @@ dependencies = [
     "xlrd~=2.0.2",
     "zxcvbn~=4.5.0",
     "markdownify~=1.2.2",
+    "pyhanko~=0.37.0",
     # flow
     "litellm==1.103.2",
     "frappe-flow==0.1.30",

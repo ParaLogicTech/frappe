@@ -9,6 +9,7 @@
   "pdf_settings",
   "send_print_as_pdf",
   "repeat_header_footer",
+  "print_as_primary_button",
   "print_generated_pdf",
   "pdf_generator",
   "max_bulk_print_docs",
@@ -184,6 +185,12 @@
    "label": "PDF Page Width (in mm)"
   },
   {
+   "default": "0",
+   "fieldname": "print_as_primary_button",
+   "fieldtype": "Check",
+   "label": "Print as Primary Button"
+  },
+  {
    "default": "chrome",
    "description": "wkhtmltopdf is deprecated and will be removed in version 17. Chrome is the supported renderer.",
    "fieldname": "pdf_generator",
@@ -212,7 +219,7 @@
  "index_web_pages_for_search": 1,
  "issingle": 1,
  "links": [],
- "modified": "2026-10-28 12:00:00.000000",
+ "modified": "2026-12-21 15:32:27.000000",
  "modified_by": "Administrator",
  "module": "Printing",
  "name": "Print Settings",
