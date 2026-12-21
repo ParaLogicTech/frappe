@@ -2208,8 +2208,13 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 	}
 
 	get_data_for_csv(include_indentation) {
-		// fork: a copy, so each export doesn't add another total row to the datatable's own rows
-		const rows = [...this.datatable.bodyRenderer.visibleRows];
+		// fork: the rows in the order shown after sorting, in a new array, so each export doesn't
+		// add another total row to the datatable's own rows
+		const body = this.datatable.bodyRenderer;
+		const rows_by_index = new Map(body.visibleRows.map((row) => [row.meta.rowIndex, row]));
+		const rows = (body.visibleRowOrder || body.visibleRowIndices)
+			.map((index) => rows_by_index.get(index))
+			.filter(Boolean);
 		if (this.raw_data.add_total_row) {
 			rows.push(this.datatable.bodyRenderer.getTotalRow());
 		}
