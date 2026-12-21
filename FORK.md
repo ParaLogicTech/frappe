@@ -75,6 +75,10 @@ Read this first: these differences are the most likely to surprise someone who k
   roles and the permission checks in its own code apply to that user. Upstream passes the user only to the filter
   checks and runs the report as the session user, which is Administrator in the scheduler. A report whose user
   lacks its roles now fails instead of sending. (`email/doctype/auto_email_report/auto_email_report.py`, `run_as`)
+- **`get_contact_number`** requires read permission on the contact and on the reference document it's given, like
+  upstream v16 (frappe#41327); upstream v15 checks neither. The SMS dialog's `get_sms_defaults` (fork-only)
+  requires read permission on its document. (`core/doctype/sms_settings/sms_settings.py`,
+  `core/doctype/sms_template/sms_template.py`)
 
 ### Different defaults
 
