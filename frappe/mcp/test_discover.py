@@ -83,7 +83,7 @@ class TestDiscover(McpTestCase):
 
 	def test_schema_fields_and_permissions(self):
 		result = self.result("get_doctype_schema", {"doctype": "ToDo"})
-		self.assertEqual(result["title_field"], "description")
+		self.assertEqual(result["title_field"], "title")  # fork: ToDo's title field
 		fields = {field["fieldname"]: field for field in result["fields"]}
 		self.assertEqual(fields["allocated_to"]["options"], "User")
 		self.assertTrue(fields["assignment_rule"]["read_only"])

@@ -499,6 +499,10 @@ class TestSearch(IntegrationTestCase):
 		)
 
 	def test_exact_match_and_match_position_first(self):
+		# v16 searches only enabled languages
+		for language in ("en", "en-US", "sv"):
+			frappe.db.set_value("Language", language, "enabled", 1)
+
 		results = [row["value"] for row in search_link("Language", "en", filters=None, page_length=10)]
 		self.assertEqual(results[0], "en")
 		self.assertLess(results.index("en-US"), results.index("sv"))
