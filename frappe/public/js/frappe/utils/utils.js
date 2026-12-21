@@ -2369,6 +2369,9 @@ Object.assign(frappe.utils, {
 	},
 	eval_expression(value, number_format) {
 		if (typeof value === "string") {
+			// fork: surrounding whitespace, and tabs or line breaks between the parts (as pasted
+			// from a spreadsheet), don't stop an expression from being evaluated
+			value = value.trim().replace(/\s+/g, " ");
 			const parsed_components = value.match(/[^\d.,]+|[\d.,]+/g);
 			var parsed_value = value;
 			if (parsed_components !== null) {
