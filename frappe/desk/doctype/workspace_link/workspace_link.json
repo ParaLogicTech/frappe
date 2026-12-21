@@ -23,6 +23,7 @@
  ],
  "fields": [
   {
+   "columns": 1,
    "default": "Link",
    "fieldname": "type",
    "fieldtype": "Select",
@@ -32,6 +33,7 @@
    "reqd": 1
   },
   {
+   "columns": 2,
    "fieldname": "label",
    "fieldtype": "Data",
    "in_list_view": 1,
@@ -39,9 +41,11 @@
    "reqd": 1
   },
   {
+   "columns": 1,
    "depends_on": "eval:doc.type == \"Card Break\"",
    "fieldname": "icon",
-   "fieldtype": "Data",
+   "fieldtype": "Icon",
+   "in_list_view": 1,
    "label": "Icon"
   },
   {
@@ -58,6 +62,7 @@
    "label": "Link Details"
   },
   {
+   "columns": 1,
    "fieldname": "link_type",
    "fieldtype": "Select",
    "in_list_view": 1,
@@ -67,6 +72,7 @@
    "read_only_depends_on": "eval:doc.type!=\"Link\""
   },
   {
+   "columns": 2,
    "fieldname": "link_to",
    "fieldtype": "Dynamic Link",
    "in_list_view": 1,
@@ -85,15 +91,19 @@
    "label": "Dependencies"
   },
   {
+   "columns": 2,
    "fieldname": "only_for",
    "fieldtype": "Link",
+   "in_list_view": 1,
    "label": "Only for",
    "options": "Country"
   },
   {
+   "columns": 1,
    "default": "0",
    "fieldname": "onboard",
    "fieldtype": "Check",
+   "in_list_view": 1,
    "label": "Onboard"
   },
   {
@@ -128,7 +138,7 @@
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2026-07-10 15:03:41.246812",
+ "modified": "2026-12-21 16:35:18.000000",
  "modified_by": "Administrator",
  "module": "Desk",
  "name": "Workspace Link",

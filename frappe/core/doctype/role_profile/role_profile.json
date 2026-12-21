@@ -1,6 +1,7 @@
 {
  "actions": [],
- "autoname": "role_profile",
+ "allow_rename": 1,
+ "autoname": "field:role_profile",
  "creation": "2017-08-31 04:16:38.764465",
  "doctype": "DocType",
  "documentation": "https://docs.frappe.io/erpnext/user/manual/en/role-and-role-profile",
@@ -16,7 +17,7 @@
    "fieldname": "role_profile",
    "fieldtype": "Data",
    "in_list_view": 1,
-   "label": "Role Name",
+   "label": "Role Profile Name",
    "reqd": 1,
    "unique": 1
   },
@@ -37,7 +38,6 @@
    "read_only": 1
   }
  ],
- "grid_page_length": 50,
  "links": [
   {
    "link_doctype": "User",
@@ -45,11 +45,11 @@
    "table_fieldname": "role_profiles"
   }
  ],
- "modified": "2025-11-15 20:00:18.844434",
+ "modified": "2026-12-21 16:35:18.000000",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "Role Profile",
- "naming_rule": "Expression (old style)",
+ "naming_rule": "By fieldname",
  "owner": "Administrator",
  "permissions": [
   {
@@ -80,7 +80,5 @@
  "sort_field": "creation",
  "sort_order": "DESC",
  "states": [],
- "title_field": "role_profile",
- "track_changes": 1,
- "translated_doctype": 1
+ "track_changes": 1
 }

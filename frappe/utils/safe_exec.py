@@ -1,10 +1,12 @@
 import ast
 import copy
+import datetime
 import inspect
 import io
 import json
 import mimetypes
 import types
+from collections import OrderedDict
 from contextlib import contextmanager
 from copy import deepcopy
 from functools import cache, lru_cache, partial
@@ -33,6 +35,7 @@ from frappe.model.delete_doc import delete_doc
 from frappe.model.mapper import get_mapped_doc
 from frappe.model.rename_doc import rename_doc
 from frappe.modules import scrub
+from frappe.utils import get_user_date_format, get_user_time_format
 from frappe.utils.background_jobs import enqueue, get_jobs
 from frappe.utils.caching import site_cache
 from frappe.utils.inplacevar import protected_inplacevar
@@ -583,6 +586,19 @@ def render_safe_globals():
 		orjson=SAFE_ORJSON,
 		as_json=frappe.as_json,
 		dict=dict,
+		tuple=tuple,
+		len=len,
+		abs=abs,
+		datetime=NamespaceDict(
+			date=datetime.date,
+			datetime=datetime.datetime,
+			time=datetime.time,
+			timedelta=datetime.timedelta,
+			timezone=datetime.timezone,
+		),
+		enumerate=enumerate,
+		isinstance=isinstance,
+		OrderedDict=OrderedDict,
 		log=frappe.log,
 		_dict=frappe._dict,
 		args=form_dict,
@@ -602,10 +618,12 @@ def render_safe_globals():
 			get_doc=get_doc_as_dict,
 			get_last_doc=safer_get_last_doc,
 			get_cached_doc=safer_get_cached_doc,
+			get_cached_value=frappe.get_cached_value,
 			get_list=safe_get_list,
 			get_all=safe_get_all,
 			get_hooks=get_hooks,
 			get_system_settings=frappe.get_system_settings,
+			generate_hash=frappe.generate_hash,
 			utils=datautils,
 			get_url=frappe.utils.get_url,
 			render_template=safe_render_template,
@@ -629,6 +647,9 @@ def render_safe_globals():
 			),
 			make_get_request=make_safe_get_request,
 			socketio_port=frappe.conf.socketio_port,
+			original_name=frappe.utils.original_name,
+			get_original_name=frappe.utils.get_original_name,
+			list_original_names=frappe.utils.list_original_names,
 			sanitize_html=frappe.utils.sanitize_html,
 			log_error=safer_log_error,
 			log=frappe.log,
@@ -653,6 +674,9 @@ def render_safe_globals():
 			lang=getattr(frappe.local, "lang", "en"),
 			json_handler=json_handler,
 		),
+		cint=frappe.utils.cint,
+		cstr=frappe.utils.cstr,
+		flt=frappe.utils.flt,
 		style=frappe._dict(border_color="#d1d8dd"),
 		get_toc=get_toc,
 		get_next_link=get_next_link,
@@ -683,6 +707,7 @@ def render_safe_globals():
 	out._getiter_ = iter
 	out._iter_unpack_sequence_ = RestrictedPython.Guards.guarded_iter_unpack_sequence
 	out._inplacevar_ = protected_inplacevar
+	out.sorted = sorted
 
 	# add common python builtins, also remove standard builtins
 	out.update(get_python_builtins())
@@ -700,6 +725,7 @@ def exec_safe_globals():
 			copy_doc=frappe.copy_doc,
 			new_doc=frappe.new_doc,
 			get_doc=frappe.get_doc,
+			get_single=frappe.get_single,
 			get_mapped_doc=get_mapped_doc,
 			rename_doc=rename_doc,
 			delete_doc=delete_doc,
@@ -1068,6 +1094,7 @@ VALID_UTILS = (
 	"is_invalid_date_string",
 	"getdate",
 	"get_datetime",
+	"combine_datetime",
 	"to_timedelta",
 	"get_timedelta",
 	"add_to_date",

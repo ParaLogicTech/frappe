@@ -16,6 +16,7 @@
   "is_custom",
   "desk_access",
   "two_factor_auth",
+  "bypass_two_factor_auth",
   "role_profiles_section",
   "role_profiles_html",
   "users_tab",
@@ -68,6 +69,12 @@
    "fieldtype": "Check",
    "in_list_view": 1,
    "label": "Is Custom"
+  },
+  {
+   "default": "0",
+   "fieldname": "bypass_two_factor_auth",
+   "fieldtype": "Check",
+   "label": "Bypass Two Factor Authentication"
   },
   {
    "default": "1",
@@ -143,11 +150,12 @@
    "label": "Workspaces"
   }
  ],
+ "grid_page_length": 500,
  "icon": "shield-user",
  "idx": 1,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-09-22 00:15:00.000000",
+ "modified": "2026-12-21 16:35:18.000000",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "Role",

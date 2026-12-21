@@ -85,6 +85,7 @@
   "max_file_size",
   "max_zip_extract_size",
   "allow_guests_to_upload_files",
+  "public_file_upload_roles",
   "force_web_capture_mode_for_uploads",
   "strip_exif_metadata_from_uploaded_images",
   "only_allow_system_managers_to_upload_public_files",
@@ -190,11 +191,11 @@
    "reqd": 1
   },
   {
-   "default": "HH:mm:ss",
+   "default": "hh:mm:ss a",
    "fieldname": "time_format",
    "fieldtype": "Select",
    "label": "Time Format",
-   "options": "HH:mm:ss\nHH:mm",
+   "options": "HH:mm:ss\nHH:mm\nhh:mm:ss a\nhh:mm a",
    "reqd": 1
   },
   {
@@ -490,7 +491,7 @@
    "label": "Application Name"
   },
   {
-   "default": "1",
+   "default": "0",
    "fieldname": "strip_exif_metadata_from_uploaded_images",
    "fieldtype": "Check",
    "label": "Strip EXIF tags from uploaded images"
@@ -512,11 +513,11 @@
    "label": "Disable System Update Notification"
   },
   {
-   "default": "Sunday",
+   "default": "Monday",
    "fieldname": "first_day_of_the_week",
    "fieldtype": "Select",
    "label": "First Day of the Week",
-   "options": "Sunday\nMonday\nTuesday\nWednesday\nThursday\nFriday\nSaturday"
+   "options": "Monday\nTuesday\nWednesday\nThursday\nFriday\nSaturday\nSunday"
   },
   {
    "default": "30",
@@ -538,7 +539,7 @@
    "label": "Disable Change Log Notification"
   },
   {
-   "default": "1200",
+   "default": "86400",
    "fieldname": "reset_password_link_expiry_duration",
    "fieldtype": "Duration",
    "label": "Reset Password Link Expiry Duration",
@@ -688,7 +689,7 @@
    "label": "Search"
   },
   {
-   "default": "10",
+   "default": "20",
    "fieldname": "link_field_results_limit",
    "fieldtype": "Int",
    "label": "Link Field Results Limit",
@@ -818,8 +819,8 @@
    "fieldtype": "Column Break"
   },
   {
-   "default": "0",
-   "description": "If enabled, only System Managers can upload public files. Other users can't see the checkbox <i>Is Private</i> in the upload dialog.",
+   "default": "1",
+   "description": "If enabled, uploads by other users are stored as private, except on documents and fields whose attachments are public, and except for the roles below.",
    "fieldname": "only_allow_system_managers_to_upload_public_files",
    "fieldtype": "Check",
    "label": "Only allow System Managers to upload public files"
@@ -890,6 +891,14 @@
    "non_negative": 1
   },
   {
+   "depends_on": "only_allow_system_managers_to_upload_public_files",
+   "description": "System Managers can always upload public files. Uploads by other users are stored as private, except on documents and fields whose attachments are public.",
+   "fieldname": "public_file_upload_roles",
+   "fieldtype": "Table MultiSelect",
+   "label": "Roles That Can Upload Public Files",
+   "options": "Has Role"
+  },
+  {
    "fieldname": "ai_agents_tab",
    "fieldtype": "Tab Break",
    "label": "AI Agents"
@@ -944,7 +953,7 @@
  "icon": "fa fa-cog",
  "issingle": 1,
  "links": [],
- "modified": "2026-12-09 12:00:00.000000",
+ "modified": "2026-12-21 18:30:00.000000",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "System Settings",

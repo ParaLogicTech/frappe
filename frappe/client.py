@@ -553,22 +553,24 @@ def validate_link_and_fetch(
 			)
 		return values
 
-	try:
-		values.update(get_value(doctype, fields_to_fetch, docname, parent=parent_doctype))
-	except frappe.PermissionError:
-		frappe.clear_last_message()
-		frappe.msgprint(
-			_("You need {0} permission to fetch values from {1} {2}").format(
-				frappe.bold(_("Read")), frappe.bold(doctype), frappe.bold(docname)
-			),
-			title=_("Cannot Fetch Values"),
-			indicator="orange",
-		)
+	# fork: a user who can't read the linked doctype just gets no fetched values, without a message
+	if frappe.has_permission(doctype, "read", parent_doctype=parent_doctype):
+		try:
+			values.update(get_value(doctype, fields_to_fetch, docname, parent=parent_doctype))
+		except frappe.PermissionError:
+			frappe.clear_last_message()
+			frappe.msgprint(
+				_("You need {0} permission to fetch values from {1} {2}").format(
+					frappe.bold(_("Read")), frappe.bold(doctype), frappe.bold(docname)
+				),
+				title=_("Cannot Fetch Values"),
+				indicator="orange",
+			)
 
 	return values
 
 
-def insert_doc(doc) -> "Document":
+def insert_doc(doc):
 	"""Insert document and return parent document object with appended child document if `doc` is child document else return the inserted document object.
 
 	:param doc: doc to insert (dict)"""

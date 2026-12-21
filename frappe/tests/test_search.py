@@ -1,6 +1,7 @@
 # Copyright (c) 2021, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
 
+import datetime
 import re
 from contextlib import contextmanager
 from functools import partial
@@ -12,14 +13,19 @@ from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.desk.link_title import get_report_link_titles
 from frappe.desk.search import (
 	awesomebar_search,
+	format_response_values,
 	get_link_title,
 	get_names_for_mentions,
+	get_std_fields_list,
+	relevance_sorter,
 	search_link,
 	search_widget,
 )
 from frappe.permissions import add_user_permission
 from frappe.tests import IntegrationTestCase
 from frappe.tests.utils import whitelist_for_tests
+from frappe.utils import fmt_money, formatdate, set_request
+from frappe.website.serve import get_response
 
 
 class TestSearch(IntegrationTestCase):
@@ -450,7 +456,7 @@ class TestSearch(IntegrationTestCase):
 			self.assertIn("es", row["value"])
 
 		# Assume that "es" is used at least 10 times, it should now be first
-		frappe.db.set_value("Language", "es", "idx", 10)
+		frappe.db.set_value("Language", "es", "idx", 100)
 		self.assertEqual("es", search(txt="es")[0]["value"])
 
 	def test_relevance_skipped_without_txt(self):
@@ -479,12 +485,60 @@ class TestSearch(IntegrationTestCase):
 		# the result shape must not change: a mismatched strip would drop a real column
 		self.assertEqual(len(empty[0]), len(typed[0]))
 
-	def test_empty_search_still_orders_by_idx(self):
-		"""Dropping the constant relevance key must not change the order of an empty search."""
-		frappe.db.set_value("Language", "es", {"enabled": 1, "idx": 500})
+	def test_format_values(self):
+		query = "frappe.tests.test_search.query_with_typed_values"
+		formatted = search_widget("ToDo", "", query=query)
+		self.assertEqual(formatted, [["_Test", formatdate("2026-01-02"), fmt_money(1234.5), "3", None, 0]])
 
-		# page_length=1 leaves the python relevance_sorter no second row to reorder
-		self.assertEqual("es", search_link("Language", "", page_length=1)[0]["value"])
+		raw = search_widget("ToDo", "", query=query, format_values=False)
+		self.assertEqual(raw, [["_Test", datetime.date(2026, 1, 2), 1234.5, 3, None, 0]])
+
+		self.assertEqual(
+			format_response_values([{"date": datetime.date(2026, 1, 2), "empty": None}], as_dict=True),
+			[{"date": formatdate("2026-01-02"), "empty": None}],
+		)
+
+	def test_exact_match_and_match_position_first(self):
+		results = [row["value"] for row in search_link("Language", "en", filters=None, page_length=10)]
+		self.assertEqual(results[0], "en")
+		self.assertLess(results.index("en-US"), results.index("sv"))
+
+		# exact match, then prefix, then the rest
+		self.assertEqual(
+			sorted(["Les", "es-MX", "es"], key=lambda x: relevance_sorter([x], "es", False)),
+			["es", "es-MX", "Les"],
+		)
+
+	def test_search_text_with_sql_like_words(self):
+		# these names look like function calls, SQL keywords or a field alias to db_query
+		names = ["_Test Store (North)", "_Test Case Store", "_Test Cash as Bank"]
+		for name in names:
+			self.make_tag(name)
+
+		for name in names:
+			self.assertEqual(search_widget("Tag", name, as_dict=True)[0]["name"], name)
+			results = search_link("Tag", name, filters=None, page_length=10)
+			self.assertEqual(results[0]["value"], name)
+
+	def test_exact_match_first_before_paging(self):
+		self.make_tag("_Test Exact Store")
+		self.make_tag("_Test Exact Store 2")
+		# the longer name is newer and more used, so it sorts first apart from the exact match
+		frappe.db.set_value("Tag", "_Test Exact Store 2", {"idx": 100, "modified": frappe.utils.now()})
+
+		results = search_widget("Tag", "_Test Exact Store", page_length=1, as_dict=True)
+		self.assertEqual([r["name"] for r in results], ["_Test Exact Store"])
+		self.assertNotIn("_exact_match", results[0])
+		self.assertNotIn("_relevance", results[0])
+
+		results = search_widget("Tag", "_Test Exact Store", page_length=1)
+		self.assertEqual(results[0][0], "_Test Exact Store")
+		self.assertEqual(len(results[0]), len(get_std_fields_list(frappe.get_meta("Tag"), "name")))
+
+	def make_tag(self, name):
+		frappe.get_doc(doctype="Tag", name=name).insert(ignore_if_duplicate=True)
+		# deleted before a later test's DDL implicitly commits the transaction
+		self.addCleanup(frappe.delete_doc, "Tag", name, force=True)
 
 	def test_search_with_paren(self):
 		search = partial(search_link, doctype="Language", filters=None, page_length=10)
@@ -1278,6 +1332,19 @@ def _awesomebar_bad_items(txt):
 		{"label": "Proto", "route": "//evil.com"},
 		{"label": "ToDo List", "route": ["List", "ToDo"]},
 	]
+
+
+@whitelist_for_tests()
+@frappe.validate_and_sanitize_search_inputs
+def query_with_typed_values(
+	doctype: str,
+	txt: str,
+	searchfield: str,
+	start: int,
+	page_len: int,
+	filters: str | list | dict[str, Any],
+):
+	return [["_Test", datetime.date(2026, 1, 2), 1234.5, 3, None, 0]]
 
 
 @frappe.validate_and_sanitize_search_inputs

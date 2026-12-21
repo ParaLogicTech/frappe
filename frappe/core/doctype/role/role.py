@@ -20,6 +20,7 @@ class Role(Document):
 	if TYPE_CHECKING:
 		from frappe.types import DF
 
+		bypass_two_factor_auth: DF.Check
 		desk_access: DF.Check
 		disabled: DF.Check
 		home_page: DF.Data | None
@@ -44,7 +45,7 @@ class Role(Document):
 		self.validate_homepage()
 
 	def disable_role(self):
-		if self.name in STANDARD_ROLES:
+		if self.name in STANDARD_ROLES and not frappe.flags.in_migrate:
 			frappe.throw(frappe._("Standard roles cannot be disabled"))
 		else:
 			self.remove_roles()
@@ -62,7 +63,7 @@ class Role(Document):
 			self.desk_access = 0
 
 	def remove_roles(self):
-		frappe.db.delete("Has Role", {"role": self.name})
+		frappe.db.delete("Has Role", {"role": self.name, "parenttype": ["in", ["User", "Role Profile"]]})
 		frappe.clear_cache()
 
 	def on_update(self):

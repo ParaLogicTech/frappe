@@ -76,6 +76,7 @@
    "fetch_if_empty": 1,
    "fieldname": "module",
    "fieldtype": "Link",
+   "in_standard_filter": 1,
    "label": "Module",
    "options": "Module Def"
   },
@@ -259,7 +260,7 @@
  "idx": 1,
  "index_web_pages_for_search": 1,
  "links": [],
- "modified": "2026-12-09 12:00:00.000000",
+ "modified": "2026-12-21 16:35:18.000000",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "Report",
@@ -308,7 +309,6 @@
   }
  ],
  "row_format": "Dynamic",
- "show_name_in_global_search": 1,
  "sort_field": "creation",
  "sort_order": "DESC",
  "states": [],

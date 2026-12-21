@@ -47,6 +47,17 @@ FILE_ENCODING_OPTIONS = ("utf-8-sig", "utf-8", "windows-1250", "windows-1252")
 OLE_FILE_SIGNATURE = b"\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1"
 
 
+# Website settings whose images (logos, favicons, banners) visitors see without logging in.
+# Uploads there may be public for any user who can edit them; other DocTypes use "Make Attachments Public".
+WEBSITE_ATTACHMENT_DOCTYPES = (
+	"About Us Settings",
+	"Blog Settings",
+	"Web Form",
+	"Website Settings",
+	"Website Slideshow",
+)
+
+
 class File(Document):
 	# begin: auto-generated types
 	# This code is auto-generated. Do not modify anything in this block.
@@ -70,6 +81,7 @@ class File(Document):
 		is_home_folder: DF.Check
 		is_private: DF.Check
 		old_parent: DF.Data | None
+		original_file_name: DF.Data | None
 		thumbnail_url: DF.SmallText | None
 		uploaded_to_dropbox: DF.Check
 		uploaded_to_google_drive: DF.Check
@@ -112,6 +124,7 @@ class File(Document):
 
 		self.set_folder_name()
 		self.set_is_private()
+		self.keep_private_outside_public_attachments()
 		self.set_file_name()
 		self.validate_attachment_limit()
 		self.set_file_type()
@@ -186,6 +199,7 @@ class File(Document):
 			self.content_hash = None
 
 		self.validate_attachment_references()
+		self.validate_making_file_public()
 		self.enforce_public_file_restrictions()
 
 		# must run before handle_is_private_changed, which legitimately rewrites file_url
@@ -240,14 +254,50 @@ class File(Document):
 
 		check_write_permission(self.attached_to_doctype, self.attached_to_name)
 
+	def keep_private_outside_public_attachments(self):
+		"""Store a new upload as private unless it's attached where attachments are meant to be public.
+
+		Public files can be read by anyone without logging in, and users made them public by mistake.
+		A file that points to an existing file's URL keeps that file's privacy.
+		"""
+		if self.is_private or self.file_url:
+			return
+
+		if not self.decides_own_privacy() and not self.is_public_attachment():
+			self.is_private = 1
+
+	def validate_making_file_public(self):
+		if self.is_new() or self.is_private or not self.has_value_changed("is_private"):
+			return
+
+		if not self.decides_own_privacy() and not self.is_public_attachment():
+			frappe.throw(_("You are not allowed to make this file public."), frappe.PermissionError)
+
+	def decides_own_privacy(self) -> bool:
+		"""Users who may upload public files, and server code that skips permissions, choose."""
+		if self.flags.ignore_permissions and frappe.session.user != "Guest":
+			return True
+
+		return can_upload_public_files()
+
+	def is_public_attachment(self) -> bool:
+		"""Whether attachments here may be public: by the DocType's or field's setting, or as website settings."""
+		if not self.attached_to_doctype:
+			return False
+
+		meta = frappe.get_meta(self.attached_to_doctype)
+		if self.attached_to_field:
+			df = meta.get_field(self.attached_to_field)
+			if df and df.make_attachment_public:
+				return True
+
+		return bool(meta.make_attachments_public or self.attached_to_doctype in WEBSITE_ATTACHMENT_DOCTYPES)
+
 	def enforce_public_file_restrictions(self):
-		if not self.is_private and frappe.get_system_settings(
-			"only_allow_system_managers_to_upload_public_files"
-		):
-			try:
-				frappe.only_for("System Manager")
-			except PermissionError:
-				frappe.throw(_("Only System Managers can make this file public."))
+		"""v16 refuses a public upload when the setting is on. The fork keeps such an upload private instead
+		(keep_private_outside_public_attachments), and refuses making an existing file public
+		(validate_making_file_public); a file that only points to a URL keeps that file's privacy."""
+		return
 
 	def normalize_file_url(self):
 		"""Collapse `.` and `//` segments in a local file URL; reject `..`.
@@ -291,7 +341,12 @@ class File(Document):
 		if not self.is_new():
 			filters["name"] = ["!=", self.name]
 
-		private_files = frappe.get_all("File", filters=filters, fields=["name", "owner"])
+		private_files = frappe.get_all("File", filters=filters, fields=["name", "owner", "file_url"])
+		# the database collation ignores case and the filesystem may not;
+		# when some rows match exactly, only those point at this file
+		private_files = [
+			file for file in private_files if file.file_url == filters["file_url"]
+		] or private_files
 		if not private_files:
 			return
 
@@ -425,19 +480,42 @@ class File(Document):
 				exc=FileNotFoundError,
 			)
 		if target.exists():
-			frappe.throw(
-				_("A file with same name {} already exists").format(target),
-				exc=FileExistsError,
+			target_file_name = generate_file_name(
+				name=file_name,
+				is_private=cint(self.is_private),
 			)
+			target = Path(
+				frappe.get_site_path(
+					"private" if cint(self.is_private) else "public", "files", target_file_name
+				)
+			)
+			updated_file_url = f"{url_starts_with}{target_file_name}"
 
-		# Uses os.rename which is an atomic operation
-		shutil.move(source, target)
+		if self.url_used_by_other_files(updated_file_url):
+			# another File claims that URL although its file is missing on disk; taking the URL would give that
+			# File this file's content
+			target_file_name = generate_file_name(
+				name=get_file_name(file_name), is_private=cint(self.is_private)
+			)
+			target = Path(
+				frappe.get_site_path(
+					"private" if cint(self.is_private) else "public", "files", target_file_name
+				)
+			)
+			updated_file_url = f"{url_starts_with}{target_file_name}"
+
+		if self.url_used_by_other_files():
+			shutil.copy2(source, target)
+		else:
+			shutil.move(source, target)
 		self.flags.original_path = {"old": source, "new": target}
 		frappe.db.after_rollback.add(self.on_rollback)
 
 		self.file_url = updated_file_url
-		update_existing_file_docs(self)
+		self.update_attachment_comments(old_file_url)
+		self.update_attached_to_field(old_file_url)
 
+	def update_attached_to_field(self, old_file_url):
 		if (
 			not self.attached_to_doctype
 			or not self.attached_to_name
@@ -469,11 +547,34 @@ class File(Document):
 				self.file_url,
 			)
 
+		for table_df in parent_meta.get_table_fields():
+			child_meta = frappe.get_meta(table_df.options)
+			if not child_meta.has_field(self.attached_to_field):
+				continue
+
+			match_filters = {
+				"parent": self.attached_to_name,
+				"parentfield": table_df.fieldname,
+				self.attached_to_field: old_file_url,
+			}
+			matching_rows = frappe.get_all(table_df.options, filters=match_filters, pluck="name")
+			if not matching_rows:
+				continue
+			if len(matching_rows) > 1:
+				continue
+
+			frappe.db.set_value(table_df.options, matching_rows[0], self.attached_to_field, self.file_url)
+
 	def fetch_attached_to_field(self, old_file_url):
 		if self.attached_to_field:
 			return True
 
-		reference_dict = frappe.get_doc(self.attached_to_doctype, self.attached_to_name).as_dict()
+		try:
+			reference_dict = frappe.get_doc(self.attached_to_doctype, self.attached_to_name).as_dict()
+		except DoesNotExistError:
+			# the document was deleted, or its name was stored wrongly: there's no field to update
+			frappe.clear_last_message()
+			return False
 
 		for key, value in reference_dict.items():
 			if value == old_file_url:
@@ -653,6 +754,11 @@ class File(Document):
 		thumbnail_url = f"{filename}_{suffix}.{extn}"
 		path = os.path.abspath(frappe.get_site_path("public", thumbnail_url.lstrip("/")))
 
+		# Convert RGBA to RGB if JPEG
+		mimetype = mimetypes.guess_type(thumbnail_url)[0]
+		if mimetype == "image/jpeg" and image.mode == "RGBA":
+			image = image.convert("RGB")
+
 		try:
 			image.save(path)
 			if set_as_thumbnail:
@@ -706,18 +812,61 @@ class File(Document):
 			title=_("Protected File"),
 		)
 
-	def _delete_file_on_disk(self):
-		"""If file not attached to any other record, delete it"""
-		on_disk_file_not_shared = self.content_hash and not frappe.get_all(
-			"File",
+	def update_attachment_comments(self, old_file_url: str):
+		"""Point the document's timeline entries ("... attached file.pdf") at the file's new URL."""
+		if not self.attached_to_doctype or not self.attached_to_name:
+			return
+
+		# create_attachment_record writes the URL percent-encoded
+		replacements = {
+			quote(frappe.safe_encode(old_file_url), safe="/:"): quote(
+				frappe.safe_encode(self.file_url), safe="/:"
+			),
+			old_file_url: self.file_url,
+		}
+		comments = frappe.get_all(
+			"Comment",
 			filters={
-				"content_hash": self.content_hash,
-				"name": ["!=", self.name],
-				# NOTE: Some old Files might share file_urls while not sharing the is_private value
-				# "is_private": self.is_private,
+				"comment_type": "Attachment",
+				"reference_doctype": self.attached_to_doctype,
+				"reference_name": self.attached_to_name,
 			},
-			limit=1,
+			or_filters=[["content", "like", f"%{old}%"] for old in replacements],
+			fields=["name", "content"],
 		)
+		for comment in comments:
+			content = comment.content
+			for old, new in replacements.items():
+				# match the URL only as a whole quoted href, so a longer URL that starts with it is left alone
+				content = re.sub(
+					rf"([\"']){re.escape(old)}\1", lambda m, new=new: f"{m[1]}{new}{m[1]}", content
+				)
+			if content != comment.content:
+				frappe.db.set_value("Comment", comment.name, "content", content, update_modified=False)
+
+	def url_used_by_other_files(self, file_url: str | None = None) -> bool:
+		"""Whether another File points to this exact URL (this File's own by default).
+
+		The database compares text without case, but URLs that differ only in case are different files.
+		"""
+		from pypika.functions import Cast
+
+		file_url = file_url or self.file_url
+		File = frappe.qb.DocType("File")
+		query = (
+			frappe.qb.from_(File)
+			.select(File.name)
+			.where(File.file_url == file_url)
+			.where(File.name != self.name)
+			.limit(1)
+		)
+		if frappe.db.db_type == "mariadb":
+			query = query.where(Cast(File.file_url, "BINARY") == file_url)
+		return bool(query.run())
+
+	def _delete_file_on_disk(self):
+		"""If no other row references this specific physical file, delete it."""
+		on_disk_file_not_shared = self.content_hash and not self.url_used_by_other_files()
 		if on_disk_file_not_shared:
 			self.delete_file_data_content()
 		else:
@@ -921,7 +1070,9 @@ class File(Document):
 
 		# transform file content based on site settings
 		if (
-			self.content_type
+			not self.flags.is_amended
+			and not self.flags.is_copied
+			and self.content_type
 			and self.content_type == "image/jpeg"
 			and frappe.get_system_settings("strip_exif_metadata_from_uploaded_images")
 		):
@@ -960,10 +1111,12 @@ class File(Document):
 			)
 			if not in_place:
 				self.flags.pop("original_content", None)
+				self.original_file_name = self.file_name
 				self.file_name = generate_file_name(
 					name=self.file_name,
 					suffix=self.content_hash[-6:],
 					is_private=self.is_private,
+					content_hash=self.content_hash,
 				)
 			call_hook_method("before_write_file", file_size=self.file_size)
 			write_file_method = get_hook_method("write_file")
@@ -1022,6 +1175,9 @@ class File(Document):
 		return os.path.splitext(self.file_name)
 
 	def create_attachment_record(self):
+		if self.flags.is_copied or self.flags.is_amended:
+			return
+
 		icon = ' <i class="fa fa-lock text-warning"></i>' if self.is_private else ""
 		file_url = quote(frappe.safe_encode(self.file_url), safe="/:") if self.file_url else self.file_name
 		file_name = escape_html(self.file_name or self.file_url)
@@ -1037,7 +1193,7 @@ class File(Document):
 				doc = frappe.get_doc(self.attached_to_doctype, self.attached_to_name)
 				doc.add_comment(comment_type, text)
 			except frappe.DoesNotExistError:
-				frappe.clear_messages()
+				frappe.clear_last_message()
 
 	def set_is_private(self):
 		if self.is_private:
@@ -1123,7 +1279,29 @@ class File(Document):
 
 def on_doctype_update():
 	frappe.db.add_index("File", ["attached_to_doctype", "attached_to_name"])
-	frappe.db.add_index("File", ["file_url(100)"])
+	frappe.db.add_index("File", ["file_url(500)"])
+
+
+def public_uploads_are_restricted() -> bool:
+	"""System Settings → "Only allow System Managers to upload public files" (on by default in the fork)."""
+	return bool(frappe.get_system_settings("only_allow_system_managers_to_upload_public_files"))
+
+
+def can_upload_public_files(user: str | None = None) -> bool:
+	"""System Managers, and the roles listed in System Settings, choose whether their uploads are public.
+	Everyone chooses when System Settings doesn't restrict public uploads."""
+	if not public_uploads_are_restricted():
+		return True
+
+	roles = set(frappe.get_roles(user))
+	if "System Manager" in roles:
+		return True
+
+	# .get(): before migrate adds the field, System Settings has no such attribute
+	allowed_roles = {
+		d.role for d in frappe.get_cached_doc("System Settings").get("public_file_upload_roles") or []
+	}
+	return bool(roles & allowed_roles)
 
 
 def has_permission(doc, ptype=None, user=None, debug=False):

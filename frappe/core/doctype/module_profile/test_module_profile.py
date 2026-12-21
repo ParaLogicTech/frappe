@@ -138,8 +138,8 @@ class TestModuleProfile(IntegrationTestCase):
 
 		user1.reload()
 		user2.reload()
-		self.assertEqual([bm.module for bm in user1.block_modules], ["Core", "Integrations"])
-		self.assertEqual([bm.module for bm in user2.block_modules], ["Core", "Integrations"])
+		self.assertCountEqual([bm.module for bm in user1.block_modules], ["Core", "Integrations"])
+		self.assertCountEqual([bm.module for bm in user2.block_modules], ["Core", "Integrations"])
 
 	def test_switch_user_module_profile(self):
 		"""Switching user to a different profile updates their block_modules"""

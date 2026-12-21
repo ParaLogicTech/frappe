@@ -39,9 +39,11 @@
    "label": "Role and Level"
   },
   {
+   "columns": 1,
    "fieldname": "role",
    "fieldtype": "Link",
    "in_list_view": 1,
+   "in_standard_filter": 1,
    "label": "Role",
    "oldfieldname": "role",
    "oldfieldtype": "Link",
@@ -62,6 +64,7 @@
    "fieldtype": "Column Break"
   },
   {
+   "columns": 1,
    "default": "0",
    "fieldname": "permlevel",
    "fieldtype": "Int",
@@ -147,6 +150,7 @@
    "default": "0",
    "fieldname": "amend",
    "fieldtype": "Check",
+   "in_list_view": 1,
    "label": "Amend",
    "oldfieldname": "amend",
    "oldfieldtype": "Check",
@@ -219,7 +223,7 @@
  "index_web_pages_for_search": 1,
  "istable": 1,
  "links": [],
- "modified": "2025-05-20 16:50:32.679113",
+ "modified": "2026-12-21 16:35:18.000000",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "DocPerm",

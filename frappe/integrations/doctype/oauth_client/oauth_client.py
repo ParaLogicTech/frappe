@@ -46,7 +46,7 @@ class OAuthClient(Document):
 	def validate(self):
 		self.client_id = self.name
 		if not self.client_secret:
-			self.client_secret = frappe.generate_hash(length=10)
+			self.client_secret = frappe.generate_hash()
 		self.validate_grant_and_response()
 		scopes = (self.scopes or "").split()
 		if access.MCP_SCOPE in scopes:

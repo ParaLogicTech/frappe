@@ -130,12 +130,13 @@ def search_widget(
 	query: str | None = None,
 	searchfield: str | None = None,
 	start: int = 0,
-	page_length: int = 10,
+	page_length: int = 20,
 	filters: str | None | dict | list = None,
 	filter_fields: str | None = None,
 	as_dict: bool = False,
 	reference_doctype: str | None = None,
 	ignore_user_permissions: bool = False,
+	format_values: bool = True,
 	*,
 	link_fieldname: str | None = None,
 	for_link_validation: bool = False,
@@ -160,6 +161,7 @@ def search_widget(
 		searchfield, filter_fields = None, None
 
 	start = cint(start)
+	format_values = cint(format_values)
 	page_length = cint(page_length)
 
 	# get_link_options() sends 0 to mean "no limit", but `LIMIT 0` and values[0:0] below mean nothing
@@ -233,6 +235,9 @@ def search_widget(
 		if not for_link_validation and meta.translated_doctype:
 			values = page_translated(values, txt, as_dict, start, page_length)
 
+		if format_values:
+			values = format_response_values(values, as_dict)
+
 		return values
 
 	meta = frappe.get_meta(doctype)
@@ -295,7 +300,8 @@ def search_widget(
 	order_by_based_on_meta = get_order_by(doctype, meta)
 	# `idx` is number of times a document is referred, check link_count.py
 	# sort by `name` last so pages don't repeat or skip rows
-	order_by = f"idx desc, {order_by_based_on_meta}, `tab{doctype}`.`name` asc"
+	# fork: the sort-by field ranks above usage (`idx`)
+	order_by = f"{order_by_based_on_meta}, `tab{doctype}`.idx desc, `tab{doctype}`.`name` asc"
 
 	# With an empty `txt`, LOCATE always returns 1, so `_relevance` is the same constant for
 	# every row. The sort key then changes no ordering, but is still evaluated per row and
@@ -310,7 +316,10 @@ def search_widget(
 		# For MariaDB, wrap in IFNULL for sorting to push nulls to end
 		_relevance = {"IFNULL": [_relevance_expr, -9999], "as": "_relevance"}
 		formatted_fields.append(_relevance)
-		order_by = f"_relevance desc, {order_by}"
+		# fork: an exact match first, on every page. Every row contains txt, so LOCATE(name, txt) is 1 only
+		# when name equals txt (ignoring case); NULLIF makes that NULL, which sorts first
+		formatted_fields.append({"NULLIF": [{"LOCATE": ["name", _txt]}, 1], "as": "_exact_match"})
+		order_by = f"_exact_match asc, _relevance desc, {order_by}"
 
 	values = frappe.get_list(
 		doctype,
@@ -337,13 +346,17 @@ def search_widget(
 			# Then it will bring the rest of the elements and sort them in lexicographical order
 			values = sorted(values, key=lambda x: relevance_sorter(x, txt, as_dict))
 
-		# remove _relevance from results
+		# remove _relevance and _exact_match from results
 		if add_relevance:
 			if as_dict:
 				for r in values:
 					r.pop("_relevance", None)
+					r.pop("_exact_match", None)
 			else:
-				values = [r[:-1] for r in values]
+				values = [r[:-2] for r in values]
+
+	if format_values and not for_link_validation:
+		values = format_response_values(values, as_dict)
 
 	return values
 
@@ -354,6 +367,27 @@ def page_translated(values: list, txt: str, as_dict: bool, start: int, page_leng
 	values = filter_translated(values, txt, as_dict)
 	values = sorted(values, key=lambda x: relevance_sorter(x, txt, as_dict))
 	return values[start : start + page_length]
+
+
+def format_response_values(values, as_dict):
+	if not values:
+		return values
+
+	formatted_values = []
+
+	# the name is the value the link field takes, so it stays as it is (e.g. an autoincrement 1234, not "1,234")
+	if as_dict:
+		for r in values:
+			formatted_row = frappe._dict(
+				{k: frappe.format(v) if v and k != "name" else v for k, v in r.items()}
+			)
+			formatted_values.append(formatted_row)
+	else:
+		for r in values:
+			formatted_row = [r[0], *(frappe.format(v) if v else v for v in r[1:])] if r else r
+			formatted_values.append(formatted_row)
+
+	return formatted_values
 
 
 def validate_ignore_user_permissions(form_doctype: str, link_fieldname: str, link_doctype: str) -> bool:
@@ -539,9 +573,11 @@ def scrub_custom_query(query, key, txt):
 
 
 def relevance_sorter(key, query, as_dict):
-	name = cstr(key.name if as_dict else key[0])
-	value = _(name)
-	return (not any(text.casefold().startswith(query.casefold()) for text in (name, value)), value)
+	# fork: an exact match first, then a prefix match, keeping the query's order otherwise
+	name = cstr(key.get("name") if as_dict else key[0])
+	texts = [text.casefold() for text in (name, cstr(_(name)))]
+	query = cstr(query).casefold()
+	return (query not in texts, not any(text.startswith(query) for text in texts))
 
 
 def filter_translated(values, txt: str, as_dict: bool) -> list:

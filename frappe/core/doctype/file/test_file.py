@@ -20,7 +20,13 @@ from frappe.core.api.file import (
 	unzip_file,
 )
 from frappe.core.doctype.file.exceptions import FileTypeNotAllowed
-from frappe.core.doctype.file.utils import get_corrupted_image_msg, get_extension, get_web_image
+from frappe.core.doctype.file.utils import (
+	find_file_by_url,
+	get_corrupted_image_msg,
+	get_extension,
+	get_web_image,
+	remove_file_by_url,
+)
 from frappe.desk.form.utils import add_comment
 from frappe.exceptions import ValidationError
 from frappe.tests import IntegrationTestCase, UnitTestCase
@@ -108,6 +114,104 @@ class TestBinaryFileContent(IntegrationTestCase):
 		content = saved_file.get_content()
 		self.assertIsInstance(content, bytes)
 		self.assertTrue(content.startswith(OLE_FILE_SIGNATURE))
+
+
+class TestPublicAttachments(IntegrationTestCase):
+	def setUp(self):
+		self.enterContext(
+			self.change_settings("System Settings", only_allow_system_managers_to_upload_public_files=1)
+		)
+		self.user = frappe.get_doc(
+			{
+				"doctype": "User",
+				"email": "test_public_attachments@example.com",
+				"first_name": "Public Attachments",
+				"send_welcome_email": 0,
+				"roles": [{"role": "Report Manager"}],
+			}
+		).insert(ignore_permissions=True)
+		self.addCleanup(frappe.delete_doc, "User", self.user.name, force=True, ignore_permissions=True)
+		self.addCleanup(frappe.set_user, "Administrator")
+
+		self.todo = frappe.get_doc({"doctype": "ToDo", "description": "public attachments"}).insert()
+		frappe.share.add("ToDo", self.todo.name, self.user.name, write=1)
+
+	def upload(self, doctype, docname, fieldname=None, is_private=0):
+		return frappe.get_doc(
+			{
+				"doctype": "File",
+				"file_name": f"{frappe.generate_hash(length=10)}.txt",
+				"content": "public attachments",
+				"attached_to_doctype": doctype,
+				"attached_to_name": docname,
+				"attached_to_field": fieldname,
+				"is_private": is_private,
+			}
+		).insert()
+
+	def test_user_upload_is_kept_private(self):
+		frappe.set_user(self.user.name)
+		self.assertEqual(self.upload("ToDo", self.todo.name).is_private, 1)
+		self.assertEqual(self.upload(None, None).is_private, 1)
+
+	def test_user_upload_stays_public_where_attachments_are_public(self):
+		self.assertTrue(frappe.get_meta("User").make_attachments_public)
+		frappe.set_user(self.user.name)
+		self.assertEqual(self.upload("User", self.user.name, "user_image").is_private, 0)
+
+	def test_user_cannot_make_an_existing_file_public(self):
+		frappe.set_user(self.user.name)
+		file = self.upload("ToDo", self.todo.name, is_private=1)
+		file.is_private = 0
+		self.assertRaises(frappe.PermissionError, file.save)
+
+	def test_system_manager_and_server_code_choose_freely(self):
+		self.assertEqual(self.upload("ToDo", self.todo.name).is_private, 0)
+
+		frappe.set_user(self.user.name)
+		file = frappe.get_doc(
+			{
+				"doctype": "File",
+				"file_name": f"{frappe.generate_hash(length=10)}.txt",
+				"content": "public attachments",
+				"attached_to_doctype": "ToDo",
+				"attached_to_name": self.todo.name,
+				"is_private": 0,
+			}
+		).insert(ignore_permissions=True)
+		self.assertEqual(file.is_private, 0)
+
+	def test_website_settings_upload_stays_public(self):
+		self.user.add_roles("Website Manager")
+		frappe.set_user(self.user.name)
+		self.assertEqual(self.upload("Website Settings", "Website Settings", "app_logo").is_private, 0)
+
+	def test_other_settings_are_not_public_attachments(self):
+		file = frappe.new_doc(
+			"File",
+			attached_to_doctype="Navbar Settings",
+			attached_to_name="Navbar Settings",
+			attached_to_field="app_logo",
+		)
+		self.assertFalse(file.is_public_attachment())
+
+	def test_role_listed_in_system_settings_chooses(self):
+		self.set_public_file_upload_roles(["Report Manager"])
+		self.addCleanup(self.set_public_file_upload_roles, [])
+
+		frappe.set_user(self.user.name)
+		self.assertEqual(self.upload("ToDo", self.todo.name).is_private, 0)
+
+		file = self.upload("ToDo", self.todo.name, is_private=1)
+		file.is_private = 0
+		file.save()
+		self.assertEqual(file.is_private, 0)
+
+	def set_public_file_upload_roles(self, roles):
+		frappe.set_user("Administrator")
+		settings = frappe.get_doc("System Settings")
+		settings.set("public_file_upload_roles", [{"role": role} for role in roles])
+		settings.save()
 
 
 class TestFSRollbacks(IntegrationTestCase):
@@ -268,6 +372,19 @@ class TestSameFileName(IntegrationTestCase):
 		_file = frappe.get_doc("File", {"file_url": _file2.file_url})
 		self.assertEqual(_file.get_content(), test_content2)
 
+	def test_name_with_unsafe_characters_does_not_overwrite(self):
+		# "#" is saved as "_", so the second upload must get its own path instead of overwriting the first
+		_file1 = frappe.get_doc(
+			{"doctype": "File", "file_name": "testing#unsafe.txt", "content": test_content1}
+		).insert()
+		_file2 = frappe.get_doc(
+			{"doctype": "File", "file_name": "testing#unsafe.txt", "content": test_content2}
+		).insert()
+
+		self.assertNotEqual(_file1.file_url, _file2.file_url)
+		self.assertEqual(frappe.get_doc("File", _file1.name).get_content(), test_content1)
+		self.assertEqual(frappe.get_doc("File", _file2.name).get_content(), test_content2)
+
 
 class TestSameContent(IntegrationTestCase):
 	def setUp(self):
@@ -412,6 +529,58 @@ class TestSameContent(IntegrationTestCase):
 		self.assertEqual(file_content_decoded[0], "\ufeff")
 		file_content_properly_decoded = saved_file.get_content(encodings=["utf-8-sig", "utf-8"])
 		self.assertEqual(file_content_properly_decoded, test_content1)
+
+	def test_toggle_is_private_renames_on_name_collision(self):
+		file_name = f"toggle_collision_{frappe.generate_hash(length=6)}.txt"
+		private_file = frappe.get_doc(
+			{
+				"doctype": "File",
+				"file_name": file_name,
+				"content": "private original",
+				"is_private": 1,
+			}
+		).insert()
+		public_file = frappe.get_doc(
+			{
+				"doctype": "File",
+				"file_name": file_name,
+				"content": "public different",
+				"is_private": 0,
+			}
+		).insert()
+		self.addCleanup(frappe.delete_doc, "File", private_file.name, force=True)
+		self.addCleanup(frappe.delete_doc, "File", public_file.name, force=True)
+
+		# this used to raise FileExistsError; it must now auto-rename instead
+		public_file.is_private = 1
+		public_file.save()
+
+		public_file.reload()
+		self.assertNotEqual(public_file.file_url, private_file.file_url)
+		self.assertTrue(public_file.file_url.startswith("/private/files/"))
+		self.assertEqual(public_file.get_content(), "public different")
+		self.assertEqual(private_file.get_content(), "private original")
+
+	def test_toggle_is_private_renames_even_on_identical_content_collision(self):
+		file_name = f"toggle_collision_{frappe.generate_hash(length=6)}.txt"
+		content = f"identical-{frappe.generate_hash(length=8)}"
+		private_file = frappe.get_doc(
+			{"doctype": "File", "file_name": file_name, "content": content, "is_private": 1}
+		).insert()
+		public_file = frappe.get_doc(
+			{"doctype": "File", "file_name": file_name, "content": content, "is_private": 0}
+		).insert()
+		self.addCleanup(frappe.delete_doc, "File", private_file.name, force=True)
+		self.addCleanup(frappe.delete_doc, "File", public_file.name, force=True)
+
+		public_file.is_private = 1
+		public_file.save()
+
+		public_file.reload()
+		self.assertNotEqual(public_file.file_url, private_file.file_url)
+		self.assertTrue(public_file.file_url.startswith("/private/files/"))
+		self.assertEqual(public_file.get_content(), content)
+		self.assertEqual(private_file.get_content(), content)
 
 	def test_remote_file_ignores_content_hash(self):
 		existing = frappe.get_doc(
@@ -624,7 +793,8 @@ class TestFile(IntegrationTestCase):
 			}
 		).insert()
 
-		self.assertEqual(file1.is_private, file2.is_private, 1)
+		self.assertEqual(file1.is_private, 1)
+		self.assertEqual(file2.is_private, 1)
 		self.assertEqual(file1.file_url, file2.file_url)
 		self.assertTrue(os.path.exists(file1.get_full_path()))
 
@@ -633,8 +803,17 @@ class TestFile(IntegrationTestCase):
 
 		file2 = frappe.get_doc("File", file2.name)
 
-		self.assertEqual(file1.is_private, file2.is_private, 0)
-		self.assertEqual(file1.file_url, file2.file_url)
+		# file1 flipped correctly.
+		self.assertEqual(file1.is_private, 0)
+		self.assertTrue(file1.file_url.startswith("/files/"))
+
+		# file2 must be untouched — this is the fix. Old behaviour propagated
+		# file1's is_private and file_url to file2 via update_existing_file_docs.
+		self.assertEqual(file2.is_private, 1)
+		self.assertTrue(file2.file_url.startswith("/private/files/"))
+
+		# Bytes readable at both paths after the flip.
+		self.assertTrue(os.path.exists(file1.get_full_path()))
 		self.assertTrue(os.path.exists(file2.get_full_path()))
 
 	def test_parent_directory_validation_in_file_url(self):
@@ -835,6 +1014,175 @@ class TestFile(IntegrationTestCase):
 
 		file.file_url = "/api/method/app.get_file?key=private/a.txt"
 		self.assertEqual(file.unique_url, file.file_url)
+
+	def insert_case_variant_files(self, **attached_to):
+		files = []
+		for owner, file_url in (
+			("test@example.com", "/private/files/CaseCheck.txt"),
+			("test4@example.com", "/private/files/casecheck.txt"),
+		):
+			frappe.set_user(owner)
+			file = frappe.new_doc("File")
+			file.update(
+				{"file_name": file_url.split("/")[-1], "file_url": file_url, "is_private": 1, **attached_to}
+			)
+			file.set_new_name()
+			file.db_insert()
+			self.addCleanup(frappe.delete_doc, "File", file.name, force=True, ignore_permissions=True)
+			files.append(file)
+
+		self.addCleanup(frappe.set_user, "Administrator")
+		return files
+
+	def test_find_file_by_url_ignores_urls_that_differ_in_case(self):
+		self.insert_case_variant_files()
+
+		self.assertIsNone(find_file_by_url("/private/files/CaseCheck.txt"))
+		self.assertEqual(find_file_by_url("/private/files/casecheck.txt").owner, "test4@example.com")
+		# v15's tearDown deletes a File and runs before addCleanup, so it needs Administrator again
+		frappe.set_user("Administrator")
+
+	def test_remove_file_by_url_ignores_urls_that_differ_in_case(self):
+		note = frappe.get_doc(doctype="Note", title="Case check", public=1).insert()
+		self.addCleanup(note.delete)
+		upper, lower = self.insert_case_variant_files(attached_to_doctype="Note", attached_to_name=note.name)
+		frappe.set_user("Administrator")
+
+		remove_file_by_url("/private/files/CaseCheck.txt", doctype="Note", name=note.name)
+
+		self.assertFalse(frappe.db.exists("File", upper.name))
+		self.assertTrue(frappe.db.exists("File", lower.name))
+
+	def insert_public_case_variant_files(self):
+		# files are deleted from disk only after a commit, which tests don't do
+		for file_name in ("CaseMove.txt", "casemove.txt"):
+			for is_private in (0, 1):
+				self.addCleanup(
+					lambda path: os.path.exists(path) and os.remove(path),
+					get_files_path(file_name, is_private=is_private),
+				)
+
+		files = []
+		for file_name in ("CaseMove.txt", "casemove.txt"):
+			file = frappe.get_doc(
+				doctype="File",
+				file_name=file_name,
+				content=f"{file_name} {frappe.generate_hash()}",
+				is_private=0,
+			).insert()
+			self.addCleanup(frappe.delete_doc, "File", file.name, force=True, ignore_permissions=True)
+			self.assertEqual(file.file_url, f"/files/{file_name}")
+			files.append(file)
+		return files
+
+	def test_toggle_is_private_moves_file_when_another_url_differs_only_in_case(self):
+		upper, lower = self.insert_public_case_variant_files()
+
+		lower.is_private = 1
+		lower.save()
+
+		self.assertEqual(lower.file_url, "/private/files/casemove.txt")
+		self.assertFalse(os.path.exists(get_files_path("casemove.txt")))
+		self.assertTrue(os.path.exists(get_files_path("casemove.txt", is_private=1)))
+		self.assertTrue(upper.exists_on_disk())
+
+	def test_delete_removes_file_when_another_url_differs_only_in_case(self):
+		upper, lower = self.insert_public_case_variant_files()
+
+		lower.delete()
+		lower._delete_file_on_disk()
+
+		self.assertFalse(os.path.exists(get_files_path("casemove.txt")))
+		self.assertTrue(upper.exists_on_disk())
+
+	def insert_public_note_attachment(self, file_name, **fields):
+		# files are deleted from disk only after a commit, which tests don't do
+		for is_private in (0, 1):
+			self.addCleanup(
+				lambda path: os.path.exists(path) and os.remove(path),
+				get_files_path(file_name, is_private=is_private),
+			)
+
+		note = frappe.get_doc(doctype="Note", title=frappe.generate_hash(), public=1).insert()
+		self.addCleanup(frappe.delete_doc, "Note", note.name, force=True)
+		file = frappe.get_doc(
+			doctype="File",
+			file_name=file_name,
+			content=frappe.generate_hash(),
+			is_private=0,
+			attached_to_doctype="Note",
+			attached_to_name=note.name,
+			**fields,
+		).insert()
+		self.addCleanup(frappe.delete_doc, "File", file.name, force=True, ignore_permissions=True)
+		return note, file
+
+	def get_attachment_comment(self, note):
+		return frappe.db.get_value(
+			"Comment",
+			{"comment_type": "Attachment", "reference_doctype": "Note", "reference_name": note.name},
+			"content",
+		)
+
+	def test_toggle_is_private_updates_timeline_link(self):
+		note, file = self.insert_public_note_attachment("timeline check.txt")
+
+		file.is_private = 1
+		file.save()
+
+		self.assertIn('href="/private/files/timeline%20check.txt"', self.get_attachment_comment(note))
+
+	def test_toggle_is_private_keeps_other_timeline_links_when_file_is_copied(self):
+		note, file = self.insert_public_note_attachment("timeline copy.txt")
+		other_note = frappe.get_doc(doctype="Note", title=frappe.generate_hash(), public=1).insert()
+		self.addCleanup(other_note.delete)
+		shared = frappe.get_doc(
+			doctype="File",
+			file_url=file.file_url,
+			attached_to_doctype="Note",
+			attached_to_name=other_note.name,
+		).insert()
+		self.addCleanup(frappe.delete_doc, "File", shared.name, force=True, ignore_permissions=True)
+
+		file.is_private = 1
+		file.save()
+
+		self.assertIn('href="/private/files/timeline%20copy.txt"', self.get_attachment_comment(note))
+		self.assertIn('href="/files/timeline%20copy.txt"', self.get_attachment_comment(other_note))
+
+	def test_toggle_is_private_does_not_take_a_url_another_file_claims(self):
+		_note, file = self.insert_public_note_attachment("claimed name.txt")
+		orphan = frappe.new_doc("File")
+		orphan.update(
+			{"file_name": "claimed name.txt", "file_url": "/private/files/claimed name.txt", "is_private": 1}
+		)
+		orphan.set_new_name()
+		orphan.db_insert()
+		self.assertFalse(orphan.exists_on_disk())
+
+		file.is_private = 1
+		file.save()
+
+		self.assertNotEqual(file.file_url, "/private/files/claimed name.txt")
+		self.assertTrue(file.file_url.startswith("/private/files/claimed name"))
+		self.assertTrue(file.exists_on_disk())
+		self.assertFalse(orphan.exists_on_disk())
+		self.addCleanup(lambda path: os.path.exists(path) and os.remove(path), file.get_full_path())
+
+	def test_toggle_is_private_when_attached_document_is_missing(self):
+		note, file = self.insert_public_note_attachment("missing document.txt")
+		frappe.db.delete("Note", note.name)
+
+		frappe.clear_messages()
+		frappe.msgprint(_("an earlier message"))
+
+		file.is_private = 1
+		file.save()
+
+		self.assertEqual(file.file_url, "/private/files/missing document.txt")
+		self.assertTrue(file.exists_on_disk())
+		self.assertEqual([m.get("message") for m in frappe.get_message_log()], ["an earlier message"])
+		frappe.clear_messages()
 
 	def test_zip_files_adds_a_repeated_file_once(self):
 		from frappe.core.doctype.file.file import File
@@ -1984,6 +2332,83 @@ class TestGuestFileAndAttachments(IntegrationTestCase):
 		frappe.db.after_commit.run()
 		self.assertFalse(os.path.exists(doc_pri.get_full_path()))
 
+	def test_toggling_is_private_does_not_leak_shared_file(self):
+		"""Flipping is_private on one File must not silently change another
+		File row that happens to share the same content_hash."""
+		file_name = "shared" + frappe.generate_hash()
+		content = file_name.encode()
+
+		# Row A: private upload
+		doc_a: File = frappe.new_doc("File")  # type: ignore
+		doc_a.file_name = f"{file_name}.txt"
+		doc_a.is_private = 1
+		doc_a.content = content
+		doc_a.save()
+
+		# Row B: independent private upload of identical bytes.
+		doc_b: File = frappe.new_doc("File")  # type: ignore
+		doc_b.file_name = f"{file_name}.txt"
+		doc_b.is_private = 1
+		doc_b.content = content
+		doc_b.save()
+
+		doc_a.reload()
+		doc_b.reload()
+
+		# Precondition: dedup collapsed both rows onto the same file_url.
+		self.assertEqual(doc_a.content_hash, doc_b.content_hash)
+		self.assertEqual(doc_a.file_url, doc_b.file_url)
+		self.assertTrue(doc_a.file_url.startswith("/private/files/"))
+
+		private_path = doc_a.get_full_path()
+		self.assertTrue(os.path.exists(private_path))
+
+		# Flip A to public. B must NOT be affected.
+		doc_a.is_private = 0
+		doc_a.save()
+		doc_a.reload()
+		doc_b.reload()
+
+		# A's row: flipped correctly
+		self.assertEqual(doc_a.is_private, 0)
+		self.assertTrue(doc_a.file_url.startswith("/files/"))
+
+		# B's row: unchanged (the actual regression this test guards)
+		self.assertEqual(doc_b.is_private, 1, "B's is_private silently changed to public — data leak")
+		self.assertTrue(
+			doc_b.file_url.startswith("/private/files/"),
+			"B's file_url was rewritten to the public path — data leak",
+		)
+
+		self.assertTrue(os.path.exists(doc_a.get_full_path()))
+		self.assertTrue(os.path.exists(doc_b.get_full_path()))
+		self.assertEqual(doc_a.get_content(), content)
+		self.assertEqual(doc_b.get_content(), content)
+
+		# Cleanup: deleting A's row should remove ONLY the public copy;
+		# B's private copy must survive because B still references it.
+		doc_a_path = doc_a.get_full_path()
+		doc_a.delete()
+		frappe.db.after_commit.run()
+		self.assertFalse(
+			os.path.exists(doc_a_path),
+			"Public copy not cleaned up after A's deletion",
+		)
+		self.assertTrue(
+			os.path.exists(doc_b.get_full_path()),
+			"B's private copy was wrongly deleted when A's row was removed",
+		)
+		self.assertEqual(doc_b.get_content(), content)
+
+		# Deleting B removes the last reference to the private copy.
+		doc_b_path = doc_b.get_full_path()
+		doc_b.delete()
+		frappe.db.after_commit.run()
+		self.assertFalse(
+			os.path.exists(doc_b_path),
+			"Private copy not cleaned up after B's deletion",
+		)
+
 
 class TestPublicFileRestriction(IntegrationTestCase):
 	"""Test public file upload restriction for non-System Managers."""
@@ -2022,7 +2447,9 @@ class TestPublicFileRestriction(IntegrationTestCase):
 			}
 		)
 
-		self.assertRaises(frappe.PermissionError, file_doc.insert)
+		# fork: the upload is kept private instead of refused
+		file_doc.insert()
+		self.assertEqual(file_doc.is_private, 1)
 
 	@IntegrationTestCase.change_settings(
 		"System Settings", {"only_allow_system_managers_to_upload_public_files": 1}
@@ -2062,6 +2489,9 @@ class TestPublicFileRestriction(IntegrationTestCase):
 		file_doc.insert()
 		self.assertFalse(file_doc.is_private)
 
+	@IntegrationTestCase.change_settings(
+		"System Settings", {"only_allow_system_managers_to_upload_public_files": 0}
+	)
 	def test_non_system_manager_can_upload_public_file_when_setting_disabled(self):
 		"""Non-System Manager should be able to upload public files when setting is disabled."""
 		frappe.set_user("test_restricted@example.com")
@@ -2233,3 +2663,313 @@ class TestFilePermissionQuery(UnitTestCase):
 		):
 			# should not raise frappe.exceptions.DoesNotExistError
 			get_permission_query_conditions(user="test1@example.com")
+
+
+class TestChildTableAttachments(IntegrationTestCase):
+	"""A file uploaded without doctype/docname (the SPA "upload
+	first" pattern), then set into an Attach/Attach Image field nested inside a
+	child table, must end up attached to the PARENT document -- same as a
+	top-level Attach field -- instead of staying permanently unattached and
+	private to only its uploader.
+	"""
+
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		from frappe.core.doctype.doctype.test_doctype import new_doctype
+
+		cls.child_doctype = "Test Attachment Child"
+		new_doctype(
+			cls.child_doctype,
+			istable=1,
+			fields=[
+				{"label": "Image", "fieldname": "image", "fieldtype": "Attach Image"},
+			],
+		).insert(ignore_if_duplicate=True)
+
+		cls.second_child_doctype = "Test Attachment Child 2"
+		new_doctype(
+			cls.second_child_doctype,
+			istable=1,
+			fields=[
+				{"label": "Image", "fieldname": "image", "fieldtype": "Attach Image"},
+			],
+		).insert(ignore_if_duplicate=True)
+
+		cls.parent_doctype = "Test Attachment Parent"
+		new_doctype(
+			cls.parent_doctype,
+			fields=[
+				{"label": "Title", "fieldname": "title", "fieldtype": "Data"},
+				{"label": "Image", "fieldname": "parent_image", "fieldtype": "Attach Image"},
+				{
+					"label": "Cards",
+					"fieldname": "cards",
+					"fieldtype": "Table",
+					"options": cls.child_doctype,
+				},
+				{
+					"label": "Photos",
+					"fieldname": "photos",
+					"fieldtype": "Table",
+					"options": cls.second_child_doctype,
+				},
+			],
+			permissions=[
+				{"role": "System Manager", "read": 1, "write": 1, "create": 1, "delete": 1},
+				{"role": "All", "read": 1},
+			],
+		).insert(ignore_if_duplicate=True)
+
+		cls.collision_parent_doctype = "Test Attachment Parent Collision"
+		new_doctype(
+			cls.collision_parent_doctype,
+			fields=[
+				{"label": "Title", "fieldname": "title", "fieldtype": "Data"},
+				{"label": "Image", "fieldname": "image", "fieldtype": "Attach Image"},
+				{
+					"label": "Cards",
+					"fieldname": "cards",
+					"fieldtype": "Table",
+					"options": cls.child_doctype,
+				},
+			],
+			permissions=[
+				{"role": "System Manager", "read": 1, "write": 1, "create": 1, "delete": 1},
+				{"role": "All", "read": 1},
+			],
+		).insert(ignore_if_duplicate=True)
+
+	@classmethod
+	def tearDownClass(cls):
+		frappe.db.rollback()
+		frappe.delete_doc_if_exists("DocType", cls.parent_doctype)
+		frappe.delete_doc_if_exists("DocType", cls.collision_parent_doctype)
+		frappe.delete_doc_if_exists("DocType", cls.child_doctype)
+		frappe.delete_doc_if_exists("DocType", cls.second_child_doctype)
+		# v15's FrappeTestCase rolls back after tearDownClass, which would bring the DocTypes back
+		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
+		super().tearDownClass()
+
+	def tearDown(self):
+		frappe.set_user("Administrator")
+
+	def make_unattached_file(self, content: bytes, is_private: int = 1):
+		return frappe.get_doc(
+			{
+				"doctype": "File",
+				"file_name": f"child_attach_{frappe.generate_hash(length=8)}.png",
+				"content": content,
+				"is_private": is_private,
+			}
+		).insert(ignore_permissions=True)
+
+	def make_parent_doc(self, **kwargs):
+		return frappe.get_doc({"doctype": self.parent_doctype, "title": "Test", **kwargs}).insert(
+			ignore_permissions=True
+		)
+
+	def test_child_table_attach_field_is_linked_to_parent(self):
+		file = self.make_unattached_file(b"child-link-bytes")
+		self.assertIsNone(file.attached_to_doctype)
+
+		doc = self.make_parent_doc(cards=[{"image": file.file_url}])
+
+		reloaded = frappe.get_doc("File", file.name)
+		self.assertEqual(reloaded.attached_to_doctype, self.parent_doctype)
+		self.assertEqual(reloaded.attached_to_name, doc.name)
+		self.assertEqual(reloaded.attached_to_field, "image")
+
+	def test_child_table_file_permission_follows_parent_permission(self):
+		file = self.make_unattached_file(b"child-perm-bytes")
+		doc = self.make_parent_doc(cards=[{"image": file.file_url}])
+		reloaded = frappe.get_doc("File", file.name)
+
+		frappe.set_user("test4@example.com")
+		self.assertTrue(frappe.has_permission(self.parent_doctype, doc=doc, ptype="read"))
+		self.assertTrue(frappe.has_permission("File", doc=reloaded, ptype="read"))
+
+	def test_batched_attach_does_not_duplicate_already_attached_files(self):
+		file = self.make_unattached_file(b"child-resave-bytes")
+		doc = self.make_parent_doc(cards=[{"image": file.file_url}])
+
+		before_count = frappe.db.count("File", {"file_url": file.file_url})
+		doc.title = "Updated Title"
+		doc.save(ignore_permissions=True)
+		after_count = frappe.db.count("File", {"file_url": file.file_url})
+
+		self.assertEqual(before_count, after_count)
+		reloaded = frappe.get_doc("File", file.name)
+		self.assertEqual(reloaded.attached_to_name, doc.name)
+
+	def test_toggle_is_private_to_public_updates_child_row_not_parent_column(self):
+		file = self.make_unattached_file(b"child-toggle-bytes", is_private=1)
+		doc = self.make_parent_doc(cards=[{"image": file.file_url}])
+
+		attached = frappe.get_doc("File", file.name)
+		old_url = attached.file_url
+
+		attached.is_private = 0
+		attached.save(ignore_permissions=True)
+
+		reloaded_doc = frappe.get_doc(self.parent_doctype, doc.name)
+		reloaded_file = frappe.get_doc("File", file.name)
+		self.assertNotEqual(reloaded_file.file_url, old_url)
+		self.assertEqual(reloaded_doc.cards[0].image, reloaded_file.file_url)
+
+	def test_toggle_public_to_is_private_updates_child_row_not_parent_column(self):
+		file = self.make_unattached_file(b"child-toggle-bytes-reverse", is_private=0)
+		doc = self.make_parent_doc(cards=[{"image": file.file_url}])
+
+		attached = frappe.get_doc("File", file.name)
+		old_url = attached.file_url
+
+		attached.is_private = 1
+		attached.save(ignore_permissions=True)
+
+		reloaded_doc = frappe.get_doc(self.parent_doctype, doc.name)
+		reloaded_file = frappe.get_doc("File", file.name)
+		self.assertNotEqual(reloaded_file.file_url, old_url)
+		self.assertEqual(reloaded_doc.cards[0].image, reloaded_file.file_url)
+
+	def test_toggle_is_private_disambiguates_between_child_tables_sharing_a_fieldname(self):
+		cards_file = self.make_unattached_file(b"cards-image-bytes", is_private=1)
+		photos_file = self.make_unattached_file(b"photos-image-bytes", is_private=1)
+
+		doc = self.make_parent_doc(
+			cards=[{"image": cards_file.file_url}],
+			photos=[{"image": photos_file.file_url}],
+		)
+
+		cards_old_url = cards_file.file_url
+		photos_old_url = photos_file.file_url
+
+		attached_photos_file = frappe.get_doc("File", photos_file.name)
+		attached_photos_file.is_private = 0
+		attached_photos_file.save(ignore_permissions=True)
+
+		reloaded_doc = frappe.get_doc(self.parent_doctype, doc.name)
+		reloaded_photos_file = frappe.get_doc("File", photos_file.name)
+
+		# the toggled file's own row was updated to its new URL ...
+		self.assertNotEqual(reloaded_photos_file.file_url, photos_old_url)
+		self.assertEqual(reloaded_doc.photos[0].image, reloaded_photos_file.file_url)
+
+		# ... and the unrelated "cards" row -- same fieldname, different
+		# table, never toggled -- was left completely untouched.
+		self.assertEqual(reloaded_doc.cards[0].image, cards_old_url)
+		untouched_cards_file = frappe.get_doc("File", cards_file.name)
+		self.assertEqual(untouched_cards_file.file_url, cards_old_url)
+		self.assertEqual(untouched_cards_file.is_private, 1)
+
+	def test_toggle_is_private_fails_closed_when_two_rows_share_the_same_url(self):
+		# row A and row B, same table, both holding the identical file_url string -- but
+		# attached via two *separate* File records, since attached_to_field alone can't tell
+		# rows apart. Only file_a is toggled; row B's own File (file_b) never changes.
+		file_a = self.make_unattached_file(b"row-a-bytes", is_private=1)
+		doc = self.make_parent_doc(cards=[{"image": file_a.file_url}])
+		doc.append("cards", {"image": file_a.file_url})
+		doc.save(ignore_permissions=True)
+
+		shared_url = file_a.file_url
+		file_b = frappe.get_doc(
+			{
+				"doctype": "File",
+				"file_name": f"row_b_{frappe.generate_hash(length=6)}.png",
+				"file_url": shared_url,
+				"content_hash": file_a.content_hash,
+				"file_size": file_a.file_size,
+				"is_private": 1,
+				"attached_to_doctype": self.parent_doctype,
+				"attached_to_name": doc.name,
+				"attached_to_field": "image",
+			}
+		)
+		file_b.flags.copy_from_existing_file = True
+		file_b.insert(ignore_permissions=True)
+
+		attached_file_a = frappe.get_doc("File", file_a.name)
+		attached_file_a.is_private = 0
+		attached_file_a.save(ignore_permissions=True)
+
+		reloaded_file_a = frappe.get_doc("File", file_a.name)
+		self.assertNotEqual(reloaded_file_a.file_url, shared_url)
+
+		reloaded_doc = frappe.get_doc(self.parent_doctype, doc.name)
+		self.assertEqual(reloaded_doc.cards[0].image, shared_url)
+		self.assertEqual(reloaded_doc.cards[1].image, shared_url)
+
+		reloaded_file_b = frappe.get_doc("File", file_b.name)
+		self.assertEqual(reloaded_file_b.file_url, shared_url)
+		self.assertEqual(reloaded_file_b.is_private, 1)
+
+	def test_toggle_is_private_does_not_let_parent_field_capture_child_update(self):
+		file = self.make_unattached_file(b"collision-bytes", is_private=1)
+		old_url = file.file_url
+
+		doc = frappe.get_doc(
+			{
+				"doctype": self.collision_parent_doctype,
+				"title": "Collision Test",
+				"cards": [{"image": file.file_url}],
+			}
+		).insert(ignore_permissions=True)
+
+		attached = frappe.get_doc("File", file.name)
+		self.assertEqual(attached.attached_to_doctype, self.collision_parent_doctype)
+		self.assertEqual(attached.attached_to_field, "image")
+		self.assertIsNone(doc.image)
+
+		attached.is_private = 0
+		attached.save(ignore_permissions=True)
+
+		reloaded_doc = frappe.get_doc(self.collision_parent_doctype, doc.name)
+		reloaded_file = frappe.get_doc("File", file.name)
+
+		self.assertNotEqual(reloaded_file.file_url, old_url)
+		self.assertEqual(reloaded_doc.cards[0].image, reloaded_file.file_url)
+
+		self.assertIsNone(reloaded_doc.image)
+
+	def test_toggle_is_private_updates_both_parent_and_child_when_url_is_shared(self):
+		file = self.make_unattached_file(b"shared-bytes", is_private=1)
+		old_url = file.file_url
+
+		doc = frappe.get_doc(
+			{
+				"doctype": self.collision_parent_doctype,
+				"title": "Shared URL Test",
+				"image": file.file_url,
+				"cards": [{"image": file.file_url}],
+			}
+		).insert(ignore_permissions=True)
+
+		self.assertEqual(doc.image, old_url)
+		self.assertEqual(doc.cards[0].image, old_url)
+
+		attached = frappe.get_doc("File", file.name)
+		attached.is_private = 0
+		attached.save(ignore_permissions=True)
+
+		reloaded_doc = frappe.get_doc(self.collision_parent_doctype, doc.name)
+		reloaded_file = frappe.get_doc("File", file.name)
+
+		self.assertNotEqual(reloaded_file.file_url, old_url)
+		self.assertEqual(reloaded_doc.image, reloaded_file.file_url)
+		self.assertEqual(reloaded_doc.cards[0].image, reloaded_file.file_url)
+
+	def test_top_level_attach_field_still_works(self):
+		file = self.make_unattached_file(b"parent-level-bytes")
+		doc = self.make_parent_doc(parent_image=file.file_url)
+
+		reloaded = frappe.get_doc("File", file.name)
+		self.assertEqual(reloaded.attached_to_doctype, self.parent_doctype)
+		self.assertEqual(reloaded.attached_to_name, doc.name)
+		self.assertEqual(reloaded.attached_to_field, "parent_image")
+
+		reloaded.is_private = 0
+		reloaded.save(ignore_permissions=True)
+
+		doc_reloaded = frappe.get_doc(self.parent_doctype, doc.name)
+		file_reloaded = frappe.get_doc("File", file.name)
+		self.assertEqual(doc_reloaded.parent_image, file_reloaded.file_url)

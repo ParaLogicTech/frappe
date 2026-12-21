@@ -18,6 +18,7 @@ class SystemSettings(Document):
 	from typing import TYPE_CHECKING
 
 	if TYPE_CHECKING:
+		from frappe.core.doctype.has_role.has_role import HasRole
 		from frappe.core.doctype.mcp_access_role.mcp_access_role import MCPAccessRole
 		from frappe.types import DF
 
@@ -105,6 +106,7 @@ class SystemSettings(Document):
 		otp_issuer_name: DF.Data | None
 		otp_sms_template: DF.SmallText | None
 		password_reset_limit: DF.Int
+		public_file_upload_roles: DF.TableMultiSelect[HasRole]
 		rate_limit_email_link_login: DF.Int
 		reset_password_link_expiry_duration: DF.Duration | None
 		reset_password_template: DF.Link | None
@@ -119,7 +121,7 @@ class SystemSettings(Document):
 		submission_queue_timeout: DF.Int
 		sync_in_batch: DF.Check
 		sync_timeout: DF.Int
-		time_format: DF.Literal["HH:mm:ss", "HH:mm"]
+		time_format: DF.Literal["HH:mm:ss", "HH:mm", "hh:mm:ss a", "hh:mm a"]
 		time_zone: DF.Literal[None]
 		two_factor_method: DF.Literal["OTP App", "SMS", "Email"]
 		use_classic_charts: DF.Check
@@ -168,7 +170,7 @@ class SystemSettings(Document):
 		self.validate_otp_sms_template()
 
 		if not self.link_field_results_limit:
-			self.link_field_results_limit = 10
+			self.link_field_results_limit = 20
 
 		if self.link_field_results_limit > 50:
 			self.link_field_results_limit = 50
@@ -221,8 +223,17 @@ class SystemSettings(Document):
 		self.set_defaults()
 		clear_system_settings_cache()
 
+		if self.public_file_upload_roles_changed():
+			# users' boot info says whether they can upload public files
+			frappe.clear_cache()
+
 		if frappe.flags.update_last_reset_password_date:
 			update_last_reset_password_date()
+
+	def public_file_upload_roles_changed(self) -> bool:
+		before = self.get_doc_before_save()
+		old_roles = {d.role for d in before.public_file_upload_roles} if before else set()
+		return old_roles != {d.role for d in self.public_file_upload_roles}
 
 	def set_defaults(self):
 		from frappe.translate import set_default_language

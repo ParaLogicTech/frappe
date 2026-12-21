@@ -202,7 +202,8 @@ class Report(Document):
 
 		start_time = datetime.datetime.now()
 		prepared_report_watcher = None
-		if not self.prepared_report and not self.disable_prepared_report_automation:
+		# fork: reports aren't switched to prepared reports automatically
+		if False and not self.prepared_report and not self.disable_prepared_report_automation:
 			prepared_report_watcher = threading.Timer(
 				interval=threshold,
 				function=enable_prepared_report,

@@ -1949,9 +1949,71 @@ class TestDBSetValue(IntegrationTestCase):
 		cached_doc = frappe.get_cached_doc(self.todo2.doctype, self.todo2.name)
 		self.assertEqual(cached_doc.description, description)
 
+	def test_cleared_value_cache(self):
+		todo = self.todo2
+		todo.reload()
+
+		# init the get_value cache for a single field and a list of fields
+		frappe.db.get_value(todo.doctype, todo.name, "description", cache=True)
+		frappe.db.get_value(todo.doctype, todo.name, ["description", "priority"], cache=True)
+
+		description = f"{todo.description}-edit by `test_cleared_value_cache`"
+		frappe.db.set_value(todo.doctype, todo.name, {"description": description, "priority": "High"})
+		self.assertEqual(frappe.db.get_value(todo.doctype, todo.name, "description", cache=True), description)
+		self.assertEqual(
+			frappe.db.get_value(todo.doctype, todo.name, ["description", "priority"], cache=True),
+			(description, "High"),
+		)
+
+		# db_set writes through set_value
+		todo.db_set("priority", "Low")
+		self.assertEqual(frappe.db.get_value(todo.doctype, todo.name, "priority", cache=True), "Low")
+
 	@classmethod
 	def tearDownClass(cls):
 		frappe.db.rollback()
+
+
+class TestValueCacheInvalidation(IntegrationTestCase):
+	"""Writes clear the `get_value(..., cache=True)` entries they make stale, within the transaction.
+	Uses Note: unlike ToDo, its save doesn't call `db.set_value` (which clears the cache on its own)."""
+
+	def setUp(self):
+		self.note = self.make_note()
+		self.other_note = self.make_note()
+		self.addCleanup(frappe.db.rollback)
+
+	def make_note(self):
+		return frappe.get_doc(doctype="Note", title=frappe.generate_hash(), content="original").insert()
+
+	def get_cached_content(self, note):
+		return frappe.db.get_value("Note", note.name, "content", cache=True)
+
+	def test_save(self):
+		self.get_cached_content(self.note)
+		self.note.content = "saved"
+		self.note.save()
+		self.assertEqual(self.get_cached_content(self.note), "saved")
+
+	def test_delete_doc(self):
+		self.get_cached_content(self.note)
+		frappe.delete_doc("Note", self.note.name)
+		self.assertIsNone(self.get_cached_content(self.note))
+
+	def test_db_delete(self):
+		self.get_cached_content(self.note)
+		frappe.db.delete("Note", {"name": self.note.name})
+		self.assertIsNone(self.get_cached_content(self.note))
+
+	def test_bulk_update(self):
+		self.get_cached_content(self.note)
+		frappe.db.bulk_update("Note", {self.note.name: {"content": "bulk updated"}})
+		self.assertEqual(self.get_cached_content(self.note), "bulk updated")
+
+	def test_clear_cache(self):
+		self.get_cached_content(self.note)
+		frappe.clear_cache()
+		self.assertNotIn(("Note", self.note.name, "content"), frappe.db.value_cache)
 
 
 @run_only_if(db_type_is.POSTGRES)

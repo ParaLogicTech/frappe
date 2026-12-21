@@ -422,6 +422,9 @@ def get_request_header(key, default=None):
 whitelisted: set[Callable] = set()
 guest_methods: set[Callable] = set()
 xss_safe_methods: set[Callable] = set()
+desk_only_methods: set[Callable] = set()
+website_methods: set[Callable] = set()
+_desk_only_apps: dict[str, bool] = {}
 allowed_http_methods_for_whitelisted_func: dict[Callable, list[str]] = {}
 
 
@@ -435,7 +438,9 @@ def _in_request_or_test():
 	return getattr(local, "request", None) or in_test
 
 
-def whitelist(allow_guest=False, xss_safe=False, methods=None, rate_limit=None):
+def whitelist(
+	allow_guest=False, xss_safe=False, methods=None, rate_limit=None, desk_only=False, allow_website=False
+):
 	"""
 	Decorator for whitelisting a function and making it accessible via HTTP.
 	Standard request will be `/api/method/[path.to.method]`
@@ -444,6 +449,8 @@ def whitelist(allow_guest=False, xss_safe=False, methods=None, rate_limit=None):
 	:param methods: Allowed http method to access the method.
 	:param rate_limit: Pass `rate_limit=None` on a guest method that is deliberately not rate limited.
 						To rate limit a method, put `@frappe.rate_limiter.rate_limit` below this decorator.
+	:param desk_only: Refuse website users (logged-in users who aren't System Users).
+	:param allow_website: Allow website users in an app whose hooks set `desk_only_whitelist`.
 
 	Use as:
 
@@ -485,6 +492,12 @@ def whitelist(allow_guest=False, xss_safe=False, methods=None, rate_limit=None):
 			if xss_safe:
 				xss_safe_methods.add(fn)
 
+		if desk_only:
+			desk_only_methods.add(fn)
+
+		if allow_website:
+			website_methods.add(fn)
+
 		return fn
 
 	return innerfn
@@ -503,12 +516,38 @@ def is_whitelisted(method):
 		msg = f"<p>{summary}</p><div>{detail}</div>"
 		throw(msg, PermissionError, title=_("Method Not Allowed"))
 
+	if not is_guest and is_desk_only(method):
+		from frappe.permissions import is_system_user
+
+		if not is_system_user():
+			throw(_("Not permitted"), PermissionError)
+
 	if is_guest and method not in xss_safe_methods:
 		# strictly sanitize form_dict
 		# escapes html characters like <> except for predefined tags like a, b, ul etc.
 		for key, value in form_dict.items():
 			if isinstance(value, str):
 				form_dict[key] = sanitize_html(value)
+
+
+def is_desk_only(method) -> bool:
+	"""Whether website users are refused: the method is `desk_only`, or its app's hooks set `desk_only_whitelist`
+	and it isn't `allow_website` or `allow_guest`."""
+	if method in desk_only_methods:
+		return True
+
+	if method in website_methods or method in guest_methods:
+		return False
+
+	app = method.__module__.split(".", 1)[0]
+	if app not in _desk_only_apps:
+		# Hooks only change with the code, so the answer can be kept for the life of the process
+		try:
+			_desk_only_apps[app] = any(get_hooks("desk_only_whitelist", app_name=app))
+		except ImportError:
+			_desk_only_apps[app] = False
+
+	return _desk_only_apps[app]
 
 
 def read_only():
@@ -1548,27 +1587,29 @@ def logger(
 
 
 def get_desk_link(doctype, name, show_title_with_name=False, open_in_new_tab=False):
-	from urllib.parse import quote
+	"""Link to the document's form. Shows the name, and the title as well when asked (fork: upstream shows the
+	title only)."""
+	from frappe.utils import get_url_to_form
 
-	from frappe.desk.utils import slug
-	from frappe.utils.data import quoted
+	url = get_url_to_form(doctype, name)
 
-	meta = get_meta(doctype)
-	title = get_value(doctype, name, meta.get_title_field())
+	title = name
+	if show_title_with_name:
+		meta = get_meta(doctype)
+		title = get_value(doctype, name, meta.get_title_field())
 
 	target_attr = ' target="_blank"' if open_in_new_tab else ""
 
-	if show_title_with_name and name != title:
-		html = '<a href="/desk/{doctype}/{encoded_name}"{target} style="font-weight: bold;">{doctype_local} {name}: {title_local}</a>'
+	if name != title:
+		html = '<a href="{url}"{target} style="font-weight: bold;">{doctype_local} {name}: {title_local}</a>'
 	else:
-		html = '<a href="/desk/{doctype}/{encoded_name}"{target} style="font-weight: bold;">{doctype_local} {title_local}</a>'
+		html = '<a href="{url}"{target} style="font-weight: bold;">{doctype_local} {name}</a>'
 
 	return html.format(
-		doctype=quoted(slug(doctype)),
 		name=name,
-		encoded_name=quote(cstr(name), safe=""),
 		doctype_local=_(doctype),
 		title_local=_(title),
+		url=url,
 		target=target_attr,
 	)
 

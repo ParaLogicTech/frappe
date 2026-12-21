@@ -260,6 +260,10 @@ class TestPermissionQueries(IntegrationTestCase):
 		).insert()
 		# the rollback drops the script but not the cached map that points to it
 		self.addCleanup(frappe.client_cache.delete_value, "server_script_map")
+		# the class rollback removes the script but not the cached script map, which later logins would read
+		self.addCleanup(
+			frappe.delete_doc, "Server Script", "test_report_permission_query", ignore_permissions=True
+		)
 
 		# Create a ToDo custom report with test user
 		frappe.set_user("test@example.com")

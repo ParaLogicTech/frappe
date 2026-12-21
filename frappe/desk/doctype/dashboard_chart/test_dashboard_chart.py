@@ -320,13 +320,18 @@ class TestDashboardChart(IntegrationTestCase):
 			timeseries=1,
 		).insert()
 
-		with patch.object(frappe.utils.data, "get_user_date_format", return_value="dd.mm.yyyy"):
-			result = get(chart_name="Test Dashboard Chart Date Label")
-			self.assertEqual(sorted(result.get("labels")), sorted(["05.01.2019", "12.01.2019", "19.01.2019"]))
+		with patch.object(frappe.utils.data, "get_first_day_of_the_week", return_value="Sunday"):
+			with patch.object(frappe.utils.data, "get_user_date_format", return_value="dd.mm.yyyy"):
+				result = get(chart_name="Test Dashboard Chart Date Label")
+				self.assertEqual(
+					sorted(result.get("labels")), sorted(["05.01.2019", "12.01.2019", "19.01.2019"])
+				)
 
-		with patch.object(frappe.utils.data, "get_user_date_format", return_value="mm-dd-yyyy"):
-			result = get(chart_name="Test Dashboard Chart Date Label")
-			self.assertEqual(sorted(result.get("labels")), sorted(["01-19-2019", "01-05-2019", "01-12-2019"]))
+			with patch.object(frappe.utils.data, "get_user_date_format", return_value="mm-dd-yyyy"):
+				result = get(chart_name="Test Dashboard Chart Date Label")
+				self.assertEqual(
+					sorted(result.get("labels")), sorted(["01-19-2019", "01-05-2019", "01-12-2019"])
+				)
 
 	def test_chart_returns_data_when_last_synced_on_write_deadlocks(self):
 		chart_name = "Test Dashboard Chart Sync Conflict"

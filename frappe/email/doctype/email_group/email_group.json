@@ -13,6 +13,7 @@
   "title",
   "total_subscribers",
   "sign_up_and_confirmation_section",
+  "require_email_verification",
   "confirmation_email_template",
   "welcome_email_template",
   "welcome_url",
@@ -36,6 +37,7 @@
    "read_only": 1
   },
   {
+   "depends_on": "require_email_verification",
    "fieldname": "confirmation_email_template",
    "fieldtype": "Link",
    "label": "Confirmation Email Template",
@@ -46,6 +48,12 @@
    "fieldtype": "Link",
    "label": "Welcome Email Template",
    "options": "Email Template"
+  },
+  {
+   "default": "0",
+   "fieldname": "require_email_verification",
+   "fieldtype": "Check",
+   "label": "Require Email Verification"
   },
   {
    "fieldname": "sign_up_and_confirmation_section",
@@ -76,7 +84,7 @@
    "link_fieldname": "email_group"
   }
  ],
- "modified": "2024-09-25 15:24:37.576084",
+ "modified": "2026-12-21 16:35:18.000000",
  "modified_by": "Administrator",
  "module": "Email",
  "name": "Email Group",

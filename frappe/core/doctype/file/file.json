@@ -9,6 +9,7 @@
  "engine": "InnoDB",
  "field_order": [
   "file_name",
+  "original_file_name",
   "is_private",
   "column_break_7jmm",
   "file_type",
@@ -37,7 +38,7 @@
   {
    "fieldname": "file_name",
    "fieldtype": "Data",
-   "in_global_search": 1,
+   "in_standard_filter": 1,
    "label": "File Name",
    "oldfieldname": "file_name",
    "oldfieldtype": "Data",
@@ -48,6 +49,7 @@
    "depends_on": "eval:!doc.is_folder",
    "fieldname": "is_private",
    "fieldtype": "Check",
+   "in_standard_filter": 1,
    "label": "Is Private"
   },
   {
@@ -96,6 +98,7 @@
    "depends_on": "eval:!doc.is_folder",
    "fieldname": "file_url",
    "fieldtype": "Code",
+   "in_standard_filter": 1,
    "label": "File URL",
    "read_only": 1
   },
@@ -141,6 +144,7 @@
   {
    "fieldname": "attached_to_name",
    "fieldtype": "Data",
+   "in_standard_filter": 1,
    "label": "Attached To Name",
    "read_only": 1
   },
@@ -160,7 +164,8 @@
    "fieldname": "content_hash",
    "fieldtype": "Data",
    "label": "Content Hash",
-   "read_only": 1
+   "read_only": 1,
+   "search_index": 1
   },
   {
    "default": "0",
@@ -174,6 +179,14 @@
    "fieldname": "uploaded_to_google_drive",
    "fieldtype": "Check",
    "label": "Uploaded To Google Drive",
+   "read_only": 1
+  },
+  {
+   "fieldname": "original_file_name",
+   "fieldtype": "Data",
+   "label": "Original File Name",
+   "oldfieldname": "file_name",
+   "oldfieldtype": "Data",
    "read_only": 1
   },
   {
@@ -193,7 +206,7 @@
  "icon": "file",
  "idx": 1,
  "links": [],
- "modified": "2026-04-15 19:56:45.317786",
+ "modified": "2026-12-21 16:35:18.000000",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "File",

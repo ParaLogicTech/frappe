@@ -101,10 +101,10 @@
    "label": "Pull from Google Calendar"
   },
   {
-    "default": "0",
-    "fieldname": "sync_as_public",
-    "fieldtype": "Check",
-    "label": "Sync events from Google as public"
+   "default": "0",
+   "fieldname": "sync_as_public",
+   "fieldtype": "Check",
+   "label": "Sync events from Google as public"
   },
   {
    "fieldname": "cb_01",

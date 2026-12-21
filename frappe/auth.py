@@ -408,11 +408,19 @@ class CookieManager:
 		expires=None,
 		secure=False,
 		httponly=False,
-		samesite="Lax",
+		samesite=None,
 		max_age=None,
 		deduplicate=False,
 	):
 		request = getattr(frappe.local, "request", None)
+		if not samesite:
+			samesite = frappe.conf.get("default_cookie_samesite") or "Lax"
+			if samesite not in ("Lax", "None", "Strict"):
+				samesite = "Lax"
+
+			if samesite == "None" and (request is None or request.scheme != "https"):
+				samesite = "Lax"
+
 		if not secure and request is not None:
 			secure = request.scheme == "https"
 		if (
