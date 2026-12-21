@@ -2,10 +2,6 @@
 // MIT License. See license.txt
 
 frappe.ui.form.on("DocType", {
-	setup: function (frm) {
-		frm.page.toggle_sidebar(false);
-	},
-
 	onload: function (frm) {
 		if (frm.is_new()) {
 			frm.set_value("allow_auto_repeat", 0);

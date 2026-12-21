@@ -2208,7 +2208,8 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 	}
 
 	get_data_for_csv(include_indentation) {
-		const rows = this.datatable.bodyRenderer.visibleRows;
+		// fork: a copy, so each export doesn't add another total row to the datatable's own rows
+		const rows = [...this.datatable.bodyRenderer.visibleRows];
 		if (this.raw_data.add_total_row) {
 			rows.push(this.datatable.bodyRenderer.getTotalRow());
 		}

@@ -230,8 +230,6 @@
    "options": "DocField"
   },
   {
-   "collapsible": 1,
-   "collapsible_depends_on": "eval:true",
    "fieldname": "sb1",
    "fieldtype": "Tab Break",
    "label": "Naming"
@@ -435,7 +433,6 @@
   },
   {
    "collapsible": 1,
-   "collapsible_depends_on": "eval:true",
    "depends_on": "eval:doc.custom===0 && !doc.istable",
    "fieldname": "web_view",
    "fieldtype": "Tab Break",
@@ -509,7 +506,7 @@
   },
   {
    "collapsible": 1,
-   "collapsible_depends_on": "eval:true",
+   "collapsible_depends_on": "actions",
    "depends_on": "eval:!doc.istable",
    "fieldname": "actions_section",
    "fieldtype": "Tab Break",
@@ -523,7 +520,7 @@
   },
   {
    "collapsible": 1,
-   "collapsible_depends_on": "eval:true",
+   "collapsible_depends_on": "links",
    "depends_on": "eval:!doc.istable",
    "fieldname": "links_section",
    "fieldtype": "Tab Break",
@@ -610,7 +607,6 @@
   },
   {
    "collapsible": 1,
-   "collapsible_depends_on": "eval:true",
    "depends_on": "eval:!doc.istable",
    "fieldname": "document_states_section",
    "fieldtype": "Tab Break",
@@ -719,7 +715,6 @@
    "fieldtype": "Column Break"
   },
   {
-   "collapsible": 1,
    "fieldname": "fields_tab",
    "fieldtype": "Tab Break",
    "label": "Fields"

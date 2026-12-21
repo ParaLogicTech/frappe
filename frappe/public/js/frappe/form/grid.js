@@ -451,13 +451,8 @@ export default class Grid {
 		}
 
 		const has_checked = this._any_rows_checked();
-		// fork: no Delete on a read-only grid, and it says how many rows go
+		// fork: no Delete on a read-only grid
 		this.remove_rows_button.toggleClass("hidden", !(has_checked && this.is_editable()));
-		const num_selected_rows = this.get_selected_children().length;
-		this.set_button_label(
-			this.remove_rows_button,
-			num_selected_rows <= 1 ? __("Delete") : __("Delete ({0} rows)", [num_selected_rows])
-		);
 		this.duplicate_rows_button.toggleClass(
 			"hidden",
 			!has_checked || this.cannot_add_rows || (this.df && this.df.cannot_add_rows)
