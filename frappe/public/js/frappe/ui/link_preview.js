@@ -59,7 +59,7 @@ frappe.ui.LinkPreview = class {
 					return;
 				}
 				this.show_popover(e);
-			}, 1000);
+			}, 500);
 		}
 	}
 
@@ -91,7 +91,7 @@ frappe.ui.LinkPreview = class {
 	show_popover(e) {
 		this.default_timeout = setTimeout(() => {
 			this.clear_all_popovers();
-		}, 10000);
+		}, 30000);
 
 		if (!this.is_link) {
 			var left = e.pageX;
@@ -229,7 +229,7 @@ frappe.ui.LinkPreview = class {
 		Object.keys(preview_data).forEach((key) => {
 			if (!["preview_image", "preview_title", "name"].includes(key)) {
 				let value = frappe.ellipsis(preview_data[key], 280);
-				let label = key;
+				let label = __(key);
 				content_html += `
 					<div class="preview-field">
 						<div class="preview-label text-muted">${__(label)}</div>

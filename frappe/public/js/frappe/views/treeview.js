@@ -34,7 +34,10 @@ frappe.views.TreeFactory = class TreeFactory extends frappe.views.Factory {
 		 */
 		let route = frappe.get_route();
 		let treeview = frappe.views.trees[route[1]];
-		if (treeview && treeview.tree) {
+		// fork: rebuilt when its records changed meanwhile (setup_realtime_updates)
+		if (treeview?._needs_refresh) {
+			treeview.make_tree();
+		} else if (treeview && treeview.tree) {
 			cur_tree = treeview.tree;
 			if (treeview.scroll_position) {
 				frappe.utils.scroll_to(treeview.scroll_position, false, 0, $(".main-section"));
@@ -87,9 +90,6 @@ frappe.views.TreeView = class TreeView {
 		this.make_page();
 		this.make_filters();
 		this.root_value = null;
-		if (me.opts.get_tree_root) {
-			this.get_root();
-		}
 
 		this.onload();
 
@@ -98,6 +98,13 @@ frappe.views.TreeView = class TreeView {
 		}
 
 		this.set_primary_action();
+		this.setup_realtime_updates();
+
+		if (me.opts.get_tree_root) {
+			this.get_root();
+		} else {
+			this.make_tree();
+		}
 	}
 	get_permissions() {
 		this.can_read = frappe.model.can_read(this.doctype);
@@ -243,6 +250,12 @@ frappe.views.TreeView = class TreeView {
 				filter.default = frappe.route_options[filter.fieldname];
 			}
 
+			me.args[filter.fieldname] = filter.default;
+			if (me.args[filter.fieldname]) {
+				me.root_label = me.args[filter.fieldname];
+				me.set_title();
+			}
+
 			if (!filter.disable_onchange) {
 				filter.change = function () {
 					filter.onchange && filter.onchange();
@@ -369,6 +382,7 @@ frappe.views.TreeView = class TreeView {
 					.filter((node) => node.expanded && !node.is_root)
 					.map((node) => node.label)
 			: [];
+		this._needs_refresh = false;
 
 		$(this.parent).find(".tree").remove();
 		this.$tree_empty_state && this.$tree_empty_state.remove();
@@ -728,18 +742,27 @@ frappe.views.TreeView = class TreeView {
 			fields: me.fields,
 		});
 
-		var args = $.extend({}, me.args);
-		args["parent_" + me.doctype.toLowerCase().replace(/ /g, "_").replace(/-/g, "_")] =
-			me.args["parent"];
+		let parent_field =
+			me.opts.meta.nsm_parent_field ||
+			"parent_" + me.doctype.toLowerCase().replace(/ /g, "_").replace(/-/g, "_");
+		let parent = node?.data?.value || me.args["parent"];
+
+		let args = $.extend({}, me.args);
+		args[parent_field] = parent;
 
 		d.set_value("is_group", 0);
+
+		var add_child_args = me.opts.get_add_child_args && me.opts.get_add_child_args(node);
+		if (!add_child_args) {
+			add_child_args = {};
+		}
+		args = $.extend(add_child_args, args);
 		d.set_values(args);
 
 		// create
 		d.set_primary_action(__("Create New"), function (v) {
 			var btn = this;
 
-			v.parent = node.label;
 			v.doctype = me.doctype;
 
 			if (node.is_root) {
@@ -915,5 +938,22 @@ frappe.views.TreeView = class TreeView {
 				me.page.add_menu_item(menu_item["label"], menu_item["action"]);
 			}
 		});
+	}
+
+	setup_realtime_updates() {
+		if (this.realtime_events_setup) {
+			return;
+		}
+
+		this._needs_refresh = false;
+		frappe.realtime.doctype_subscribe(this.doctype);
+		frappe.realtime.on("list_update", (data) => {
+			if (data?.doctype !== this.doctype) {
+				return;
+			}
+
+			this._needs_refresh = true;
+		});
+		this.realtime_events_setup = true;
 	}
 };

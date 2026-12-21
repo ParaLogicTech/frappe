@@ -5,6 +5,7 @@ import datetime
 import json
 import os
 import re
+from collections import OrderedDict
 from datetime import timedelta
 from html import unescape
 from typing import TYPE_CHECKING, Any
@@ -126,6 +127,7 @@ def generate_report_result(
 	custom_columns=None,
 	is_tree=False,
 	parent_field=None,
+	with_total_row=True,
 ):
 	user = user or frappe.session.user
 	filters = filters or []
@@ -178,7 +180,7 @@ def generate_report_result(
 	if result:
 		result = get_filtered_data(report.ref_doctype, columns, result, user)
 
-	has_total_row = cint(report.add_total_row) and result and not skip_total_row
+	has_total_row = cint(report.add_total_row) and result and not skip_total_row and with_total_row
 
 	if has_total_row:
 		result = add_total_row(result, columns, is_tree=is_tree, parent_field=parent_field)
@@ -306,6 +308,7 @@ def _run(
 	parent_field: str | None = None,
 	are_default_filters: bool = True,
 	js_filters: str | list | None = None,
+	with_total_row: bool = True,
 ) -> dict:
 	if not user:
 		user = frappe.session.user
@@ -345,8 +348,18 @@ def _run(
 				dn = ""
 			result = get_prepared_report_result(report, filters, dn, user)
 		else:
-			result = generate_report_result(report, filters, user, custom_columns, is_tree, parent_field)
+			result = generate_report_result(
+				report,
+				filters,
+				user,
+				custom_columns,
+				is_tree,
+				parent_field,
+				with_total_row=sbool(with_total_row),
+			)
 			add_data_to_monitor(report=report.reference_report or report.name)
+	except frappe.ValidationError:
+		raise
 	except Exception:
 		frappe.log_error("Report execution failed for: {}".format(report_name))
 		raise
@@ -524,18 +537,30 @@ def _export_query(form_params, csv_params, populate_response=True):
 	visible_idx = form_params.visible_idx or []  # excluding total row idx
 	ignore_visible_idx = sbool(form_params.get("ignore_visible_idx"))
 	include_hidden_columns = form_params.include_hidden_columns
+	# fork: the rows and columns on screen (grouped, client-side computed) are exported as they are
+	report_data = frappe.parse_json(form_params.report_data or "null")
 
 	if isinstance(visible_idx, str):
 		visible_idx = json.loads(visible_idx)
 
-	data = run(
-		report_name,
-		form_params.filters,
-		custom_columns=custom_columns,
-		are_default_filters=False,
-	)
+	if report_data is not None:
+		data = frappe._dict(
+			columns=frappe.parse_json(form_params.visible_columns or "[]"),
+			result=report_data,
+			add_total_row=cint(form_params.add_total_row),
+		)
+		visible_idx = []
+	else:
+		data = run(
+			report_name,
+			form_params.filters,
+			custom_columns=custom_columns,
+			are_default_filters=False,
+		)
 
-	data = frappe._dict(data)
+		data = frappe._dict(data)
+		if data.result:
+			data.result = flatten_grouped_report_data(data.result)
 
 	data.report_name = report_name
 	data.filters = form_params.filters
@@ -588,6 +613,7 @@ def _export_query(form_params, csv_params, populate_response=True):
 			report_name,
 			column_widths=column_widths,
 			styles=styles,
+			freeze_rows=len(xlsx_data) - len(data.result),
 		).getvalue()
 	else:
 		frappe.throw(
@@ -619,7 +645,9 @@ def valid_report_name(report_name, suffix):
 
 
 def format_fields(data: frappe._dict, file_format_type: str | None = None) -> None:
-	stringify_dates = file_format_type != "Excel"
+	# CSV keeps raw ISO dates, which spreadsheets read as dates in any locale and imports parse unambiguously,
+	# instead of the system date format. Excel already keeps real date cells.
+	stringify_dates = False
 
 	for i, col in enumerate(data.columns):
 		if col.get("fieldtype") == "Duration":
@@ -628,12 +656,6 @@ def format_fields(data: frappe._dict, file_format_type: str | None = None) -> No
 				val = row.get(index) if isinstance(row, dict) else row[index]
 				if val:
 					row[index] = format_duration(val)
-		elif col.get("fieldtype") == "Currency" and col.get("precision"):
-			for row in data.result:
-				index = col.get("fieldname") if isinstance(row, dict) else i
-				val = row.get(index) if isinstance(row, dict) else row[index]
-				if val:
-					row[index] = round(val, col.get("precision"))
 		elif col.get("fieldtype") == "Date" and stringify_dates:
 			for row in data.result:
 				index = col.get("fieldname") if isinstance(row, dict) else i
@@ -770,8 +792,8 @@ def build_xlsx_data(
 
 		column_data.append(_(column.get("label")))
 		column_width = cint(column.get("width", 0))
-		# to convert into scale accepted by xlsxwriter
-		column_width /= 10
+		# to convert into scale accepted by xlsxwriter (fork: 8, as 10 cut off values)
+		column_width /= 8
 		column_widths.append(column_width)
 
 	result.append(column_data)
@@ -876,6 +898,9 @@ def add_total_row(
 		for row in result:
 			# Skip if column index is out of bounds for list/tuple rows
 			if not is_row_dict and col_idx >= len(row):
+				continue
+
+			if is_row_dict and row.get("_excludeFromTotal"):
 				continue
 
 			cell = row.get(fieldname) if is_row_dict else row[col_idx]
@@ -1090,6 +1115,8 @@ def has_match(
 					# case handled above
 					if dt == "User" and columns_dict[idx] == columns_dict.get("owner"):
 						continue
+					if columns_dict[idx].get("ignore_user_permissions"):
+						continue
 
 					cell_value = None
 					if isinstance(row, dict):
@@ -1275,3 +1302,216 @@ def translate_report_data(data, total_row: bool):
 			if isinstance(value, str):
 				d[field] = _(value)
 	return data
+
+
+def group_report_data(
+	rows_to_group,
+	group_by,
+	group_by_labels=None,
+	total_fields=None,
+	totals_only=False,
+	calculate_totals=None,
+	postprocess_group=None,
+	starting_level=1,
+):
+	return _group_report_data(
+		rows_to_group=rows_to_group,
+		group_by=group_by,
+		group_by_labels=group_by_labels,
+		total_fields=total_fields,
+		totals_only=totals_only,
+		calculate_totals=calculate_totals,
+		postprocess_group=postprocess_group,
+		level=cint(starting_level),
+	)
+
+
+def _group_report_data(
+	rows_to_group,
+	group_by,
+	group_by_labels=None,
+	total_fields=None,
+	totals_only=False,
+	calculate_totals=None,
+	postprocess_group=None,
+	parent_grouped_by=None,
+	level=1,
+	level_idx=None,
+):
+	def get_grouped_by_map(group):
+		res = parent_grouped_by.copy()
+		if isinstance(group_field, (list, tuple)):
+			for i, f in enumerate(group_field):
+				res[f] = group[i]
+		else:
+			res[group_field] = group
+		return res
+
+	def set_group_idx(_rows):
+		for i, d in enumerate(_rows):
+			level_idx[level] = i + 1
+			d["_level_idx"] = level_idx[level]
+			d["_group_idx"] = get_group_idx()
+
+	def get_group_idx():
+		if level < 1:
+			return ""
+
+		group_idx = []
+		for l in range(level):
+			group_idx.append(str(level_idx[l + 1]))
+
+		group_idx_str = ".".join(group_idx)
+		return group_idx_str
+
+	# Initialize level
+	level = cint(level)
+	if not level_idx:
+		level_idx = {}
+
+	level_idx[level] = 0
+
+	# Break condition
+	if not group_by and group_by is not None:
+		set_group_idx(rows_to_group)
+		return rows_to_group
+
+	# Intialize grouping
+	if not isinstance(group_by, list):
+		group_by = [group_by]
+	if not group_by_labels:
+		group_by_labels = {}
+	if not parent_grouped_by:
+		parent_grouped_by = OrderedDict()
+
+	group_field = group_by[0] or ""
+	group_label = (
+		group_by_labels.get(group_field)
+		if group_by_labels.get(group_field)
+		else frappe.unscrub(cstr(group_field))
+	)
+	group_rows = OrderedDict()
+	group_totals = OrderedDict()
+
+	# Create group dictionaries
+	for row in rows_to_group:
+		if not group_field:
+			group_value = ""
+		elif isinstance(group_field, (list, tuple)):
+			group_value = tuple(map(lambda f: row.get(f), group_field))
+		else:
+			group_value = row.get(group_field)
+
+		group_rows.setdefault(group_value, []).append(row)
+
+		# Calculate totals if total fields provided
+		if total_fields:
+			group_totals.setdefault(group_value, {})
+			for total_field in total_fields:
+				group_totals[group_value].setdefault(total_field, 0)
+				group_totals[group_value][total_field] += flt(row.get(total_field))
+
+	# Call User Provided calculate_totals
+	if calculate_totals and callable(calculate_totals):
+		for group_value in group_rows.keys():
+			grouped_by_map = get_grouped_by_map(group_value)
+			group_totals[group_value] = calculate_totals(
+				group_rows[group_value], group_field, group_value, grouped_by_map
+			)
+
+	# Group totals only break condition
+	if totals_only and len(group_by) == 1:
+		out = list(group_totals.values())
+		set_group_idx(out)
+		return out
+
+	out = []
+
+	# Create group objects and recurse
+	for group_value, rows in group_rows.items():
+		level_idx[level] += 1
+
+		grouped_by_map = get_grouped_by_map(group_value)
+		group_object = frappe._dict(
+			{
+				"_isGroup": 1,
+				"_level_idx": level_idx[level],
+				"_group_idx": get_group_idx(),
+				"group_field": group_field,
+				"group_label": group_label,
+				"group_value": group_value,
+				"rows": _group_report_data(
+					rows_to_group=rows,
+					group_by=group_by[1:],
+					group_by_labels=group_by_labels,
+					totals_only=totals_only,
+					total_fields=total_fields,
+					calculate_totals=calculate_totals,
+					postprocess_group=postprocess_group,
+					parent_grouped_by=grouped_by_map,
+					level=level + 1,
+					level_idx=level_idx,
+				),
+			}
+		)
+
+		for f, g in grouped_by_map.items():
+			if f not in group_object and f is not None:
+				group_object[f] = g
+
+		if group_totals.get(group_value):
+			group_total_row = group_totals.get(group_value)
+			group_total_row["_bold"] = 1
+			group_total_row["_group_idx"] = group_object["_group_idx"]
+			group_total_row["_level_idx"] = group_object["_level_idx"]
+			group_object["totals"] = group_total_row
+
+		if postprocess_group and callable(postprocess_group):
+			postprocess_group(group_object, grouped_by_map)
+
+		if group_object.totals:
+			group_object.totals["_isGroupTotal"] = 1
+
+		if group_object.rows or group_object.totals:
+			out.append(group_object)
+
+	return out
+
+
+def flatten_grouped_report_data(data, result=None, current_indent=None):
+	if result is None:
+		result = []
+
+	for obj in data:
+		if isinstance(obj, dict) and obj.get("_isGroup"):
+			if obj.get("totals"):
+				obj["totals"]["indent"] = obj["totals"].get("indent") or current_indent or 0
+				current_indent = obj["totals"]["indent"]
+
+				result.append(obj.get("totals"))
+
+			if obj.get("rows"):
+				flatten_grouped_report_data(
+					obj.get("rows"), result=result, current_indent=(current_indent or 0) + 1
+				)
+		else:
+			if current_indent is not None:
+				obj["indent"] = current_indent + 1
+
+			result.append(obj)
+
+	return result
+
+
+def hide_columns_if_filtered(columns, filters):
+	def condition(col):
+		if col.get("hide_if_filtered"):
+			filter_value = filters.get(col.get("filter_fieldname") or col["fieldname"])
+			if filter_value:
+				if isinstance(filter_value, list):
+					return len(filter_value) == 1
+				else:
+					return True
+		return False
+
+	return [c for c in columns if not condition(c)]

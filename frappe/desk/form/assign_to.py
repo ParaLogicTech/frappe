@@ -106,6 +106,8 @@ def _add(args=None, *, ignore_permissions=False, validate_assignees=False):
 					"reference_type": args["doctype"],
 					"reference_name": str(args["name"]),
 					"description": args.get("description"),
+					# fork: the assign dialog's Title (ToDo.set_title falls back to the description)
+					"title": args.get("title"),
 					"priority": args.get("priority", "Medium"),
 					"status": "Open",
 					"date": args.get("date", nowdate()),

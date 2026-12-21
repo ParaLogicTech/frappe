@@ -234,6 +234,8 @@ frappe.views.ReportPrintView = class ReportPrintView {
 	}
 
 	default_letter_head() {
+		// fork: a report's "no_letterhead" filter prints without one
+		if (this.report.get_filter_value("no_letterhead", false)) return "";
 		const company = frappe.defaults.get_default("company");
 		return (
 			this.report.report_doc.letter_head ||
@@ -251,9 +253,10 @@ frappe.views.ReportPrintView = class ReportPrintView {
 		return {
 			...locals[":Print Settings"]?.["Print Settings"],
 			print_format,
+			// fork: a report's "orientation" filter sets the default
 			orientation: this.orientation_set_by_user
 				? this.orientation_field.get_value()
-				: "Landscape",
+				: this.report.get_filter_value("orientation", false) || "Landscape",
 			with_letter_head: letter_head ? 1 : 0,
 			letter_head_name: letter_head || null,
 			letter_head: letter_head ? frappe.boot.letter_heads?.[letter_head] : null,

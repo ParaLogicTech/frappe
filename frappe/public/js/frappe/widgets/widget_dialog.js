@@ -18,6 +18,7 @@ class WidgetDialog {
 		this.dialog = new frappe.ui.Dialog({
 			title: this.get_title(),
 			fields: this.get_fields(),
+			size: "extra-large",
 			primary_action: (data) => {
 				data = this.process_data(data);
 				this.validate_duplicate_label(data);
@@ -337,6 +338,7 @@ class CardDialog extends WidgetDialog {
 
 	get_fields() {
 		let me = this;
+		let links = me.values ? JSON.parse(me.values.links) : [];
 		return [
 			{
 				fieldtype: "Data",
@@ -354,9 +356,9 @@ class CardDialog extends WidgetDialog {
 				fieldtype: "Table",
 				label: __("Card Links"),
 				editable_grid: 1,
-				data: me.values ? JSON.parse(me.values.links) : [],
+				data: links,
 				get_data: () => {
-					return me.values ? JSON.parse(me.values.links) : [];
+					return links;
 				},
 				fields: [
 					{
@@ -426,12 +428,14 @@ class CardDialog extends WidgetDialog {
 						fieldname: "onboard",
 						fieldtype: "Check",
 						label: __("Onboard"),
+						in_list_view: 1,
 					},
 					{
 						default: "0",
 						fieldname: "is_query_report",
 						fieldtype: "Check",
 						label: __("Is Query Report"),
+						in_list_view: 1,
 					},
 				],
 			},
@@ -533,7 +537,7 @@ class ShortcutDialog extends WidgetDialog {
 							}
 
 							const views = ["List", "Report Builder", "Dashboard", "New"];
-							if (meta.is_tree === 1) views.push("Tree");
+							if (meta.is_tree) views.push("Tree");
 							if (meta.image_field) views.push("Image");
 							if (frappe.boot.calendars.includes(doctype)) views.push("Calendar");
 
@@ -545,6 +549,7 @@ class ShortcutDialog extends WidgetDialog {
 							if (response?.message?.name) views.push("Kanban");
 
 							this.dialog.set_df_property("doc_view", "options", views.join("\n"));
+							this.dialog.refresh();
 						});
 					} else {
 						this.hide_filters();

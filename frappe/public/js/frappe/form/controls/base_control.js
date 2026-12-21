@@ -104,6 +104,7 @@ frappe.ui.form.Control = class BaseControl {
 			(this.grid || (this.layout && this.layout.grid && !cint(this.df.allow_on_submit)))
 		) {
 			var grid = this.grid || this.layout.grid;
+			grid.set_display_status();
 			if (grid.display_status == "Read") {
 				status = "Read";
 				if (explain) console.log("By Parent Grid Read-only: Read");
@@ -200,6 +201,8 @@ frappe.ui.form.Control = class BaseControl {
 	get_model_value() {
 		if (this.doc) {
 			return this.doc[this.df.fieldname];
+		} else {
+			return this.value;
 		}
 	}
 	get_parsed_value(value) {
@@ -288,7 +291,9 @@ frappe.ui.form.Control = class BaseControl {
 			if (this.doc) {
 				this.doc[this.df.fieldname] = value;
 			}
+			this.last_value = value;
 			this.set_input(value);
+			this.grid?.set_value(this.df.fieldname, value, this.doc);
 			return Promise.resolve();
 		}
 	}

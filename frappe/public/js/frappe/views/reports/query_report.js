@@ -1,6 +1,6 @@
 // Copyright (c) 2018, Frappe Technologies Pvt. Ltd. and Contributors
 // MIT License. See license.txt
-import DataTable from "frappe-datatable";
+import DataTable from "@paralogic/frappe-datatable";
 
 // Expose DataTable globally to allow customizations.
 window.DataTable = DataTable;
@@ -75,13 +75,18 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 		if (this.prepared_report_name) {
 			query_params.append("prepared_report_name", this.prepared_report_name);
 		} else {
-			Object.entries(this.get_filter_values()).map(([field, value], _idx) => {
+			// fork: hidden and read-only filters stay out of the URL; a cleared filter that has a
+			// default stays in, so reloading doesn't bring the default back
+			Object.entries(this.get_filter_values(false, true)).map(([field, value], _idx) => {
+				const df = this.get_filter(field, false)?.df;
+				if (df?.hidden || df?.read_only) return "";
+				if (!value && !(df?.default && cstr(df.default) != cstr(value))) return "";
 				// multiselects
 				if (Array.isArray(value)) {
 					if (!value.length) return "";
 					value = JSON.stringify(value);
 				}
-				query_params.append(field, value);
+				query_params.append(field, cstr(value));
 			});
 		}
 		let full_url = window.location.href.replace(window.location.search, "");
@@ -654,11 +659,11 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 					this.previous_filters = current_filters;
 					setTimeout(() => (this.previous_filters = null), 10000);
 
-					if (f.on_change) {
-						f.on_change(this);
-					} else if (!this._no_refresh) {
-						this.refresh(true);
-					}
+					// fork: the report refreshes after a filter's own on_change too
+					return frappe.run_serially([
+						() => f.on_change && f.on_change(this),
+						() => !this._no_refresh && this.refresh(true),
+					]);
 				};
 
 				f = Object.assign(f, df);
@@ -766,18 +771,23 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 			const filters_to_set = this.filters.filter((f) => fields.includes(f.df.fieldname));
 			this.prepared_report_name = route_options.prepared_report_name;
 
-			const promises = filters_to_set.map((f) => {
-				return async () => {
-					let value = route_options[f.df.fieldname];
-					if (typeof value === "string" && value[0] === "[") {
-						// multiselect array
-						value = JSON.parse(value);
-					}
-					await f.set_value(value);
-				};
-			});
+			// fork: no refresh per filter while the route's filters are set
+			const promises = [() => (this._no_refresh = true)];
+			promises.push(
+				...filters_to_set.map((f) => {
+					return async () => {
+						let value = route_options[f.df.fieldname];
+						if (typeof value === "string" && value[0] === "[") {
+							// multiselect array
+							value = JSON.parse(value);
+						}
+						await f.set_value(value);
+					};
+				})
+			);
 			promises.push(() => {
 				frappe.route_options = null;
+				this._no_refresh = false;
 			});
 
 			this.ignore_prepared_report = route_options["ignore_prepared_report"] || false;
@@ -1182,7 +1192,9 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 		this.custom_columns = [];
 		this.data = this.prepare_data(data.result);
 		this.linked_doctypes = this.get_linked_doctypes();
-		this.tree_report = this.data.some((d) => "indent" in d);
+		this.tree_report =
+			this.data.some((d) => "indent" in d) ||
+			this.data.some((d) => "_isGroup" in d && "totals" in d);
 	}
 
 	render_datatable() {
@@ -1236,6 +1248,7 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 				hooks: {
 					columnTotal: frappe.utils.report_column_total,
 				},
+				getEditor: this.get_editing_object.bind(this),
 			};
 
 			if (this.report_settings.get_datatable_options) {
@@ -1314,7 +1327,7 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 							fieldtype: options.fieldtype,
 							options: options.options,
 						},
-						options.options,
+						{ only_value: 1 },
 						options
 					),
 			};
@@ -1323,7 +1336,7 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 			shortenYAxisNumbers: 1,
 			numberFormatter: frappe.utils.format_chart_axis_number,
 		};
-		options.height = 280;
+		options.height = options.type == "percentage" ? 200 : 280;
 		return options;
 	}
 
@@ -1502,7 +1515,7 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 		return columns.map((column) => {
 			column = frappe.report_utils.prepare_field_from_column(column);
 
-			const format_cell = (value, row, column, data) => {
+			const format_cell = (value, row, column, data, options) => {
 				if (column.isHeader && !data && this.data) {
 					// totalRow doesn't have a data object
 					// proxy it using the first data object
@@ -1523,12 +1536,15 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 						data = this.data[0];
 					}
 				}
-				return frappe.format(
-					value,
-					column,
+				options = Object.assign(
 					{ for_print: false, always_show_decimals: true },
-					data
+					options || {}
 				);
+				// fork: rows with _bold (e.g. group totals) are bold
+				if (data && data._bold) {
+					options.css = Object.assign({}, options.css, { "font-weight": "bold" });
+				}
+				return frappe.format(value, column, options, data);
 			};
 
 			let compareFn = null;
@@ -1543,6 +1559,10 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 				};
 			}
 
+			if (this.report_settings.prepare_column) {
+				this.report_settings.prepare_column.call(this, column);
+			}
+
 			return Object.assign(column, {
 				id: column.fieldname,
 				// The column label should have already been translated in the
@@ -1551,7 +1571,7 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 				// Translating based on condition: when a report is generated through a query, the label is not translated.
 				name: is_query_generated_report ? __(column.label) : column.label,
 				width: parseInt(column.width) || null,
-				editable: column.editable ?? false,
+				editable: Boolean(column.editable),
 				compareValue: compareFn,
 				format: (value, row, column, data, filter) => {
 					if (this.report_settings.formatter) {
@@ -1570,8 +1590,91 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 		});
 	}
 
+	get_editing_object(colIndex, rowIndex, value, parent) {
+		const control = this.render_editing_input(colIndex, rowIndex, value, parent);
+		if (!control) return false;
+
+		control.df.change = () => control.set_focus();
+
+		return {
+			initValue: (value) => {
+				return control.set_value(value);
+			},
+			setValue: (value) => {
+				const column = this.datatable.getColumn(colIndex);
+				const data = this.datatable.datamanager.getData(rowIndex);
+
+				control.set_value(value);
+				return this.set_control_value(value, column, data, rowIndex);
+			},
+			getValue: () => {
+				return control.get_value();
+			},
+		};
+	}
+
+	set_control_value(new_value, column, data, rowIndex) {
+		return new Promise((resolve, reject) => {
+			var res = this.report_settings.onChange(new_value, column, data, rowIndex);
+			if (!res) {
+				return resolve;
+			} else {
+				return res
+					.then((r) => {
+						if (r && typeof r == "object") {
+							if (r.exc) {
+								reject(r.exc);
+							} else {
+								resolve(r.message);
+							}
+						} else {
+							resolve(r);
+						}
+					})
+					.fail(reject);
+			}
+		});
+	}
+
+	render_editing_input(colIndex, rowIndex, value, parent) {
+		const col = this.datatable.getColumn(colIndex);
+		let control = null;
+
+		if (col.custom_editor) {
+			control = col.custom_editor.call(this, col, value, rowIndex);
+		} else if (col.fieldtype === "Text Editor") {
+			const d = new frappe.ui.Dialog({
+				title: __("Edit {0}", [col.label]),
+				fields: [col],
+				primary_action: () => {
+					this.datatable.cellmanager.submitEditing();
+					this.datatable.cellmanager.deactivateEditing();
+					d.hide();
+				},
+				secondary_action: () => {
+					this.datatable.cellmanager.deactivateEditing(false);
+				},
+			});
+			d.show();
+			control = d.fields_dict[col.fieldname];
+		} else {
+			// make control
+			control = frappe.ui.form.make_control({
+				df: col,
+				parent: parent,
+				render_input: true,
+			});
+			control.set_value(value);
+			control.toggle_label(false);
+			control.toggle_description(false);
+			control.set_focus();
+		}
+
+		return control;
+	}
+
 	prepare_data(data) {
-		return data.map((row) => {
+		let res = data.map((row) => {
 			let row_obj = {};
 			if (Array.isArray(row)) {
 				this.columns.forEach((column, i) => {
@@ -1582,6 +1685,11 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 			}
 			return row;
 		});
+
+		if (this.raw_data.add_total_row && res.length) {
+			res[res.length - 1].is_total_row = true;
+		}
+		return res;
 	}
 
 	get_visible_columns() {
@@ -1594,7 +1702,7 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 			.filter(Boolean);
 	}
 
-	get_filter_values(raise) {
+	get_filter_values(raise, get_empty_values) {
 		// check for mandatory property for filters added via UI
 		if (raise) {
 			const mandatory = this.filters.filter((f) => f.df.reqd || f.df.mandatory);
@@ -1603,6 +1711,7 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 				let message = __("Please set filters");
 				this.hide_loading_screen();
 				this.toggle_message(raise, message);
+				frappe.hide_progress();
 				throw "Filter missing";
 			}
 		}
@@ -1610,7 +1719,7 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 		raise && this.toggle_message(false);
 
 		return this.filters
-			.filter((f) => f.get_value?.())
+			.filter((f) => get_empty_values || f.get_value?.())
 			.map((f) => {
 				var v = f.get_value();
 				// hidden fields dont have $input
@@ -1650,20 +1759,18 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 			field_value_map = fieldname;
 		}
 
-		this._no_refresh = true;
+		// fork: values are set one after another and the caller can wait for them
+		const promises = [() => (this._no_refresh = true)];
 		Object.keys(field_value_map).forEach((fieldname, i, arr) => {
 			const value = field_value_map[fieldname];
 
 			if (i === arr.length - 1) {
-				this._no_refresh = false;
+				promises.push(() => (this._no_refresh = false));
 			}
 
-			const filter = this.get_filter(fieldname);
-
-			if (filter) {
-				filter.set_value(value);
-			}
+			promises.push(() => this.get_filter(fieldname)?.set_value(value));
 		});
+		return frappe.run_serially(promises);
 	}
 
 	make_access_log(method, file_format) {
@@ -1936,7 +2043,11 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 				const docfield = this.get_filter(fieldname).df;
 				const value = applied_filters[fieldname];
 
-				if (frappe.utils.is_empty(value) || docfield.hidden_due_to_dependency) {
+				if (
+					frappe.utils.is_empty(value) ||
+					docfield.hidden_due_to_dependency ||
+					docfield.print_hide
+				) {
 					return null;
 				}
 
@@ -2037,6 +2148,14 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 				const ignore_visible_idx = !has_datatable || isIdentityOrder;
 				visible_idx = ignore_visible_idx ? [] : visible_idx;
 
+				// fork: export the rows on screen (grouped or computed in the browser) as they are.
+				// Background exports re-run on the worker, and very large ones (413) do too.
+				const report_data =
+					has_datatable && !export_in_background
+						? this.get_data_for_csv(include_indentation)
+						: null;
+				const pass_report_data = report_data && report_data.length < 1000000;
+
 				const args = {
 					cmd: "frappe.desk.query_report.export_query",
 					report_name: this.report_name,
@@ -2044,6 +2163,9 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 					file_format_type: file_format,
 					filters: filters,
 					applied_filters: applied_filters,
+					report_data: pass_report_data ? report_data : null,
+					visible_columns: pass_report_data ? this.get_visible_columns() : null,
+					add_total_row: this.raw_data.add_total_row ? 1 : 0,
 					visible_idx,
 					ignore_visible_idx,
 					csv_delimiter,
@@ -2076,7 +2198,7 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 
 		for (const [key, value] of Object.entries(filters)) {
 			const df = this.get_filter(key).df;
-			if (!df.hidden_due_to_dependency) {
+			if (!df.hidden_due_to_dependency && !df.print_hide) {
 				applied_filters[df.label] =
 					df.fieldtype === "Check" ? this.boolean_labels[cint(value)] : value;
 			}
@@ -2097,7 +2219,7 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 					cell.content = frappe.utils.get_formatted_duration(cell.content);
 				}
 				if (include_indentation && i === 0) {
-					cell.content = "   ".repeat(row.meta.indent) + (cell.content ?? "");
+					cell.content = "   ".repeat(row.meta?.indent || 0) + (cell.content ?? "");
 				}
 				return cell.content ?? "";
 			});
@@ -2105,14 +2227,16 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 	}
 
 	get_data_for_print() {
-		if (!this.data.length) {
+		// fork: flatData also holds the rows inside groups
+		const data = this.datatable.datamanager.flatData;
+		if (!data.length) {
 			return [];
 		}
 
 		const rows = this.datatable.datamanager.rowViewOrder
 			.map((index) => {
 				if (this.datatable.bodyRenderer.visibleRowIndices.includes(index)) {
-					return this.data[index];
+					return data[index];
 				}
 			})
 			.filter(Boolean);
@@ -2363,18 +2487,34 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 		return items;
 	}
 
+	// fork: grouped reports nest their rows under the group rows
+	flatten_rows(rows) {
+		let result = [];
+		rows.forEach((row) => {
+			result.push(row);
+			if (row.rows && Array.isArray(row.rows)) {
+				result = result.concat(this.flatten_rows(row.rows));
+			}
+		});
+		return result;
+	}
+
 	add_custom_column(custom_column, custom_data, new_column_data, insert_after_index) {
 		const column = this.prepare_columns(custom_column);
 		const column_field = new_column_data.field;
 
 		this.columns.splice(insert_after_index + 1, 0, column[0]);
 
-		this.data.forEach((row) => {
+		this.flatten_rows(this.data).forEach((row) => {
 			if (column[0].fieldname.includes("-")) {
 				row[column_field + "-" + frappe.scrub(new_column_data.doctype)] =
 					custom_data[row[new_column_data.fieldname]];
 			} else {
 				row[column_field] = custom_data[row[new_column_data.fieldname]];
+
+				if (row.totals && row.totals[new_column_data.fieldname]) {
+					row.totals[column_field] = custom_data[row.totals[new_column_data.fieldname]];
+				}
 			}
 		});
 
@@ -2401,7 +2541,7 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 			}
 		});
 
-		this.data.forEach((row) => {
+		this.flatten_rows(this.data).forEach((row) => {
 			dynamic_links.forEach((field) => {
 				if (row[field.link_name]) {
 					dynamic_doctypes.add(row[field.link_name] + ":" + field.fieldname);
@@ -2426,7 +2566,7 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 			this.doctype_field_map[doc.doctype][doc.fieldname] = {};
 			this.doctype_field_map[doc.doctype][doc.fieldname] = { names: new Set() };
 		});
-		this.data.forEach((row) => {
+		this.flatten_rows(this.data).forEach((row) => {
 			doctypes.forEach((doc) => {
 				if (row[doc.fieldname] != null) {
 					this.doctype_field_map[doc.doctype][doc.fieldname].names.add(
@@ -2501,7 +2641,9 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 		const message = __(
 			"For comparison, use >5, <10 or =324. For ranges, use 5:10 (for values between 5 & 10)."
 		);
-		const execution_time_msg = __("Execution Time: {0} sec", [this.execution_time || 0.1]);
+		const execution_time_msg = __("Execution Time: {0} sec", [
+			flt(this.execution_time, 3) || 0.1,
+		]);
 
 		this.$report_footer.append(`<div class="col-md-12">
 			<span">${message}</span><span class="pull-right">${execution_time_msg}</span>

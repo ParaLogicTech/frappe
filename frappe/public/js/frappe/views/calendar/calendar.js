@@ -38,7 +38,9 @@ frappe.views.CalendarView = class CalendarView extends frappe.views.ListView {
 		super.setup_page();
 	}
 
-	setup_view() {}
+	setup_view() {
+		this.settings.onload && this.settings.onload(this);
+	}
 
 	before_render() {
 		super.before_render();
@@ -125,6 +127,8 @@ frappe.views.Calendar = class Calendar {
 			success: "green",
 			warning: "orange",
 			default: "blue",
+			secondary: "white",
+			info: "cyan",
 		};
 		this.get_default_options();
 	}

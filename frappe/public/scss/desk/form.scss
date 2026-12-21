@@ -603,6 +603,12 @@ body.full-width {
 		margin-bottom: var(--margin-xs);
 	}
 
+	// fork: titled progress bars (frm.dashboard.add_progress)
+	.progress-title {
+		font-weight: 500;
+		margin-bottom: 5px;
+	}
+
 	.progress-message {
 		font-feature-settings: "tnum" 1;
 		margin-top: 0px;

@@ -39,6 +39,8 @@ frappe.ui.Filter = class {
 			["not descendants of", __("Not Descendants Of")],
 			["ancestors of", __("Ancestors Of")],
 			["not ancestors of", __("Not Ancestors Of")],
+			["subtree of", __("Subtree Of")],
+			["not subtree of", __("Not Subtree Of")],
 		];
 
 		this.conditions.push(...this.nested_set_conditions);
@@ -811,6 +813,8 @@ frappe.ui.filter_utils = {
 				"ancestors of",
 				"not descendants of",
 				"not ancestors of",
+				"subtree of",
+				"not subtree of",
 			].indexOf(condition) == -1
 		) {
 			df.fieldtype = "Data";

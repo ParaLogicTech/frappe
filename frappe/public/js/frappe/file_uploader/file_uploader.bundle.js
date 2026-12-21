@@ -20,6 +20,7 @@ class FileUploader {
 		disable_file_browser,
 		dialog_title,
 		attach_doc_image,
+		show_upload_button,
 		frm,
 		make_attachments_public,
 		allow_web_link,
@@ -34,15 +35,31 @@ class FileUploader {
 			allow_toggle_private = true;
 		}
 
+		// fork: where attachments may be public, uploads start public, also when the caller (e.g. dropping
+		// a file on a form) doesn't say so; the server keeps other uploads of restricted users private
+		make_attachments_public = Boolean(
+			make_attachments_public || this.allows_public_attachments(doctype)
+		);
+
 		allow_toggle_private = Boolean(
-			allow_toggle_private && frappe.utils.can_upload_public_files()
+			allow_toggle_private &&
+				(frappe.utils.can_upload_public_files() || make_attachments_public)
 		);
 		this.can_toggle_private = allow_toggle_private;
+
+		// a form whose images must keep their size (e.g. dimensions read from pixels) hides "Optimize"
+		if (frm?.disable_image_optimization) {
+			allow_toggle_optimize = false;
+		}
 
 		if (!wrapper) {
 			this.make_dialog(dialog_title);
 		} else {
 			this.wrapper = wrapper.get ? wrapper.get(0) : wrapper;
+		}
+
+		if (show_upload_button == null) {
+			show_upload_button = !Boolean(this.dialog);
 		}
 
 		if (restrictions && !restrictions.allowed_file_types) {
@@ -56,7 +73,7 @@ class FileUploader {
 		}
 
 		let app = createApp(FileUploaderComponent, {
-			show_upload_button: !Boolean(this.dialog),
+			show_upload_button,
 			doctype,
 			docname,
 			fieldname,
@@ -134,6 +151,13 @@ class FileUploader {
 
 	upload_files() {
 		return this.uploader.upload_files(this.dialog);
+	}
+
+	allows_public_attachments(doctype) {
+		// some callers, such as dropping a file on a form, pass the doctype but not make_attachments_public
+		if (!doctype) return false;
+		if ((frappe.boot?.website_attachment_doctypes || []).includes(doctype)) return true;
+		return Boolean(frappe.get_meta?.(doctype)?.make_attachments_public);
 	}
 
 	make_dialog(title) {

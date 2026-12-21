@@ -364,13 +364,22 @@ export default class Grid {
 		selected_children.forEach((doc) => {
 			tasks.push(() => {
 				if (!this.frm) {
-					this.df.data = this.get_data();
-					this.df.data = this.df.data.filter((row) => row.idx != doc.idx);
+					let data = this.get_data();
+					const index = data.findIndex((row) => row.idx === doc.idx);
+					if (index > -1) {
+						data.splice(index, 1);
+					}
+
+					if (doc.name) {
+						if (!this.deleted_docs) {
+							this.deleted_docs = [];
+						}
+						this.deleted_docs.push(doc.name);
+					}
 				}
-				this.grid_rows_by_docname[doc.name]?.remove();
 				dirty = true;
+				return this.grid_rows_by_docname[doc.name]?.remove();
 			});
-			tasks.push(() => frappe.timeout(0.1));
 		});
 
 		if (!this.frm) {
@@ -431,6 +440,10 @@ export default class Grid {
 	_any_rows_checked() {
 		return !!this.wrapper.find(".grid-body .grid-row-check:checked:first").length;
 	}
+	debounced_refresh_remove_rows_button = frappe.utils.debounce(
+		this.refresh_remove_rows_button,
+		100
+	);
 
 	refresh_remove_rows_button() {
 		if (this.df.cannot_delete_rows) {
@@ -438,7 +451,13 @@ export default class Grid {
 		}
 
 		const has_checked = this._any_rows_checked();
-		this.remove_rows_button.toggleClass("hidden", !has_checked);
+		// fork: no Delete on a read-only grid, and it says how many rows go
+		this.remove_rows_button.toggleClass("hidden", !(has_checked && this.is_editable()));
+		const num_selected_rows = this.get_selected_children().length;
+		this.set_button_label(
+			this.remove_rows_button,
+			num_selected_rows <= 1 ? __("Delete") : __("Delete ({0} rows)", [num_selected_rows])
+		);
 		this.duplicate_rows_button.toggleClass(
 			"hidden",
 			!has_checked || this.cannot_add_rows || (this.df && this.df.cannot_add_rows)
@@ -492,11 +511,37 @@ export default class Grid {
 	);
 
 	get_selected() {
-		return (this.data || []).filter((doc) => doc.__checked).map((doc) => doc.name);
+		return this.get_selected_rows().map((row) => row.doc.name);
 	}
 
 	get_selected_children() {
 		return (this.data || []).filter((row) => row.__checked);
+	}
+
+	// fork: the checked GridRows, in display order
+	get_selected_rows() {
+		return (this.grid_rows || []).filter((row) => row.doc.__checked);
+	}
+
+	// fork: move the checked rows to row number move_to
+	move_selected_rows(move_to) {
+		if (!move_to) {
+			return;
+		}
+
+		const rows = this.get_selected_rows();
+		const first_idx = Math.min(...rows.map((row) => row.doc.idx));
+		const increase_idx = move_to < first_idx;
+
+		let next_idx = move_to;
+		rows.forEach((row) => {
+			row.move_to_idx(next_idx, true);
+			if (increase_idx) {
+				next_idx += 1;
+			}
+		});
+
+		this.refresh();
 	}
 
 	_teardown_column_layout() {
@@ -663,18 +708,7 @@ export default class Grid {
 
 		this.setup_fields();
 
-		if (this.frm) {
-			this.display_status = frappe.perm.get_field_display_status(
-				this.df,
-				this.frm.doc,
-				this.perm
-			);
-		} else if (this.df.is_web_form && this.control) {
-			this.display_status = this.control.get_status();
-		} else {
-			// not in form
-			this.display_status = "Write";
-		}
+		this.set_display_status();
 
 		if (this.display_status === "None") return;
 
@@ -696,7 +730,7 @@ export default class Grid {
 
 		// toolbar
 		this.setup_toolbar();
-		this.toggle_checkboxes(this.display_status !== "Read");
+		// fork: rows can be selected (e.g. to copy) on read-only grids too
 
 		// sortable
 		if (this.is_sortable() && !this.sortable_setup_done) {
@@ -715,6 +749,21 @@ export default class Grid {
 		this.refresh_duplicate_rows_button();
 
 		this.wrapper.trigger("change");
+	}
+
+	set_display_status() {
+		if (this.frm) {
+			this.display_status = frappe.perm.get_field_display_status(
+				this.df,
+				this.frm.doc,
+				this.perm
+			);
+		} else if (this.df.is_web_form && this.control) {
+			this.display_status = this.control.get_status();
+		} else {
+			// not in form
+			this.display_status = "Write";
+		}
 	}
 
 	render_result_rows($rows) {
@@ -925,6 +974,9 @@ export default class Grid {
 				if (!this.is_editable()) {
 					return false;
 				}
+				if (this.df.disable_sorting) {
+					return false;
+				}
 				// prevent drag behaviour if _sortable property is "false"
 				let idx = $(event.dragged).closest(".grid-row").attr("data-idx");
 				let doc = this.data[idx % this.grid_pagination.page_length];
@@ -940,7 +992,7 @@ export default class Grid {
 					this.frm.script_manager.trigger(
 						this.df.fieldname + "_move",
 						this.df.options,
-						doc.name
+						doc?.name
 					);
 				this.refresh();
 				this.frm && this.frm.dirty();
@@ -957,7 +1009,7 @@ export default class Grid {
 		} else {
 			data = this.frm
 				? this.frm.doc[this.df.fieldname] || []
-				: this.df.data || this.get_modal_data();
+				: this.get_modal_data() || this.df.data || [];
 		}
 		return data;
 	}
@@ -1030,21 +1082,23 @@ export default class Grid {
 						return data;
 					}
 			  })
-			: [];
+			: this.df.data || [];
 	}
 
-	set_column_disp(fieldname, show) {
+	set_column_disp(fieldname, show, do_not_refresh) {
 		if (Array.isArray(fieldname)) {
 			for (let field of fieldname) {
-				this.update_docfield_property(field, "hidden", show ? 0 : 1);
-				this.set_editable_grid_column_disp(field, show);
+				this.update_docfield_property(field, "hidden", show ? 0 : 1, do_not_refresh);
+				this.set_editable_grid_column_disp(field, show, do_not_refresh);
 			}
 		} else {
-			this.get_docfield(fieldname).hidden = show ? 0 : 1;
-			this.set_editable_grid_column_disp(fieldname, show);
+			this.update_docfield_property(fieldname, "hidden", show ? 0 : 1, do_not_refresh);
+			this.set_editable_grid_column_disp(fieldname, show, do_not_refresh);
 		}
 
-		this.debounced_refresh();
+		if (!do_not_refresh) {
+			this.debounced_refresh();
+		}
 	}
 
 	set_column_disp_in_list_view(fieldname, show) {
@@ -1063,7 +1117,7 @@ export default class Grid {
 		this.debounced_refresh();
 	}
 
-	set_editable_grid_column_disp(fieldname, show) {
+	set_editable_grid_column_disp(fieldname, show, do_not_refresh) {
 		//Hide columns for editable grids
 		if (this.meta.editable_grid && this.grid_rows) {
 			this.grid_rows.forEach((row) => {
@@ -1108,7 +1162,9 @@ export default class Grid {
 			});
 		}
 
-		this.refresh();
+		if (!do_not_refresh) {
+			this.debounced_refresh();
+		}
 	}
 
 	toggle_reqd(fieldname, reqd) {
@@ -1253,8 +1309,16 @@ export default class Grid {
 			d.idx = index + 1;
 			$item.attr("data-idx", d.idx);
 
-			if (this.frm) this.frm.doc[this.df.fieldname][index] = d;
-			this.data[index] = d;
+			if (this.frm) {
+				this.frm.doc[this.df.fieldname][index] = d;
+				this.data[index] = d;
+			} else {
+				// fork: dialog grids keep their rows in df.data
+				if (!this.df.data) {
+					this.df.data = this.get_data() || [];
+				}
+				this.df.data[index] = d;
+			}
 			this.grid_rows[index] = grid_row;
 		});
 	}
@@ -1463,18 +1527,15 @@ export default class Grid {
 		dialog.show();
 	}
 
-	set_focus_on_row(idx) {
+	set_focus_on_row(idx, last_column) {
 		if (!idx && idx !== 0) {
 			idx = this.grid_rows.length - 1;
 		}
 
-		setTimeout(() => {
-			this.grid_rows[idx].toggle_editable_row(true);
-			this.grid_rows[idx].row
-				.find('input[type="Text"],textarea,select')
-				.filter(":visible:first")
-				.focus();
-		}, 100);
+		this.grid_rows[idx].row
+			.find("input,textarea,select")
+			.filter(":not(.grid-row-check):visible:enabled" + (last_column ? ":last" : ":first"))
+			.focus();
 	}
 
 	setup_visible_columns() {
@@ -1556,7 +1617,7 @@ export default class Grid {
 				.map((row) => {
 					let column =
 						this.docfields?.find((d) => d.fieldname === row.fieldname) ||
-						frappe.meta.get_docfield(this.doctype, row.fieldname);
+						frappe.meta.get_docfield(this.doctype, row.fieldname, this.frm?.docname);
 
 					if (column) {
 						column.in_list_view = 1;
@@ -1657,7 +1718,7 @@ export default class Grid {
 		this.grid_buttons.find(".btn-custom").addClass("hidden");
 	}
 
-	update_docfield_property(fieldname, property, value) {
+	update_docfield_property(fieldname, property, value, do_not_refresh) {
 		// update the docfield of each row
 		if (!this.grid_rows) {
 			return;
@@ -1684,7 +1745,9 @@ export default class Grid {
 			}
 		}
 
-		this.debounced_refresh();
+		if (!do_not_refresh) {
+			this.debounced_refresh();
+		}
 	}
 
 	get_current_row(target) {

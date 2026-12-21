@@ -679,7 +679,8 @@ class FilterArea {
 		this.$filter_list_wrapper = this.list_view.$filter_section;
 		this.trigger_refresh = true;
 
-		const refresh = frappe.utils.debounce(this.refresh_list_view.bind(this), 300);
+		// fork: 150 ms, not 300
+		const refresh = frappe.utils.debounce(this.refresh_list_view.bind(this), 150);
 		this.debounced_refresh_list_view = () => {
 			// a box filled now goes after the filters added before it, refreshed or not
 			this.filter_list?.order_filters(this.get_standard_filters());
@@ -786,6 +787,9 @@ class FilterArea {
 		this.filter_list.update_filter_button();
 		if (this.trigger_refresh) {
 			this.list_view.start = 0;
+			// a filter change must reload: no_change can match a request made before the
+			// filters were set and leave the filtered rows on screen
+			this.list_view.last_args = null;
 			this.list_view.refresh();
 			this.list_view.on_filter_change();
 		}
@@ -1220,6 +1224,38 @@ class FilterArea {
 		const user_setting_fields =
 			frappe.get_user_settings(this.list_view.doctype)?.group_by_fields || [];
 
+		// fork: standard filters of child tables filter the list too
+		const child_table_fields = [];
+		doctype_fields
+			.filter((df) => ["Table", "Table MultiSelect"].includes(df.fieldtype))
+			.forEach((table_df) => {
+				const child_meta = frappe.get_meta(table_df.options);
+				(child_meta?.fields || []).forEach((df) => {
+					if (df.in_standard_filter && frappe.model.is_value_type(df.fieldtype)) {
+						child_table_fields.push(df);
+					}
+				});
+			});
+
+		// fork: a Document Status filter on submittable doctypes
+		const docstatus_fields = this.list_view.meta.is_submittable
+			? [
+					{
+						fieldtype: "Select",
+						label: "Document Status",
+						fieldname: "docstatus",
+						filter_condition: "in",
+						options: [
+							"",
+							{ label: __("Draft Only"), value: [0] },
+							{ label: __("Submitted Only"), value: [1] },
+							{ label: __("Cancelled Only"), value: [2] },
+							{ label: __("Hide Cancelled"), value: [0, 1] },
+						],
+					},
+			  ]
+			: [];
+
 		fields = fields.concat(
 			doctype_fields
 				.filter(
@@ -1230,14 +1266,16 @@ class FilterArea {
 								frappe.model.is_value_type(df.fieldtype))) &&
 						frappe.perm.has_perm(this.list_view.doctype, df.permlevel)
 				)
+				.concat(child_table_fields, docstatus_fields)
 				.map((df) => {
 					let options = df.options;
-					let condition = "=";
+					let condition = df.filter_condition || "=";
 					let fieldtype = df.fieldtype;
 					if (
 						[
 							"Text",
 							"Small Text",
+							"Long Text",
 							"Text Editor",
 							"HTML Editor",
 							"Markdown Editor",
@@ -1252,11 +1290,20 @@ class FilterArea {
 						condition = "like";
 					}
 					if (df.fieldtype == "Select" && df.options) {
-						options = df.options.split("\n");
+						options = Array.isArray(df.options) ? df.options : df.options.split("\n");
 						if (options.length > 0 && options[0] != "") {
 							options.unshift("");
 							options = options.join("\n");
 						}
+					}
+					// fork: a Check filter is a Yes / No select, so "No" can be filtered too
+					if (df.fieldtype == "Check" && !df.force_checkbox_filter) {
+						fieldtype = "Select";
+						options = [
+							"",
+							{ label: `${__("Yes")}: ${__(df.label)}`, value: 1 },
+							{ label: `${__("No")}: ${__(df.label)}`, value: 0 },
+						];
 					}
 					if (
 						df.fieldtype == "Link" &&
@@ -1266,12 +1313,23 @@ class FilterArea {
 						condition = "descendants of (inclusive)";
 					}
 
+					// fork: Link filters start at the user's default (e.g. their Company)
+					let default_value =
+						fieldtype === "Link"
+							? frappe.defaults.get_user_default(options, true)
+							: null;
+					if (["__default", "__global"].includes(default_value)) {
+						default_value = null;
+					}
+
 					return {
 						fieldtype: fieldtype,
 						label: __(df.label, null, df.parent),
+						doctype: df.parent || this.list_view.doctype,
 						options: options,
 						fieldname: df.fieldname,
 						condition: condition,
+						default: default_value,
 						onchange: () => this.debounced_refresh_list_view(),
 						ignore_link_validation: fieldtype === "Dynamic Link",
 						is_filter: 1,
@@ -1435,7 +1493,7 @@ class FilterArea {
 			toolbar: this,
 			parent: this.$filter_list_wrapper,
 			doctype: this.list_view.doctype,
-			filter_button: this.filter_button,
+			// filter_button: this.filter_button,
 			filter_x_button: this.filter_x_button,
 			default_filters: [],
 			on_change: () => this.debounced_refresh_list_view(),

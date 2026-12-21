@@ -58,13 +58,20 @@ frappe.ui.form.ControlDatetime = class ControlDatetime extends frappe.ui.form.Co
 	set_date_options() {
 		super.set_date_options();
 		this.today_text = __("Now");
-		let sysdefaults = frappe.boot.sysdefaults;
 		this.date_format = frappe.defaultDatetimeFormat;
-		let time_format =
-			sysdefaults && sysdefaults.time_format ? sysdefaults.time_format : "HH:mm:ss";
+
 		$.extend(this.datepicker_options, {
 			timepicker: true,
-			timeFormat: time_format.toLowerCase().replace("mm", "ii"),
+			timeFormat: frappe.datetime.get_datepicker_time_fmt(),
+			onSelect: () => {
+				// ignore micro seconds
+				if (
+					moment(this.get_value()).format(frappe.defaultDatetimeFormat) !=
+					moment(this.value).format(frappe.defaultDatetimeFormat)
+				) {
+					this.$input.trigger("change");
+				}
+			},
 		});
 	}
 	get_now_date() {

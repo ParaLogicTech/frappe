@@ -782,7 +782,20 @@ frappe.views.CommunicationComposer = class {
 		this.setup_attach();
 		this.setup_email();
 		this.setup_last_edited_communication();
-		this.set_values();
+		this.set_values_before_send();
+	}
+
+	async set_values_before_send() {
+		// fork: the dialog is shown before set_values finishes: the content waits for the signature,
+		// which may be fetched from the server, so don't allow sending an empty email meanwhile
+		this.values_set = false;
+		this.dialog.disable_primary_action();
+		try {
+			await this.set_values();
+		} finally {
+			this.values_set = true;
+			this.dialog.enable_primary_action();
+		}
 	}
 
 	setup_multiselect_queries() {
@@ -1631,6 +1644,9 @@ frappe.views.CommunicationComposer = class {
 	}
 
 	send_action() {
+		// keyboard shortcuts trigger the primary button even while it is disabled
+		if (!this.values_set) return;
+
 		const me = this;
 		const btn = me.dialog.get_primary_btn();
 		const form_values = this.get_values();
@@ -1855,11 +1871,8 @@ frappe.views.CommunicationComposer = class {
 		if (this.frm && $(this.frm.wrapper).find(".form-print-wrapper").is(":visible")) {
 			return $(this.frm.wrapper).find(".print-letterhead").prop("checked") ? 1 : 0;
 		} else {
-			return (
-				frappe.model.get_doc(":Print Settings", "Print Settings") || { with_letterhead: 1 }
-			).with_letterhead
-				? 1
-				: 0;
+			// fork: attached prints have the letter head unless unticked in the print view
+			return 1;
 		}
 	}
 

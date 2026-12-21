@@ -19,6 +19,30 @@ frappe.ui.form.Controller = class FormController {
 	constructor(opts) {
 		$.extend(this, opts);
 	}
+
+	set_disallow_on_submit_fields_read_only(doc, cdt, cdn) {
+		let me = this;
+
+		if (
+			!me.frm.doc.__onload ||
+			!me.frm.doc.__onload.disallow_on_submit ||
+			me.frm.doc.docstatus != 1
+		) {
+			return;
+		}
+
+		$.each(me.frm.doc.__onload.disallow_on_submit, function (i, d) {
+			let fieldname = d[0];
+			let parentfield = d[1];
+			me.frm.set_df_property(
+				parentfield ? parentfield : fieldname,
+				"allow_on_submit",
+				0,
+				parentfield ? cdn : null,
+				parentfield ? fieldname : null
+			);
+		});
+	}
 };
 
 /**
@@ -804,6 +828,10 @@ frappe.ui.form.Form = class FrappeForm {
 		this.cleanup_refresh(this);
 	}
 
+	debounced_refresh_fields = frappe.utils.debounce(() => {
+		this.refresh_fields();
+	}, 100);
+
 	cleanup_refresh() {
 		if (this.fields_dict["amended_from"]) {
 			if (this.doc.amended_from) {
@@ -1029,32 +1057,38 @@ frappe.ui.form.Form = class FrappeForm {
 		const me = this;
 		this.validate_form_action("Cancel");
 		me.ignore_doctypes_on_cancel_all = me.ignore_doctypes_on_cancel_all || [];
-		frappe
-			.call({
-				method: "frappe.desk.form.linked_with.get_submitted_linked_docs",
-				args: {
-					doctype: me.doc.doctype,
-					name: cstr(me.doc.name),
-					ignore_doctypes_on_cancel_all: me.ignore_doctypes_on_cancel_all,
-				},
-				freeze: true,
-			})
-			.then((r) => {
-				if (!r.exc) {
-					if (r.message.truncated) {
-						return me._cancel_all_in_background(btn, on_error);
-					}
 
-					let doctypes_to_cancel = (r.message.docs || []).map((value) => {
-						return value.doctype;
-					});
+		// fork: linked documents are offered for cancelling only where a form sets this
+		if (me.cancel_all_submitted_linked_docs) {
+			frappe
+				.call({
+					method: "frappe.desk.form.linked_with.get_submitted_linked_docs",
+					args: {
+						doctype: me.doc.doctype,
+						name: cstr(me.doc.name),
+						ignore_doctypes_on_cancel_all: me.ignore_doctypes_on_cancel_all,
+					},
+					freeze: true,
+				})
+				.then((r) => {
+					if (!r.exc) {
+						if (r.message.truncated) {
+							return me._cancel_all_in_background(btn, on_error);
+						}
 
-					if (doctypes_to_cancel.length) {
-						return me._cancel_all(r, btn, callback, on_error);
+						let doctypes_to_cancel = (r.message.docs || []).map((value) => {
+							return value.doctype;
+						});
+
+						if (doctypes_to_cancel.length) {
+							return me._cancel_all(r, btn, callback, on_error);
+						}
 					}
-				}
-				return me._cancel(btn, callback, on_error, false);
-			});
+					return me._cancel(btn, callback, on_error, false);
+				});
+		} else {
+			return me._cancel(btn, callback, on_error, false);
+		}
 	}
 
 	_linked_docs_list_html(links) {
@@ -1706,12 +1740,18 @@ frappe.ui.form.Form = class FrappeForm {
 	}
 
 	email_doc(message, opts) {
+		// fork: reply to the timeline's latest recipient, with its CC
+		let recipients = this.timeline
+			? this.timeline.get_recipient()
+			: this.doc.email || this.doc.email_id || this.doc.contact_email;
+		let cc = this.timeline ? this.timeline.get_cc() : "";
 		return new frappe.views.CommunicationComposer({
 			...opts,
 			doc: this.doc,
 			frm: this,
 			subject: __(this.meta.name) + ": " + this.docname,
-			recipients: this.doc.email || this.doc.email_id || this.doc.contact_email,
+			recipients: recipients,
+			cc: cc,
 			attach_document_print: true,
 			message: message,
 		});
@@ -1733,6 +1773,7 @@ frappe.ui.form.Form = class FrappeForm {
 		this.check_doctype_conflict(this.docname);
 
 		if (!this.doc.__islocal) {
+			frappe.meta.remove_docfield_copy(this.doctype, this.docname, true);
 			frappe.model.remove_from_locals(this.doctype, this.docname);
 			return frappe.model.with_doc(this.doctype, this.docname, () => {
 				this.refresh();
@@ -1775,7 +1816,7 @@ frappe.ui.form.Form = class FrappeForm {
 	dirty() {
 		this.doc.__unsaved = 1;
 		this.$wrapper.trigger("dirty");
-		if (!frappe.boot.developer_mode) {
+		if (!frappe.boot.developer_mode && !this.ignore_close_confirmation) {
 			addEventListener("beforeunload", this.beforeUnloadListener, { capture: true });
 		}
 	}
@@ -1786,6 +1827,14 @@ frappe.ui.form.Form = class FrappeForm {
 
 	is_dirty() {
 		return !!this.doc.__unsaved;
+	}
+
+	check_if_unsaved() {
+		if (this.doc.__unsaved) {
+			frappe.throw(
+				__("You have unsaved changes in this form. Please save before you continue.")
+			);
+		}
 	}
 
 	is_new() {
@@ -2160,7 +2209,7 @@ frappe.ui.form.Form = class FrappeForm {
 				if ($.isPlainObject(r.message)) {
 					if (opts.child) {
 						// update child doc
-						opts.child = locals[opts.child.doctype][opts.child.name];
+						opts.child = frappe.get_doc(opts.child.doctype, opts.child.name);
 						// if child row is deleted, don't update
 						if (opts.child) {
 							var std_field_list = ["doctype"]
@@ -2172,7 +2221,11 @@ frappe.ui.form.Form = class FrappeForm {
 								}
 							}
 
-							me.fields_dict[opts.child.parentfield].refresh();
+							if (opts.child.parentfield) {
+								me.fields_dict[opts.child.parentfield]?.refresh();
+							} else {
+								me.refresh_fields();
+							}
 						}
 					} else {
 						// update parent doc
@@ -2251,52 +2304,48 @@ frappe.ui.form.Form = class FrappeForm {
 		return selected;
 	}
 
-	set_indicator_formatter(fieldname, get_color, get_text) {
+	set_indicator_formatter(fieldname, get_color, get_text, apply_on_all_child_tables) {
 		// get doctype from parent
-		var doctype;
-		if (frappe.meta.docfield_map[this.doctype][fieldname]) {
-			doctype = this.doctype;
+		let me = this;
+
+		const formatter = function (value, df, options, doc) {
+			let label;
+			if (get_text) {
+				label = get_text(doc);
+			}
+
+			let color = get_color(doc || {}, me.doc);
+
+			if (!options) {
+				options = {};
+			}
+			options.label = label;
+			if (color) {
+				options.indicator = color;
+			}
+
+			return frappe.format(value, df, options, doc, true);
+		};
+
+		let parent_df = this.get_docfield(fieldname);
+		if (parent_df) {
+			parent_df.formatter = formatter;
 		} else {
-			frappe.meta.get_table_fields(this.doctype, true).every(function (df) {
-				if (frappe.meta.docfield_map[df.options][fieldname]) {
-					doctype = df.options;
-					return false;
+			frappe.meta.get_table_fields(this.doctype).every(function (table_df) {
+				let has_field = me.get_docfield(table_df.fieldname, fieldname);
+				if (has_field) {
+					me.fields_dict[table_df.fieldname]?.grid?.update_docfield_property(
+						fieldname,
+						"formatter",
+						formatter
+					);
+
+					return !!apply_on_all_child_tables;
 				} else {
 					return true;
 				}
 			});
 		}
-
-		frappe.meta.docfield_map[doctype][fieldname].formatter = function (
-			value,
-			df,
-			options,
-			doc
-		) {
-			if (value) {
-				var label;
-				if (get_text) {
-					label = get_text(doc);
-				} else if (frappe.form.link_formatters[df.options]) {
-					label = frappe.form.link_formatters[df.options](value, doc, df);
-				} else {
-					label = value;
-				}
-
-				const escaped_name = encodeURIComponent(value);
-
-				return `
-						<a class="indicator ${get_color(doc || {})}"
-							href="/desk/${frappe.router.slug(df.options)}/${escaped_name}"
-							data-doctype="${df.options}"
-							data-name="${frappe.utils.escape_html(value)}">
-							${label}
-						</a>
-					`;
-			} else {
-				return "";
-			}
-		};
 	}
 
 	can_create(doctype) {
@@ -2349,10 +2398,9 @@ frappe.ui.form.Form = class FrappeForm {
 
 	set_link_field(doctype, new_doc, fieldname) {
 		let me = this;
-		frappe.get_meta(doctype).fields.forEach(function (df) {
-			const isLinkToParent = df.fieldtype === "Link" && df.options === me.doctype;
-
-			if (fieldname) {
+		if (fieldname) {
+			frappe.get_meta(doctype).fields.forEach(function (df) {
+				const isLinkToParent = df.fieldtype === "Link" && df.options === me.doctype;
 				if (df.fieldname === fieldname && isLinkToParent) {
 					new_doc[df.fieldname] = me.doc.name;
 				}
@@ -2363,17 +2411,21 @@ frappe.ui.form.Form = class FrappeForm {
 				if (df.fieldtype === "Table" && df.options && df.reqd) {
 					me.set_link_field(df.options, new_doc[df.fieldname][0]);
 				}
-				return;
-			}
+			});
+			return;
+		}
 
-			if (isLinkToParent) {
-				new_doc[df.fieldname] = me.doc.name;
-			} else if (["Link", "Dynamic Link"].includes(df.fieldtype) && me.doc[df.fieldname]) {
-				new_doc[df.fieldname] = me.doc[df.fieldname];
-			} else if (df.fieldtype === "Table" && df.options && df.reqd) {
-				me.set_link_field(df.options, new_doc[df.fieldname][0]);
-			}
+		// fork: only the first visible, editable link to this document; other links aren't copied
+		let to_set = frappe.get_meta(doctype).fields.filter((df) => {
+			return (
+				df.fieldtype === "Link" && df.options === me.doctype && !df.hidden && !df.read_only
+			);
 		});
+
+		if (to_set.length) {
+			let df = to_set[0];
+			new_doc[df.fieldname] = me.doc.name;
+		}
 	}
 
 	update_in_all_rows(table_fieldname, fieldname, value) {

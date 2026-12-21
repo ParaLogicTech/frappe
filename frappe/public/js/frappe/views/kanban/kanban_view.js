@@ -202,6 +202,7 @@ frappe.views.KanbanView = class KanbanView extends frappe.views.ListView {
 		this.setup_realtime_updates();
 		this.setup_kanban_board_realtime();
 		this.setup_like();
+		this.settings.onload && this.settings.onload(this);
 	}
 
 	/**

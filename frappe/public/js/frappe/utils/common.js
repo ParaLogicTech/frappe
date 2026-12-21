@@ -210,15 +210,14 @@ window.strip_html = function (txt) {
 };
 
 window.strip = function (s, chars) {
-	if (s) {
-		s = lstrip(s, chars);
-		s = rstrip(s, chars);
-		return s;
-	}
+	s = cstr(s);
+	s = lstrip(s, chars);
+	s = rstrip(s, chars);
+	return s;
 };
 
 window.lstrip = function lstrip(s, chars) {
-	if (!chars) chars = ["\n", "\t", " "];
+	if (!chars) chars = ["\n", "\r", "\t", " "];
 	// strip left
 	let first_char = s.substr(0, 1);
 	while (chars.includes(first_char)) {
@@ -229,7 +228,7 @@ window.lstrip = function lstrip(s, chars) {
 };
 
 window.rstrip = function (s, chars) {
-	if (!chars) chars = ["\n", "\t", " "];
+	if (!chars) chars = ["\n", "\r", "\t", " "];
 	let last_char = s.substr(s.length - 1);
 	while (chars.includes(last_char)) {
 		s = s.substr(0, s.length - 1);

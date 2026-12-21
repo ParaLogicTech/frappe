@@ -34,7 +34,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 
 		this.debounced_refresh = frappe.utils.debounce(
 			this.process_document_refreshes.bind(this),
-			this.is_large_table ? 15000 : 2000
+			this.is_large_table ? 2000 : 1000
 		);
 		this.count_upper_bound = 1001;
 		this._element_factory = new ElementFactory(this.doctype);
@@ -458,6 +458,10 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			if (df && df.fieldtype === "Currency" && df.options && !df.options.includes(":")) {
 				this._add_field(df.options);
 			}
+
+			if (df && df.fieldtype === "Dynamic Link" && df.options) {
+				this._add_field(df.options);
+			}
 		});
 	}
 
@@ -594,6 +598,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			"descendants of (inclusive)",
 			"descendants of",
 			"ancestors of",
+			"subtree of",
 		];
 		this.filter_area.get().forEach((f) => {
 			if (allowed_filter_types.includes(f[2]) && frappe.model.is_non_std_field(f[1])) {
@@ -1510,7 +1515,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			.join("");
 
 		// Add column for button and dropdown button to the header
-		if (this.settings.button) {
+		if (this.settings.button && !this.hide_row_button) {
 			$columns += `<div class="list-row-col hidden-xs"></div>`;
 		}
 		if (this.settings.dropdown_button) {
@@ -1705,7 +1710,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 			} else if (df.fieldtype === "Data") {
 				return frappe.format(frappe.utils.escape_html(value), df, null, doc);
 			} else {
-				return frappe.format(value, df, null, doc);
+				return frappe.format(value, df, { no_newlines: 1 }, doc);
 			}
 		};
 
@@ -1976,9 +1981,11 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 
 	generate_button_html(doc) {
 		let button_container = "";
-		if (this.settings.button) {
+		// fork: a list can hide the row button (hide_row_button), and settings.button.get_class styles it
+		if (this.settings.button && !this.hide_row_button) {
+			const button_class = this.settings.button.get_class?.(doc) || "btn-default";
 			const button_html = `
-				<button class="btn btn-action btn-default btn-xs ellipsis"
+				<button class="btn btn-action ${button_class} btn-xs ellipsis"
 					data-name="${doc.name}" data-idx="${doc._idx}"
 					title="${this.settings.button.get_description(doc)}">
 						${this.settings.button.get_label(doc)}
@@ -2048,6 +2055,8 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 				this.doctype,
 				{
 					filters: this.get_filters_for_args(),
+					// fork: or_filters an app adds to the list's query count too
+					or_filters: this.get_args().or_filters,
 					limit: this.count_upper_bound,
 				},
 				Boolean(this.count_upper_bound)
@@ -2162,7 +2171,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 		const title = docstatus_description[doc.docstatus || 0];
 		if (indicator) {
 			return frappe.ui.badge.html({
-				label: cstr(indicator[0] || ""),
+				label: __(cstr(indicator[0] || "")),
 				theme: cstr(indicator[1] || ""),
 				title,
 				css_class: "filterable ellipsis",
@@ -2177,7 +2186,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 	get_indicator_dot(doc) {
 		const indicator = frappe.get_indicator(doc, this.doctype);
 		if (!indicator) return "";
-		return `<span class='indicator ${indicator[1]}' title='${indicator[0]}'></span>`;
+		return `<span class='indicator ${indicator[1]}' title='${__(indicator[0])}'></span>`;
 	}
 
 	get_image_url(doc) {
@@ -2620,11 +2629,11 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 	}
 
 	setup_realtime_updates() {
-		this.pending_document_refreshes = [];
-
+		// runs after every refresh, and a refresh can be skipped (throttled), so keep the queued updates
 		if (this.list_view_settings?.disable_auto_refresh || this.realtime_events_setup) {
 			return;
 		}
+		this.pending_document_refreshes = [];
 		frappe.realtime.doctype_subscribe(this.doctype);
 		frappe.realtime.off("list_update");
 		frappe.realtime.on("list_update", (data) => {
@@ -2667,8 +2676,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 	process_document_refreshes() {
 		if (!this.pending_document_refreshes.length) return;
 
-		const route = frappe.get_route() || [];
-		if (!cur_list || route[0] != "List" || cur_list.doctype != route[1]) {
+		if (frappe.get_route_str() != this.page_name) {
 			// wait till user is back on list view before refreshing
 			this.pending_document_refreshes = [];
 			this.disable_realtime_updates();
@@ -2726,7 +2734,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 					return_value = -1;
 				}
 
-				if (this.sort_order === "desc") {
+				if (cstr(this.sort_order).toLowerCase() === "desc") {
 					return_value = -return_value;
 				}
 				return return_value;
@@ -3578,6 +3586,13 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 
 		params.forEach((value, field) => {
 			let doctype = null;
+
+			if (field == "selected_page_count" && cint(value)) {
+				// fork: ?selected_page_count=500 in the URL sets the page size
+				this.page_length = this.selected_page_count = cint(value);
+				this.paging_button_group?.set_value(this.selected_page_count, { silent: true });
+				return;
+			}
 
 			let value_array;
 			if (
