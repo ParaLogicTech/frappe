@@ -126,6 +126,9 @@ Read this first: these differences are the most likely to surprise someone who k
 - **JSON error responses** (`utils/response.py` `report_error`): when the response can't be serialised for any
   reason, it falls back to the error keys alone. Upstream v15 does that only for a `TypeError`; any other error
   escapes the error handler, and the client gets the server's HTML error page instead of JSON.
+- **`frappe.as_json`** re-raises a `TypeError` for anything but a dict. Upstream retries with the dict's keys sorted
+  as strings for any object, so a list fails with `AttributeError: 'list' object has no attribute 'items'`, which
+  callers catching `TypeError` miss.
 - **developer_mode** also lets Customize Form edit core and Single DocTypes, makes system-generated Custom Fields
   editable and renamable, and allows deleting standard navbar items.
 - **Upload names with `#`, `%`, `?`, `/` or `\`**: a file is saved with those characters replaced by `_`, and the

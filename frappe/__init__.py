@@ -2158,6 +2158,9 @@ def as_json(obj: dict | list, indent=1, separators=None, ensure_ascii=True) -> s
 			ensure_ascii=ensure_ascii,
 		)
 	except TypeError:
+		if not isinstance(obj, dict):
+			raise
+
 		# this would break in case the keys are not all os "str" type - as defined in the JSON
 		# adding this to ensure keys are sorted (expected behaviour)
 		sorted_obj = dict(sorted(obj.items(), key=lambda kv: str(kv[0])))

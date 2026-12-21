@@ -946,6 +946,15 @@ class TestDateUtils(FrappeTestCase):
 			self.assertEqual(d, add_to_date(start_date, years=idx, days=-1))
 
 
+class TestAsJson(FrappeTestCase):
+	def test_mixed_key_types_in_dict(self):
+		self.assertEqual(frappe.as_json({1: "x", "a": "y"}, indent=None), '{"1": "x","a": "y"}')
+
+	def test_type_error_raised_for_list(self):
+		with self.assertRaises(TypeError):
+			frappe.as_json([{("a", "b"): 1}])
+
+
 class TestResponse(FrappeTestCase):
 	def test_json_handler(self):
 		class TEST(Enum):
