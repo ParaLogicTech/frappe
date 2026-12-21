@@ -7,8 +7,8 @@ on:
     types: [frappe-framework-change]
   workflow_dispatch:
   schedule:
-    # Run everday at midnight UTC / 5:30 IST
-    - cron: "0 0 * * *"
+    # Run weekly, Sunday midnight UTC
+    - cron: "0 0 * * 0"
 
 concurrency:
   group: ui-develop-${{ github.event_name }}-${{ github.event.number || github.ref_name }}
@@ -68,7 +68,8 @@ jobs:
         with:
           name: UIBackend
           token: ${{ secrets.CODECOV_TOKEN }}
-          fail_ci_if_error: true
+          # a Codecov outage shouldn't turn the run red
+          fail_ci_if_error: false
           verbose: true
           flags: server-ui
 
