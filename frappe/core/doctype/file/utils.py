@@ -198,7 +198,7 @@ def delete_file(path: str) -> None:
 			os.remove(path)
 
 
-def remove_file_by_url(file_url: str, doctype: str | None = None, name: str | None = None):
+def remove_file_by_url(file_url: str, doctype: str | None = None, name: str | None = None) -> "Document":
 	filters = {"file_url": file_url}
 	if doctype and name:
 		filters.update({"attached_to_doctype": doctype, "attached_to_name": name})

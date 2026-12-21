@@ -570,7 +570,7 @@ def validate_link_and_fetch(
 	return values
 
 
-def insert_doc(doc):
+def insert_doc(doc) -> "Document":
 	"""Insert document and return parent document object with appended child document if `doc` is child document else return the inserted document object.
 
 	:param doc: doc to insert (dict)"""
