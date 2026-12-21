@@ -174,8 +174,6 @@ Object.assign(frappe.model, {
 					local_parent_doc[fieldname] = [];
 				}
 
-				const previous_rows = [...local_doc[fieldname]];
-
 				// child table, override each row and append new rows if required
 				const incoming_names = new Set(updated_doc[fieldname].map((d) => d.name));
 				const removed_rows = local_parent_doc[fieldname]

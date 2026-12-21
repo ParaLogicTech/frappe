@@ -440,10 +440,6 @@ export default class Grid {
 	_any_rows_checked() {
 		return !!this.wrapper.find(".grid-body .grid-row-check:checked:first").length;
 	}
-	debounced_refresh_remove_rows_button = frappe.utils.debounce(
-		this.refresh_remove_rows_button,
-		100
-	);
 
 	refresh_remove_rows_button() {
 		if (this.df.cannot_delete_rows) {
