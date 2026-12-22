@@ -20,8 +20,8 @@ class SMSTemplate(Document):
 		message: DF.Text
 		notification_key: DF.Data | None
 		reference_doctype: DF.Link
-
 	# end: auto-generated types
+
 	def autoname(self):
 		self.name = self.reference_doctype
 		if self.notification_key:

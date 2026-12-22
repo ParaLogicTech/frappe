@@ -17,4 +17,5 @@ class DigitalSignatureSettings(Document):
 		certificate_file: DF.Attach | None
 		passphrase: DF.Password | None
 	# end: auto-generated types
+
 	pass

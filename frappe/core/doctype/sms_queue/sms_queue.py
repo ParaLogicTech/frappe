@@ -37,8 +37,8 @@ class SMSQueue(Document):
 		status: DF.Literal[
 			"Not Sent", "Sending", "Partially Sent", "Partially Errored", "Sent", "Error", "Expired"
 		]
-
 	# end: auto-generated types
+
 	def on_trash(self):
 		if frappe.session.user != "Administrator":
 			frappe.throw(_("Only Administrator can delete SMS Queue"))

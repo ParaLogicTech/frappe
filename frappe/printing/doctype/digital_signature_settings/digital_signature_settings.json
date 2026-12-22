@@ -1,6 +1,5 @@
 {
  "actions": [],
- "allow_rename": 1,
  "creation": "2026-09-21 13:17:16.483348",
  "doctype": "DocType",
  "engine": "InnoDB",
@@ -29,8 +28,9 @@
  "grid_page_length": 500,
  "index_web_pages_for_search": 1,
  "issingle": 1,
+ "link_display_mode": "Search",
  "links": [],
- "modified": "2026-09-21 13:29:42.756420",
+ "modified": "2026-12-22 03:25:40.826423",
  "modified_by": "Administrator",
  "module": "Printing",
  "name": "Digital Signature Settings",
@@ -49,7 +49,7 @@
  ],
  "row_format": "Dynamic",
  "rows_threshold_for_grid_search": 20,
- "sort_field": "modified",
+ "sort_field": "creation",
  "sort_order": "DESC",
  "states": []
 }

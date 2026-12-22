@@ -23,4 +23,5 @@ class SignedDocumentSignatory(Document):
 		signatory_name: DF.Data | None
 		signature_timestamp: DF.Datetime | None
 	# end: auto-generated types
+
 	pass

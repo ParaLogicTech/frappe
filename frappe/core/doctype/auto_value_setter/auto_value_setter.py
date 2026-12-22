@@ -10,6 +10,26 @@ from frappe.utils.safe_exec import get_safe_globals
 
 
 class AutoValueSetter(Document):
+	# begin: auto-generated types
+	# This code is auto-generated. Do not modify anything in this block.
+
+	from typing import TYPE_CHECKING
+
+	if TYPE_CHECKING:
+		from frappe.core.doctype.auto_value_setter_condition.auto_value_setter_condition import (
+			AutoValueSetterCondition,
+		)
+		from frappe.types import DF
+
+		conditions: DF.Table[AutoValueSetterCondition]
+		document_type: DF.Link
+		enabled: DF.Check
+		field_name: DF.Literal[None]
+		set_for_new_document: DF.Check
+		set_if_empty: DF.Check
+		unique_value_reqd: DF.Check
+	# end: auto-generated types
+
 	def validate(self):
 		self.validate_doctype()
 		self.validate_conditions()
@@ -56,7 +76,11 @@ def apply_auto_value_setters(doc, parent=None):
 	if names is None:
 		names = [
 			d.name
-			for d in frappe.get_all("Auto Value Setter", filters={"enabled": 1, "document_type": doc.doctype})
+			for d in frappe.get_all(
+				"Auto Value Setter",
+				filters={"enabled": 1, "document_type": doc.doctype},
+				order_by="modified desc",
+			)
 		]
 		frappe.cache.hset("auto_value_setters", doc.doctype, names)
 

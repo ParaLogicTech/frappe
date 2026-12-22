@@ -25,4 +25,5 @@ class PrintFormatSignatory(Document):
 		signatory_name_field: DF.Data | None
 		signatory_role: DF.Link | None
 	# end: auto-generated types
+
 	pass

@@ -27,6 +27,7 @@ class NotificationCount(Document):
 		reference_doctype: DF.Link
 		reference_name: DF.DynamicLink | None
 	# end: auto-generated types
+
 	pass
 
 
