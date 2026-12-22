@@ -159,10 +159,10 @@
     "@nodelib/fs.scandir" "2.1.5"
     fastq "^1.6.0"
 
-"@paralogic/air-datepicker@^2.2.7":
-  version "2.2.7"
-  resolved "https://registry.yarnpkg.com/@paralogic/air-datepicker/-/air-datepicker-2.2.7.tgz#3bca5146afd098f71c971f6d726b9514ccc3ac01"
-  integrity sha512-klPWcgFFgVHfbjSU5YdU3qrP3KaBsSX4/2ML/JMUdcBD6qQrqSj1jYE6IsDYpD8X8SKQZ/x0gBBZlTNCO/j02g==
+"@paralogic/air-datepicker@^2.2.8":
+  version "2.2.8"
+  resolved "https://registry.yarnpkg.com/@paralogic/air-datepicker/-/air-datepicker-2.2.8.tgz#c464b36f5e12df9180f117d52383e469d3d95c55"
+  integrity sha512-JhaGB2ZMxAWtjzNbT10HTmlTFkQuw81NCTeCqzTRMGHJPiWB/UVJFdMTVUHzZeDyB3lyIZSDRDSWe99fkAZU1Q==
   dependencies:
     jquery ">=2.0.0 <4.0.0"
 

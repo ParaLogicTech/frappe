@@ -29,7 +29,7 @@
     "@fullcalendar/list": "^6.1.11",
     "@fullcalendar/timegrid": "^6.1.11",
     "@headlessui/vue": "^1.7.16",
-    "@paralogic/air-datepicker": "^2.2.7",
+    "@paralogic/air-datepicker": "^2.2.8",
     "@paralogic/frappe-datatable": "^1.27.2",
     "@popperjs/core": "^2.11.2",
     "@redis/client": "^1.5.8",

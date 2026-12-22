@@ -1,11 +1,6 @@
 /*rtl:begin:ignore*/
 @import "~@paralogic/air-datepicker/dist/css/datepicker.min";
 
-// fork: @paralogic/air-datepicker hides a closed picker with pointer-events, so an inline one needs them
-.datepicker-inline .datepicker {
-	pointer-events: auto;
-}
-
 .datepicker {
 	direction: ltr;
 	font-family: inherit;
