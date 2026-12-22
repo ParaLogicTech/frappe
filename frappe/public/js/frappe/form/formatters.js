@@ -210,7 +210,10 @@ frappe.form.formatters = {
 
 		if (value == null || value === "") value = "";
 		else {
-			value = flt(value, precision) + "%";
+			// only the decimals the value has: 12%, 12.5%
+			value = flt(value, precision);
+			const decimals = (cstr(value).split(".")[1] || "").length;
+			value = format_number(value, null, Math.min(precision, decimals)) + "%";
 		}
 
 		return frappe.form.formatters._style(value, docfield, options, doc, true);
