@@ -88,12 +88,6 @@ class SiteMigration:
 		frappe.clear_cache()
 		frappe.setup_module_map(include_all_apps=False)
 
-		frappe.reload_doc("core", "doctype", "doctype_action", force=True)
-		frappe.reload_doc("core", "doctype", "doctype_link", force=True)
-		frappe.reload_doc("core", "doctype", "doctype_state", force=True)
-		frappe.reload_doc("core", "doctype", "docfield", force=True)
-		frappe.reload_doc("core", "doctype", "doctype", force=True)
-
 		if os.path.exists(self.touched_tables_file):
 			os.remove(self.touched_tables_file)
 
