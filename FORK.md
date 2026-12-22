@@ -228,6 +228,8 @@ exports write ` a` as `AM/PM`.
 - Print Format `css_file_path`, `signatories`; hook `print_include_css` (before upstream's page-size CSS).
 - PDF: wkhtmltopdf options as `.print-format` rules in CSS comments, `footer-spacing`, Custom page size fix. File names
   include the document title; multi-PDF downloads take `filename`; raw printing gets `args`.
+- `pypdf` 7.2.0 (upstream: 6.21.4). `utils/pdf_generator/pdf_merge.py` adds pages to the writer before merging headers
+  and footers, which `pypdf` 7 requires.
 - Templates are looked up in the print format's module first. Letter heads render with jinja in boot.
   `get_print_settings` goes through `run_method` and can show the document's fields.
 - **Report printing** uses upstream's report print page; a report's `orientation` and `no_letterhead` filters set its
