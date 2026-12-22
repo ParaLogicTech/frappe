@@ -56,8 +56,9 @@
   }
  ],
  "issingle": 1,
+ "link_display_mode": "Search",
  "links": [],
- "modified": "2026-12-21 18:13:33.000000",
+ "modified": "2026-12-22 02:31:31.038510",
  "modified_by": "Administrator",
  "module": "Website",
  "name": "Portal Settings",
@@ -84,6 +85,7 @@
    "write": 1
   }
  ],
+ "row_format": "Dynamic",
  "sort_field": "creation",
  "sort_order": "DESC",
  "states": [],

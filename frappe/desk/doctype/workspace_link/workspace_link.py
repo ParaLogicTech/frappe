@@ -17,7 +17,7 @@ class WorkspaceLink(Document):
 		dependencies: DF.Data | None
 		description: DF.HTMLEditor | None
 		hidden: DF.Check
-		icon: DF.Data | None
+		icon: DF.Icon | None
 		is_query_report: DF.Check
 		label: DF.Data
 		link_count: DF.Int

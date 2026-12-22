@@ -32,8 +32,9 @@
   }
  ],
  "in_create": 1,
+ "link_display_mode": "Search",
  "links": [],
- "modified": "2026-12-21 16:35:18.000000",
+ "modified": "2026-12-22 02:31:29.495322",
  "modified_by": "Administrator",
  "module": "Desk",
  "name": "Route History",
@@ -49,6 +50,7 @@
    "share": 1
   }
  ],
+ "row_format": "Dynamic",
  "sort_field": "creation",
  "sort_order": "DESC",
  "states": [],

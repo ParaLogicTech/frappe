@@ -19,6 +19,7 @@ class GoogleSettings(Document):
 		client_id: DF.Data | None
 		client_secret: DF.Password | None
 		enable: DF.Check
+		enable_google_maps_for_geolocation: DF.Check
 		google_drive_picker_enabled: DF.Check
 	# end: auto-generated types
 

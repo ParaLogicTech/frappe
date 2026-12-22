@@ -495,12 +495,13 @@
  "idx": 1,
  "index_web_pages_for_search": 1,
  "issingle": 1,
+ "link_display_mode": "Search",
  "links": [],
- "modified": "2026-12-21 15:42:02.000000",
+ "modified": "2026-12-22 02:31:29.033110",
  "modified_by": "Administrator",
  "module": "Custom",
  "name": "Customize Form",
- "naming_rule": "Expression (old style)",
+ "naming_rule": "Expression",
  "owner": "Administrator",
  "permissions": [
   {

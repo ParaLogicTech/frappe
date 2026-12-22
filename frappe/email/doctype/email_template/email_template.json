@@ -65,8 +65,9 @@
  ],
  "grid_page_length": 500,
  "icon": "fa fa-comment",
+ "link_display_mode": "Search",
  "links": [],
- "modified": "2026-12-21 14:44:58.000000",
+ "modified": "2026-12-22 02:31:29.977766",
  "modified_by": "Administrator",
  "module": "Email",
  "name": "Email Template",
@@ -90,6 +91,7 @@
    "write": 1
   }
  ],
+ "row_format": "Dynamic",
  "show_name_in_global_search": 1,
  "sort_field": "creation",
  "sort_order": "DESC",
