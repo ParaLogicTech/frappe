@@ -1029,10 +1029,11 @@ def parse_page_size(value: str) -> dict[str, str] | None:
 def get_font(
 	print_settings: "PrintSettings", print_format: "PrintFormat" | None = None, for_legacy=False
 ) -> str:
+	# fork: v15's fonts first, so prints keep their look
 	default = """
-	"InterVariable", "Inter", "-apple-system", "BlinkMacSystemFont",
-		"Segoe UI", "Roboto", "Oxygen", "Ubuntu", "Cantarell", "Fira Sans", "Droid Sans",
-		"Helvetica Neue", sans-serif;
+	"Inter", "Helvetica Neue", "Helvetica", "Arial", "Open Sans",
+		"InterVariable", "-apple-system", "BlinkMacSystemFont",
+		"Segoe UI", "Roboto", "Oxygen", "Ubuntu", "Cantarell", "Fira Sans", "Droid Sans", sans-serif;
 	"""
 	if for_legacy:
 		return default
