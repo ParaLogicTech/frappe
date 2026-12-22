@@ -32,6 +32,17 @@ def hooked_send_sms(receiver_list, msg, sender_name="", success_msg=True):
 	hooked_sms.append((receiver_list, msg))
 
 
+def make_desk_user():
+	user = frappe.get_doc(
+		doctype="User",
+		email=f"{frappe.generate_hash()}@example.com",
+		first_name="_Test SMS User",
+		send_welcome_email=0,
+		roles=[{"role": "Desk User"}],
+	).insert(ignore_permissions=True)
+	return user.name
+
+
 SETTINGS_FIELDS = (
 	"sms_gateway_url",
 	"message_parameter",
@@ -415,9 +426,25 @@ class TestSMSSending(IntegrationTestCase):
 		self.assertEqual(get_contact_number(ref_doctype="User", ref_name="test@example.com"), "+971501234567")
 		self.assertEqual(get_contact_number(ref_doctype="User", ref_name="test1@example.com"), "")
 
-		self.addCleanup(frappe.set_user, "Administrator")
-		frappe.set_user("Guest")
-		self.assertRaises(frappe.PermissionError, get_contact_number, contact.name)
-		self.assertRaises(
-			frappe.PermissionError, get_contact_number, ref_doctype="User", ref_name="test@example.com"
-		)
+	def test_get_contact_number_checks_permission(self):
+		contact = frappe.get_doc(
+			doctype="Contact",
+			first_name="_Test SMS Permission Contact",
+			mobile_no="+971501234567",
+			links=[{"link_doctype": "User", "link_name": "test@example.com"}],
+		).insert()
+		user = make_desk_user()
+
+		with self.set_user(user):
+			self.assertRaises(frappe.PermissionError, get_contact_number, contact.name)
+			self.assertRaises(
+				frappe.PermissionError, get_contact_number, ref_doctype="User", ref_name="test@example.com"
+			)
+
+		frappe.share.add("Contact", contact.name, user)
+		frappe.share.add("User", "test@example.com", user)
+		with self.set_user(user):
+			self.assertEqual(get_contact_number(contact.name), "+971501234567")
+			self.assertEqual(
+				get_contact_number(ref_doctype="User", ref_name="test@example.com"), "+971501234567"
+			)

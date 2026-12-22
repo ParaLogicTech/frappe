@@ -2,6 +2,7 @@
 # See license.txt
 
 import frappe
+from frappe.core.doctype.sms_settings.test_sms_settings import make_desk_user
 from frappe.core.doctype.sms_template.sms_template import (
 	get_sms_defaults,
 	get_sms_template,
@@ -70,7 +71,37 @@ class TestSMSTemplate(IntegrationTestCase):
 			{"mobile_no": "+971501234568", "message": ""},
 		)
 
-		# the caller must be able to read the document and the contact
-		self.addCleanup(frappe.set_user, "Administrator")
-		frappe.set_user("Guest")
-		self.assertRaises(frappe.PermissionError, get_sms_defaults, "ToDo", todo.name, "_Test Greeting")
+	def test_get_sms_defaults_checks_permission(self):
+		self.make_template("Hello {{ doc.description }}", notification_key="_Test Permission")
+		todo = frappe.get_doc(doctype="ToDo", description="Test permission").insert()
+		contact = frappe.get_doc(
+			doctype="Contact",
+			first_name="_Test SMS Template Permission Contact",
+			mobile_no="+971501234567",
+		).insert()
+		user = make_desk_user()
+
+		with self.set_user(user):
+			self.assertRaises(frappe.PermissionError, get_sms_defaults, "ToDo", todo.name, "_Test Permission")
+
+		todo.db_set("allocated_to", user)
+		with self.set_user(user):
+			self.assertEqual(
+				get_sms_defaults("ToDo", todo.name, "_Test Permission"),
+				{"mobile_no": None, "message": "Hello Test permission"},
+			)
+			self.assertRaises(
+				frappe.PermissionError,
+				get_sms_defaults,
+				"ToDo",
+				todo.name,
+				"_Test Permission",
+				contact=contact.name,
+			)
+
+		frappe.share.add("Contact", contact.name, user)
+		with self.set_user(user):
+			self.assertEqual(
+				get_sms_defaults("ToDo", todo.name, "_Test Permission", contact=contact.name),
+				{"mobile_no": "+971501234567", "message": "Hello Test permission"},
+			)

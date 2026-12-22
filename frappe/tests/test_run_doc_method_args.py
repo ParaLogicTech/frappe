@@ -1,6 +1,7 @@
 from unittest.mock import patch
 
 import frappe
+from frappe.api import v1, v2
 from frappe.handler import run_doc_method
 from frappe.model.document import Document
 from frappe.tests import IntegrationTestCase
@@ -28,6 +29,21 @@ class TestRunDocMethodArgs(IntegrationTestCase):
 
 		run_method.assert_called_once()
 		self.assertEqual(run_method.call_args.kwargs, {"comment_type": "Comment", "text": "Hello"})
+
+	def test_rest_routes_drop_them_too(self):
+		args = {"comment_type": "Comment", "text": "Hello"}
+		extra = {"ignore_permissions": 1, "flags": {"ignore_permissions": 1}, "unknown_argument": 1}
+
+		for api in (v1, v2):
+			with (
+				self.subTest(api=api.__name__),
+				patch.object(frappe.local, "form_dict", frappe._dict(args, **extra)),
+				patch.object(Document, "run_method", autospec=True) as run_method,
+			):
+				api.execute_doc_method("ToDo", self.todo.name, "add_comment")
+
+				run_method.assert_called_once()
+				self.assertEqual(run_method.call_args.kwargs, args)
 
 	def test_no_arguments_use_the_method_defaults(self):
 		with patch.object(Document, "run_method", autospec=True) as run_method:
