@@ -270,6 +270,7 @@ def get_group_by_chart_config(chart, filters) -> dict | None:
 		group_by=group_by_field if "." in group_by_field else f"`tab{doctype}`.`{group_by_field}`",
 		order_by="count desc",
 		ignore_ifnull=True,
+		limit=chart.number_of_groups or None,  # fork
 	)
 
 	group_by_field_field = frappe.get_meta(doctype).get_field(

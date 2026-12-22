@@ -192,6 +192,27 @@ class TestDashboardChart(IntegrationTestCase):
 
 		self.assertEqual(result.get("datasets")[0].get("values")[0], todo_status_count)
 
+	def test_group_by_chart_shows_the_number_of_groups_set(self):
+		if frappe.db.exists("Dashboard Chart", "Test Number Of Groups Dashboard Chart"):
+			frappe.delete_doc("Dashboard Chart", "Test Number Of Groups Dashboard Chart")
+
+		for status in ("Open", "Closed", "Cancelled"):
+			frappe.get_doc({"doctype": "ToDo", "description": "test", "status": status}).insert()
+
+		chart = frappe.get_doc(
+			doctype="Dashboard Chart",
+			chart_name="Test Number Of Groups Dashboard Chart",
+			chart_type="Group By",
+			document_type="ToDo",
+			group_by_based_on="status",
+			number_of_groups=2,
+			filters_json="[]",
+		).insert()
+		self.assertEqual(len(get(chart_name=chart.name, refresh=1)["labels"]), 2)
+
+		chart.db_set("number_of_groups", 0)
+		self.assertGreaterEqual(len(get(chart_name=chart.name, refresh=1)["labels"]), 3)
+
 	def test_value_based_on_required_for_sum_and_average(self):
 		for chart_type in ("Sum", "Average"):
 			chart = frappe.get_doc(

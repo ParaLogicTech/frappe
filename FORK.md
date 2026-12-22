@@ -57,7 +57,8 @@ Read this first: these differences are the most likely to surprise someone who k
 - **OAuth token requests** must send the client's `client_secret` in the body, for every grant. An app with a
   public client overrides `authenticate_client` in its own validator. (`oauth.py`)
 - **Number Card** aggregates only numeric fields the user can read. **Dashboard Chart** checks read permission on the
-  parent DocType of a child-table chart. (`desk/doctype/number_card/`, `desk/doctype/dashboard_chart/`)
+  parent DocType of a child-table chart, and limits a Group By chart of any type to its Number of Groups.
+  (`desk/doctype/number_card/`, `desk/doctype/dashboard_chart/`)
 - **`order_by` / `group_by`** reject `CASE`, like `IF`, in the old `DatabaseQuery` (`model/db_query.py`). v16's
   query engine, which `get_list` uses, takes plain fields only anyway.
 - **Session id** is read only from the `sid` cookie, and a `sid` request parameter is removed from `form_dict`, so

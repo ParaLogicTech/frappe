@@ -635,9 +635,18 @@ export default class ChartWidget extends Widget {
 		});
 
 		this.filters &&
-			frappe.model.with_doctype(this.chart_doc.document_type, () => {
+			this.with_chart_doctype(() => {
 				this.filter_group.add_filters_to_filter_group(this.filters);
 			});
+	}
+
+	// fork: a child-table chart's filters can be on the parent
+	with_chart_doctype(callback) {
+		const { parent_document_type, document_type } = this.chart_doc;
+		const with_child = () => frappe.model.with_doctype(document_type, callback);
+		return parent_document_type
+			? frappe.model.with_doctype(parent_document_type, with_child)
+			: with_child();
 	}
 
 	set_chart_actions(actions) {
@@ -778,7 +787,7 @@ export default class ChartWidget extends Widget {
 			this.chart_doc.document_type = await this.get_source_doctype();
 
 			if (this.chart_doc.document_type) {
-				frappe.model.with_doctype(this.chart_doc.document_type, setup_dashboard_chart);
+				this.with_chart_doctype(setup_dashboard_chart);
 			} else {
 				setup_dashboard_chart();
 			}
