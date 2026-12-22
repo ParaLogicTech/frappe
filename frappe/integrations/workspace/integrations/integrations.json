@@ -166,7 +166,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-09-23 13:29:53.675855",
+ "modified": "2026-12-22 16:45:52.417836",
  "modified_by": "Administrator",
  "module": "Integrations",
  "name": "Integrations",
@@ -176,7 +176,11 @@
  "public": 1,
  "quick_lists": [],
  "restrict_to_domain": "",
- "roles": [],
+ "roles": [
+  {
+   "role": "System Manager"
+  }
+ ],
  "sequence_id": 20.0,
  "shortcuts": [
   {
