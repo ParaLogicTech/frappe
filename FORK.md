@@ -296,7 +296,8 @@ exports write ` a` as `AM/PM`.
   hides its own dialog, Text and Image fields `max_height`, Barcode hidden when read only, Float reformats on blur,
   page menu items found again by label return the anchor.
 - **Time format**: the date, time and datetime controls follow the System Settings format string (see Different
-  defaults).
+  defaults). `frappe.datetime.get_datetime_as_string` always returns the stored format (`YYYY-MM-DD HH:mm:ss`), as
+  on v15; upstream uses the site's time format, so with a 12-hour one, values set from it end in "am" or "pm".
 - **`frm.disable_image_optimization`**: set by a form script, hides the uploader's "Optimize" checkbox for files
   uploaded to that form (sidebar, dropped on the form, Attach and Attach Image fields), for forms that read sizes
   from an image's pixels. Hides the option only: the upload API still accepts `optimize`. Optimize starts unticked.

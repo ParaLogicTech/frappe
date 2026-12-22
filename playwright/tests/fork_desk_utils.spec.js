@@ -47,4 +47,24 @@ test.describe("Fork desk helpers", () => {
 		);
 		expect(formatted).toEqual(["1,234.5%", "12%", "33.33%", "12%", ""]);
 	});
+
+	test("datetimes are stored in the same format whatever the time format is", async ({
+		page,
+	}) => {
+		const values = await page.evaluate(() => {
+			const defaults = frappe.boot.sysdefaults;
+			const previous = defaults.time_format;
+			try {
+				return ["hh:mm:ss a", "HH:mm"].map((time_format) => {
+					defaults.time_format = time_format;
+					return frappe.datetime.get_datetime_as_string(
+						new Date(2026, 11, 24, 13, 30, 5)
+					);
+				});
+			} finally {
+				defaults.time_format = previous;
+			}
+		});
+		expect(values).toEqual(["2026-12-24 13:30:05", "2026-12-24 13:30:05"]);
+	});
 });
