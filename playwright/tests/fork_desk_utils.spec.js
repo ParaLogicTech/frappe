@@ -4,7 +4,9 @@ test.describe("Fork desk helpers", () => {
 	test.beforeEach(async ({ page, desk }) => {
 		await desk.login("Administrator");
 		await page.goto("/desk/todo");
-		await page.waitForFunction(() => window.frappe?.ui?.signature_pad && frappe.form?.formatters);
+		await page.waitForFunction(
+			() => window.frappe?.ui?.signature_pad && frappe.form?.formatters
+		);
 	});
 
 	test("the signature dialog opens and returns a drawn signature", async ({ page }) => {
