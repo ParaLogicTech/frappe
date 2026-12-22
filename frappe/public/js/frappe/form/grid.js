@@ -999,10 +999,9 @@ export default class Grid {
 				this.frm.doc[this.df.fieldname][index] = d;
 				this.data[index] = d;
 			} else {
-				if (!this.df.data) {
-					this.df.data = this.get_data() || [];
-				}
-				this.df.data[index] = d;
+				// in the dialog's own list: a copy would hide rows it sets later
+				const data = this.df.data || this.df.get_data?.() || [];
+				data[index] = d;
 			}
 			this.grid_rows[index] = this.grid_rows_by_docname[d.name];
 		});

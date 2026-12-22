@@ -136,3 +136,56 @@ test.describe("Grid", () => {
 		).toHaveCount(rows.length);
 	});
 });
+
+test.describe("Grid in a dialog", () => {
+	test("shows rows the dialog sets after a row was dragged", async ({ page, desk }) => {
+		await page.goto("/app/website");
+		await desk.ready();
+		await page.evaluate(() => {
+			window.dialog_rows = [{ item: "One" }, { item: "Two" }, { item: "Three" }];
+			window.grid_dialog = new frappe.ui.Dialog({
+				title: "Rows",
+				fields: [
+					{
+						fieldname: "rows",
+						fieldtype: "Table",
+						label: "Rows",
+						cannot_add_rows: true,
+						get_data: () => window.dialog_rows,
+						fields: [
+							{
+								fieldname: "item",
+								fieldtype: "Data",
+								label: "Item",
+								in_list_view: 1,
+							},
+						],
+					},
+				],
+			});
+			window.grid_dialog.show();
+		});
+		await page.waitForFunction(() => window.grid_dialog.display);
+
+		const rows = desk.get_open_dialog().locator(".grid-body .grid-row");
+		const items = rows.locator('.grid-static-col[data-fieldname="item"]');
+		await expect(items).toHaveText(["One", "Two", "Three"]);
+
+		await rows.nth(1).locator(".row-index").dragTo(rows.nth(0).locator(".row-index"));
+		await expect(items).toHaveText(["Two", "One", "Three"]);
+		expect(await page.evaluate(() => window.dialog_rows.map((row) => row.item))).toEqual([
+			"Two",
+			"One",
+			"Three",
+		]);
+
+		await page.evaluate(() => {
+			window.dialog_rows = [{ item: "Four" }, { item: "Five" }];
+			window.grid_dialog.refresh();
+		});
+		await expect(items).toHaveText(["Four", "Five"]);
+		expect(
+			await page.evaluate(() => window.grid_dialog.get_value("rows").map((row) => row.item))
+		).toEqual(["Four", "Five"]);
+	});
+});
