@@ -233,6 +233,10 @@ jobs:
     runs-on: ubuntu-latest
     needs: checkrun
     if: ${{ needs.checkrun.outputs.build != 'strawberry' }}
+    strategy:
+      matrix:
+        # Same as the test job's: version-15 requires a check for each
+        container: [1, 2]
 
     steps:
       - name: Pass skipped tests unconditionally
