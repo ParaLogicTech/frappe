@@ -22,7 +22,7 @@ def execute():
 	if enabled:
 		frappe.throw(
 			"Offsite backups are enabled on this site ({0}), but the offsite_backups app isn't installed. "
-			"In v16 only that app takes them. Install it (https://github.com/frappe/offsite_backups), or turn "
+			"In v16 only that app takes them. Install it (https://github.com/ParaLogicTech/offsite_backups), or turn "
 			"these backups off, then migrate again.".format(", ".join(enabled))
 		)
 
