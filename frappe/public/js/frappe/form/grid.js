@@ -250,7 +250,7 @@ export default class Grid {
 			tasks.push(() => {
 				if (!this.frm) {
 					let data = this.get_data();
-					const index = data.findIndex((row) => row.idx === doc.idx);
+					const index = data.indexOf(doc); // idx can repeat in rows a dialog sets
 					if (index > -1) {
 						data.splice(index, 1);
 					}
@@ -724,7 +724,7 @@ export default class Grid {
 		} else {
 			data = this.frm
 				? this.frm.doc[this.df.fieldname] || []
-				: this.get_modal_data() || this.df.data || [];
+				: this.df.data || this.get_modal_data();
 		}
 		return data;
 	}
@@ -955,9 +955,23 @@ export default class Grid {
 					return acc;
 				}, {});
 
-				const row_idx = this.df.data.length + 1;
-				this.df.data.push({ idx: row_idx, __islocal: true, ...defaults });
-				this.df.on_add_row && this.df.on_add_row(row_idx);
+				const data = this.df.data;
+				const row = { __islocal: true, ...defaults };
+				if (copy_doc) {
+					this.duplicate_row(row, copy_doc);
+				}
+
+				// rows on pages not shown yet have no idx
+				data.forEach((d, i) => (d.idx ??= i + 1));
+				let index = idx ? data.findIndex((d) => d.idx >= idx) : -1;
+				if (index === -1) index = data.length;
+				data.splice(index, 0, row);
+				data.forEach((d, i) => (d.idx = i + 1));
+				if (idx) {
+					idx = row.idx;
+				}
+
+				this.df.on_add_row && this.df.on_add_row(row.idx);
 				this.refresh();
 			}
 
@@ -999,10 +1013,9 @@ export default class Grid {
 				this.frm.doc[this.df.fieldname][index] = d;
 				this.data[index] = d;
 			} else {
-				if (!this.df.data) {
-					this.df.data = this.get_data() || [];
-				}
-				this.df.data[index] = d;
+				// in the dialog's own list: a copy would hide rows it sets later
+				const data = this.df.data || this.df.get_data?.() || [];
+				data[index] = d;
 			}
 			this.grid_rows[index] = this.grid_rows_by_docname[d.name];
 		});
@@ -1035,7 +1048,13 @@ export default class Grid {
 			idx = this.grid_rows.length - 1;
 		}
 
-		this.grid_rows[idx].row
+		const grid_row = this.grid_rows[idx];
+		if (!grid_row) return;
+
+		// without a form (web forms, dialogs) the row isn't editable yet
+		if (!this.frm) grid_row.toggle_editable_row(true);
+
+		grid_row.row
 			.find("input,textarea,select")
 			.filter(":not(.grid-row-check):visible:enabled" + (last_column ? ":last" : ":first"))
 			.focus();

@@ -136,3 +136,110 @@ test.describe("Grid", () => {
 		).toHaveCount(rows.length);
 	});
 });
+
+test.describe("Grid in a dialog", () => {
+	test("shows rows the dialog sets after a row was dragged", async ({ page, desk }) => {
+		await page.goto("/app/website");
+		await desk.ready();
+		await page.evaluate(() => {
+			window.dialog_rows = [{ item: "One" }, { item: "Two" }, { item: "Three" }];
+			window.grid_dialog = new frappe.ui.Dialog({
+				title: "Rows",
+				keep_open: true, // a page that is still loading closes other dialogs
+				fields: [
+					{
+						fieldname: "rows",
+						fieldtype: "Table",
+						label: "Rows",
+						cannot_add_rows: true,
+						get_data: () => window.dialog_rows,
+						fields: [
+							{
+								fieldname: "item",
+								fieldtype: "Data",
+								label: "Item",
+								in_list_view: 1,
+							},
+						],
+					},
+				],
+			});
+			window.grid_dialog.show();
+		});
+		await page.waitForFunction(() => window.grid_dialog.display);
+
+		const rows = desk.get_open_dialog().locator(".grid-body .grid-row");
+		const items = rows.locator('.grid-static-col[data-fieldname="item"]');
+		await expect(items).toHaveText(["One", "Two", "Three"]);
+
+		// what Sortable does when a row is dropped: dragging with the mouse isn't reliable in CI
+		await page.evaluate(() => {
+			const { grid_sortable } = window.grid_dialog.get_field("rows").grid;
+			const [first, second] = grid_sortable.el.querySelectorAll(".grid-row");
+			first.before(second);
+			grid_sortable.option("onUpdate")({ item: second });
+		});
+		await expect(items).toHaveText(["Two", "One", "Three"]);
+		expect(await page.evaluate(() => window.dialog_rows.map((row) => row.item))).toEqual([
+			"Two",
+			"One",
+			"Three",
+		]);
+
+		await page.evaluate(() => {
+			window.dialog_rows = [{ item: "Four" }, { item: "Five" }];
+			window.grid_dialog.refresh();
+		});
+		await expect(items).toHaveText(["Four", "Five"]);
+		expect(
+			await page.evaluate(() => window.grid_dialog.get_value("rows").map((row) => row.item))
+		).toEqual(["Four", "Five"]);
+	});
+
+	test("deletes only the selected row when rows come with their own idx", async ({
+		page,
+		desk,
+	}) => {
+		await page.goto("/app/website");
+		await desk.ready();
+		await page.evaluate(() => {
+			// like the links of a workspace card, numbered by their place on the page
+			const data = ["One", "Two", "Three"].map((item, i) => ({ item, idx: i + 2 }));
+			window.grid_dialog = new frappe.ui.Dialog({
+				title: "Rows",
+				keep_open: true, // a page that is still loading closes other dialogs
+				fields: [
+					{
+						fieldname: "rows",
+						fieldtype: "Table",
+						label: "Rows",
+						data,
+						get_data: () => data,
+						fields: [
+							{
+								fieldname: "item",
+								fieldtype: "Data",
+								label: "Item",
+								in_list_view: 1,
+							},
+						],
+					},
+				],
+			});
+			window.grid_dialog.show();
+		});
+		await page.waitForFunction(() => window.grid_dialog.display);
+
+		const dialog = desk.get_open_dialog();
+		const rows = dialog.locator(".grid-body .grid-row");
+		await dialog.locator(".grid-add-row").click();
+		await expect(rows).toHaveCount(4);
+
+		await rows.last().locator(".grid-row-check").click();
+		await dialog.locator(".grid-remove-rows").click();
+		await expect(rows).toHaveCount(3);
+		expect(
+			await page.evaluate(() => window.grid_dialog.get_value("rows").map((row) => row.item))
+		).toEqual(["One", "Two", "Three"]);
+	});
+});
