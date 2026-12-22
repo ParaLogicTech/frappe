@@ -171,7 +171,18 @@ test.describe("Grid in a dialog", () => {
 		const items = rows.locator('.grid-static-col[data-fieldname="item"]');
 		await expect(items).toHaveText(["One", "Two", "Three"]);
 
-		await rows.nth(1).locator(".row-index").dragTo(rows.nth(0).locator(".row-index"));
+		// dragTo can drop the row before Sortable has started the drag
+		const from = await rows.nth(1).locator(".row-index").boundingBox();
+		const to = await rows.nth(0).locator(".row-index").boundingBox();
+		const x = from.x + from.width / 2;
+		const y = from.y + from.height / 2;
+		await page.mouse.move(x, y);
+		await page.mouse.down();
+		await page.mouse.move(x, y - 5, { steps: 5 });
+		await expect(page.locator(".sortable-ghost")).toBeVisible();
+		await page.mouse.move(x, to.y + to.height / 2, { steps: 5 });
+		await expect(items.first()).toHaveText("Two");
+		await page.mouse.up();
 		await expect(items).toHaveText(["Two", "One", "Three"]);
 		expect(await page.evaluate(() => window.dialog_rows.map((row) => row.item))).toEqual([
 			"Two",
