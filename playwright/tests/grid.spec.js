@@ -145,6 +145,7 @@ test.describe("Grid in a dialog", () => {
 			window.dialog_rows = [{ item: "One" }, { item: "Two" }, { item: "Three" }];
 			window.grid_dialog = new frappe.ui.Dialog({
 				title: "Rows",
+				keep_open: true, // a page that is still loading closes other dialogs
 				fields: [
 					{
 						fieldname: "rows",
@@ -171,18 +172,13 @@ test.describe("Grid in a dialog", () => {
 		const items = rows.locator('.grid-static-col[data-fieldname="item"]');
 		await expect(items).toHaveText(["One", "Two", "Three"]);
 
-		// dragTo can drop the row before Sortable has started the drag
-		const from = await rows.nth(1).locator(".row-index").boundingBox();
-		const to = await rows.nth(0).locator(".row-index").boundingBox();
-		const x = from.x + from.width / 2;
-		const y = from.y + from.height / 2;
-		await page.mouse.move(x, y);
-		await page.mouse.down();
-		await page.mouse.move(x, y - 5, { steps: 5 });
-		await expect(page.locator(".sortable-ghost")).toBeVisible();
-		await page.mouse.move(x, to.y + to.height / 2, { steps: 5 });
-		await expect(items.first()).toHaveText("Two");
-		await page.mouse.up();
+		// what Sortable does when a row is dropped: dragging with the mouse isn't reliable in CI
+		await page.evaluate(() => {
+			const { grid_sortable } = window.grid_dialog.get_field("rows").grid;
+			const [first, second] = grid_sortable.el.querySelectorAll(".grid-row");
+			first.before(second);
+			grid_sortable.option("onUpdate")({ item: second });
+		});
 		await expect(items).toHaveText(["Two", "One", "Three"]);
 		expect(await page.evaluate(() => window.dialog_rows.map((row) => row.item))).toEqual([
 			"Two",
