@@ -1501,7 +1501,6 @@ def reload_doc(
 	return frappe.modules.reload_doc(module, dt, dn, force=force, reset_permissions=reset_permissions)
 
 
-@whitelist(methods=["POST", "PUT"])
 def rename_doc(
 	doctype: str,
 	old: str,
@@ -1516,7 +1515,8 @@ def rename_doc(
 	"""
 	Renames a doc(dt, old) to doc(dt, new) and updates all linked fields of type "Link"
 
-	Calls `frappe.model.rename_doc.rename_doc`
+	Calls `frappe.model.rename_doc.rename_doc`. Requests to `frappe.rename_doc` go to
+	`frappe.model.rename_doc.rename_doc_from_request` instead, which takes no `force`.
 	"""
 
 	from frappe.model.rename_doc import rename_doc

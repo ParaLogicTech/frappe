@@ -70,7 +70,15 @@ Read this first: these differences are the most likely to surprise someone who k
 - **`run_doc_method`** filters request arguments like `frappe.call` and the v2 API do (`get_newargs`): it drops
   `ignore_permissions`, `flags` and arguments the method doesn't take. Upstream passes them all through. A method
   that takes `args` still gets the whole dict. A request without arguments runs the method with its defaults;
-  upstream passes `None` as its first argument. (`handler.py`)
+  upstream passes `None` as its first argument. (`handler.py`) The REST document-method routes (`execute_doc_method`)
+  filter the same way, and check the HTTP methods the method allows. (`api/v1.py`, `api/v2.py`)
+- **Renaming from a request** can't send `force`, so the DocType's "Allow Rename" setting always applies.
+  `Document.rename` takes no `force` (or the unused `validate_rename`) and allows only POST; server code calls
+  `_rename(force=True)`.
+  `frappe.rename_doc` isn't whitelisted: requests to it go to `frappe.model.rename_doc.rename_doc_from_request`
+  (`override_whitelisted_methods`), which takes `doctype`, `old`, `new` and `merge`. Python callers of
+  `frappe.rename_doc(force=True)` are unchanged. Upstream takes `force` from the request in both.
+  (`model/document.py`, `model/rename_doc.py`, `__init__.py`, `hooks.py`)
 - **Auto Email Report** runs its report as the report's user ("Based on Permissions For User"), so the report's
   roles and the permission checks in its own code apply to that user. Upstream passes the user only to the filter
   checks and runs the report as the session user, which is Administrator in the scheduler. A report whose user
