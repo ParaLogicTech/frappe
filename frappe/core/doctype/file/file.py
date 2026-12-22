@@ -258,13 +258,19 @@ class File(Document):
 		"""Store a new upload as private unless it's attached where attachments are meant to be public.
 
 		Public files can be read by anyone without logging in, and users made them public by mistake.
-		A file that points to an existing file's URL keeps that file's privacy.
+		A file that only points to an existing file's URL keeps that file's privacy. One sent with content is a
+		new upload, whatever URL comes with it.
 		"""
-		if self.is_private or self.file_url:
+		stores_content = self.content and not self.is_remote_file
+		if self.is_private or (self.file_url and not stores_content):
 			return
 
 		if not self.decides_own_privacy() and not self.is_public_attachment():
 			self.is_private = 1
+			if self.file_url:
+				# saving the content sets the private URL
+				self.file_name = self.file_name or os.path.basename(self.file_url)
+				self.file_url = ""
 
 	def validate_making_file_public(self):
 		if self.is_new() or self.is_private or not self.has_value_changed("is_private"):

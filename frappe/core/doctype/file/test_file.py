@@ -154,6 +154,19 @@ class TestPublicAttachments(IntegrationTestCase):
 		self.assertEqual(self.upload("ToDo", self.todo.name).is_private, 1)
 		self.assertEqual(self.upload(None, None).is_private, 1)
 
+	def test_user_upload_with_a_file_url_is_kept_private(self):
+		frappe.set_user(self.user.name)
+		for file_url in ("/files/other.txt", "other"):
+			file = frappe.new_doc(
+				"File",
+				file_name=f"{frappe.generate_hash(length=10)}.txt",
+				content=frappe.generate_hash(),
+				file_url=file_url,
+				is_private=0,
+			).insert()
+			self.assertEqual(file.is_private, 1)
+			self.assertTrue(file.file_url.startswith("/private/files/"))
+
 	def test_user_upload_stays_public_where_attachments_are_public(self):
 		self.assertTrue(frappe.get_meta("User").make_attachments_public)
 		frappe.set_user(self.user.name)
