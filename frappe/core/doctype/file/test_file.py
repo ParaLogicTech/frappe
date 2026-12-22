@@ -127,6 +127,50 @@ class TestPublicAttachments(FrappeTestCase):
 		self.assertEqual(self.upload("ToDo", self.todo.name).is_private, 1)
 		self.assertEqual(self.upload(None, None).is_private, 1)
 
+	def test_user_upload_with_a_file_url_is_kept_private(self):
+		frappe.set_user(self.user.name)
+		for file_url in ("/files/other.txt", "other"):
+			file = frappe.new_doc(
+				"File",
+				file_name=f"{frappe.generate_hash(length=10)}.txt",
+				content=frappe.generate_hash(),
+				file_url=file_url,
+				is_private=0,
+			).insert()
+			self.assertEqual(file.is_private, 1)
+			self.assertTrue(file.file_url.startswith("/private/files/"))
+
+	def test_private_upload_takes_its_name_from_the_url(self):
+		frappe.set_user(self.user.name)
+		name = frappe.generate_hash(length=10)
+		file = frappe.new_doc(
+			"File", content=frappe.generate_hash(), file_url=f"/files/{name}.txt?fid=abc", is_private=0
+		).insert()
+		self.assertEqual(file.file_name, f"{name}.txt")
+		self.assertEqual(file.file_url, f"/private/files/{name}.txt")
+
+	def test_privacy_sent_as_text(self):
+		frappe.set_user(self.user.name)
+		file = self.upload("ToDo", self.todo.name, is_private="0")
+		self.assertEqual(file.is_private, 1)
+
+		file.is_private = "0"
+		self.assertRaises(frappe.PermissionError, file.save)
+
+	def test_upload_asked_for_as_private_ignores_a_public_url(self):
+		for file_url in ("/files/other.txt", "other"):
+			content = frappe.generate_hash()
+			file = frappe.new_doc(
+				"File",
+				file_name=f"{frappe.generate_hash(length=10)}.txt",
+				content=content,
+				file_url=file_url,
+				is_private=1,
+			).insert()
+			self.assertEqual(file.is_private, 1)
+			self.assertTrue(file.file_url.startswith("/private/files/"))
+			self.assertEqual(frappe.get_doc("File", file.name).get_content(), content)
+
 	def test_user_upload_stays_public_where_attachments_are_public(self):
 		self.assertTrue(frappe.get_meta("User").make_attachments_public)
 		frappe.set_user(self.user.name)

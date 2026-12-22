@@ -63,7 +63,9 @@ Read this first: these differences are the most likely to surprise someone who k
   Settings, Blog Settings, Web Form, Website Settings, Website Slideshow: `WEBSITE_ATTACHMENT_DOCTYPES`) let
   anyone who can edit them choose too. The uploader hides the Private checkbox and "Set all
   public" in that case. Uploads start public wherever attachments may be public, including those website settings
-  and a file dropped on a form; upstream starts them private there. Upstream lets anyone choose. (`core/doctype/file/file.py`,
+  and a file dropped on a form; upstream starts them private there. Upstream lets anyone choose. A file sent with both
+  content and a URL is a new upload, and stays private if asked for as private; upstream takes its privacy from the
+  URL. (`core/doctype/file/file.py`,
   `keep_private_outside_public_attachments`; `public/js/frappe/file_uploader/file_uploader.bundle.js`)
 - **Print settings** give the same error for a missing document as for one the user can't read.
   (`printing/page/print/print.py`)
