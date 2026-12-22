@@ -277,6 +277,24 @@ class TestDB(IntegrationTestCase):
 	def test_escape(self):
 		frappe.db.escape("香港濟生堂製藥有限公司 - IT".encode())
 
+		self.assertEqual(frappe.db.escape("50% o'clock"), "'50%% o\\'clock'")
+		self.assertEqual(frappe.db.escape(None), "''")
+		self.assertEqual(frappe.db.escape(0), "'0'")
+		self.assertEqual(frappe.db.escape(1.5), "'1.5'")
+		self.assertEqual(frappe.db.escape(datetime.date(2026, 1, 2)), "'2026-01-02'")
+
+	def test_set_as_query_value(self):
+		users = {"Administrator", "Guest"}
+		self.assertEqual(
+			set(frappe.db.sql_list("select name from `tabUser` where name in %s", [users])), users
+		)
+
+		rows = frappe.db.sql_list(
+			"select name from `tabUser` where (name, user_type) in %(rows)s",
+			{"rows": {("Guest", "Website User"), ("Administrator", "System User")}},
+		)
+		self.assertEqual(set(rows), users)
+
 	def test_get_single_value(self):
 		# setup
 		values_dict = {

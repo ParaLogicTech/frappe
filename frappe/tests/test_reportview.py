@@ -422,6 +422,45 @@ class TestReportview(IntegrationTestCase):
 			self.assertIn("'Mr'", conditions)
 			self.assertIn(shared_contact.name, conditions)
 
+	def test_match_conditions_can_be_joined(self):
+		from frappe.desk.reportview import build_match_conditions
+		from frappe.permissions import add_user_permission
+
+		user = "test_join_match_conditions@example.com"
+		if not frappe.db.exists("User", user):
+			frappe.get_doc(
+				{"doctype": "User", "email": user, "first_name": "Join Conditions", "send_welcome_email": 0}
+			).insert(ignore_permissions=True)
+		add_user_permission("Salutation", "Mr", user)
+
+		with self.set_user(user):
+			conditions = build_match_conditions("Contact", require_read=False)
+
+		# a contact without a salutation matches the User Permission, but not the report's own condition
+		frappe.get_doc(doctype="Contact", first_name="_Test Join Conditions").insert()
+		query = f"select count(*) from `tabContact` where name = 'missing' and {conditions}"
+		self.assertEqual(frappe.db.sql(query)[0][0], 0)
+
+	def test_get_filters_cond(self):
+		from frappe.desk.reportview import get_filters_cond
+
+		todo = self.make_todo("50% done")
+		frappe.db.set_value("ToDo", todo.name, "color", None)
+
+		def get_todos(filters, conditions=()):
+			fcond = get_filters_cond("ToDo", filters, list(conditions))
+			return frappe.db.sql_list(
+				f"select name from `tabToDo` where name = %(name)s {fcond}", {"name": todo.name}
+			)
+
+		self.assertEqual(get_todos({"description": ["like", "%50%"]}), [todo.name])
+		self.assertEqual(get_todos({"color": ["is", "not set"], "status": "Closed"}), [])
+		self.assertEqual(get_todos({"color": ["is", "not set"], "status": "Open"}), [todo.name])
+
+		# the caller's conditions apply without filters too
+		self.assertEqual(get_todos(None, ["`tabToDo`.status = 'Closed'"]), [])
+		self.assertEqual(get_todos(None), [todo.name])
+
 	def make_todo(self, description):
 		return frappe.get_doc(
 			doctype="ToDo",

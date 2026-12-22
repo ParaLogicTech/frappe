@@ -1036,8 +1036,8 @@ def get_filters_cond(doctype, filters, conditions, ignore_permissions=None, with
 	if isinstance(filters, str):
 		filters = json.loads(filters)
 
-	if filters:
-		flt = filters
+	if filters or conditions:
+		flt = filters or []
 		if isinstance(filters, dict):
 			filters = filters.items()
 			flt = []
@@ -1062,6 +1062,16 @@ def get_filters_cond(doctype, filters, conditions, ignore_permissions=None, with
 					flt.append([doctype, f[0], f[1][0], f[1][1]])
 				else:
 					flt.append([doctype, f[0], "=", f[1]])
+
+		# fork: callers format the result into a query that has values of its own
+		flt = [
+			[*f[:-1], f[-1].replace("%", "%%")]
+			if isinstance(f, list | tuple)
+			and str(f[-2]).lower() in ("like", "not like")
+			and isinstance(f[-1], str)
+			else f
+			for f in flt
+		]
 
 		from frappe.database.query import Engine
 

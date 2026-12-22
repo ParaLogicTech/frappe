@@ -242,6 +242,15 @@ exports write ` a` as `AM/PM`.
 - **Queries**: `subtree of` / `not subtree of` filters in the query engine (`database/query.py`) and the filter UI;
   `Engine.get_query(require_read=False)`; `DatabaseQuery(additional_conditions=)` on the old `model/db_query.py` only.
   Time values in SQL keep microseconds.
+- **`None` in filters**: `get_all` / `get_list` with `{"field": None}` also match blank text, and 0 in number and
+  checkbox fields, as in v15. Upstream v16 matches only NULL. Date and time fields match only NULL, and so do
+  `frappe.db.get_value` and `frappe.qb.get_query`, as upstream. (`database/query.py`)
+- **SQL conditions for raw queries**: `build_match_conditions` and `get_filters_cond` put each condition in brackets, as
+  in v15, so callers can join them to their own with `and`; upstream v16 leaves the brackets to the caller.
+  `get_filters_cond` also keeps the caller's `conditions` when there are no filters, and doubles the `%` in `like`
+  values. (`database/query.py`, `desk/reportview.py`)
+- **Query values** on MariaDB: a `set` works in `in %s`, and `frappe.db.escape` takes numbers and dates, as with v15's
+  PyMySQL driver. (`database/mariadb/mysqlclient.py`)
 - `frappe.utils.status_updater.StatusUpdater` (completion %, over-allowance) for apps to share.
 - Hook `additional_doctype_permissions`: permission rows added to a DocType's meta in memory, per DocType. An entry
   is a row, or the dotted path of a function that gets the meta and returns rows. Rows are cached with the meta:

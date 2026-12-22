@@ -785,6 +785,12 @@ class Engine:
 						fallback_value = fallback_sql
 
 				return operator_fn(comparison_field, ValueWrapper(fallback_value))
+			elif self.db_query_compat and operator_fn == builtin_operator.eq:
+				# fork: None also matches blank text and 0, as in db_query
+				fallback_sql = self._get_ifnull_fallback(doctype or self.doctype, filter_field_name)
+				if fallback_sql in ("''", "0"):
+					return _field.isnull() | comparison_field.eq("" if fallback_sql == "''" else 0)
+				return _field.isnull()
 			else:
 				return _field.isnull()
 		else:
@@ -1854,7 +1860,8 @@ class Engine:
 		"""Build permission-based conditions for the doctype."""
 		if as_condition:
 			condition = self.get_permission_conditions(self.doctype, self.table)
-			return render_criterion(condition) if condition else ""
+			# fork: in brackets, as in db_query: callers join it to their own conditions with "and"
+			return f"({render_criterion(condition)})" if condition else ""
 
 		if not self.ignore_user_permissions:
 			match_filters = []
@@ -1919,7 +1926,8 @@ class Engine:
 					for node in c.nodes_():
 						if isinstance(node, ValueWrapper) and isinstance(node.value, str):
 							node.value = node.value.replace("\\", "\\\\")
-				conditions.append(c.get_sql(with_namespace=True, quote_char=quote_char))
+				# fork: in brackets, as the caller joins the conditions with "and"
+				conditions.append(f"({c.get_sql(with_namespace=True, quote_char=quote_char)})")
 		finally:
 			self.apply_permissions = original_apply_permissions
 

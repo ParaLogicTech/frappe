@@ -1493,6 +1493,31 @@ class TestDBQuery(IntegrationTestCase):
 		self.assertFalse(frappe.get_all("DocField", {"parent": None}))
 		self.assertNotIn("0", frappe.get_all("DocField", {"parent": None}, run=0).get_sql())
 
+	def test_none_matches_empty_values(self):
+		"""None finds unset text and numbers however they are stored, but only NULL in date fields"""
+		null_todo = frappe.get_doc(doctype="ToDo", description="none filter").insert()
+		blank_todo = frappe.get_doc(doctype="ToDo", description="none filter").insert()
+		set_todo = frappe.get_doc(doctype="ToDo", description="none filter", color="#ffffff").insert()
+		for todo, color in ((null_todo, None), (blank_todo, "")):
+			frappe.db.set_value("ToDo", todo.name, "color", color)
+
+		def get_todos(**kwargs):
+			return set(frappe.get_all("ToDo", pluck="name", **kwargs))
+
+		names = ["in", [null_todo.name, blank_todo.name, set_todo.name]]
+		empty = {null_todo.name, blank_todo.name}
+		self.assertEqual(get_todos(filters={"name": names, "color": None}), empty)
+		self.assertEqual(get_todos(filters={"name": names}, or_filters=[["color", "=", None]]), empty)
+		self.assertEqual(get_todos(filters={"name": names, "docstatus": None}), {*empty, set_todo.name})
+
+		self.assertIn("`istable`=0", frappe.get_all("DocType", {"istable": None}, run=0).get_sql())
+		date_query = frappe.get_all("ToDo", {"date": None}, run=0).get_sql()
+		self.assertIn("`date` IS NULL", date_query)
+		self.assertNotIn(" OR ", date_query)
+
+		# get_value reads NULL only, as before
+		self.assertNotIn(" OR ", str(frappe.db.get_value("ToDo", {"color": None}, run=False)))
+
 	def test_ifnull_fallback_types(self):
 		query = frappe.get_all("DocField", {"fieldname": ("!=", None)}, run=0).get_sql()
 		# Fallbacks should always be of correct type

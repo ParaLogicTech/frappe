@@ -200,6 +200,7 @@ class MariaDBDatabase(MariaDBConnectionUtil, MariaDBExceptionUtil, Database):
 		FIELD_TYPE.DATETIME: get_datetime,
 		dict: escape_dict,
 		frozenset: escape_frozenset,
+		set: escape_frozenset,  # fork: MySQLdb's own converter leaves out the brackets
 		datetime.timedelta: escape_timedelta,  # not handled as desired by MySQLdb
 		# no need to specify UnicodeWithAttrs, as it subclasses str - which is handled
 	}
@@ -274,7 +275,8 @@ class MariaDBDatabase(MariaDBConnectionUtil, MariaDBExceptionUtil, Database):
 	def escape(s, percent=True):
 		"""Escape quotes and percent in given string."""
 
-		s = frappe.as_unicode(escape_string(s)).replace("`", "\\`") if s else ""
+		# fork: numbers and dates too, as with PyMySQL
+		s = frappe.as_unicode(escape_string(frappe.as_unicode(s))).replace("`", "\\`")
 
 		# NOTE separating % escape, because % escape should only be done when using LIKE operator
 		# or when you use python format string to generate query that already has a %s
