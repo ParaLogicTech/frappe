@@ -1093,6 +1093,18 @@ class TestFile(FrappeTestCase):
 		self.assertEqual([m.get("message") for m in frappe.get_message_log()], ["an earlier message"])
 		frappe.clear_messages()
 
+	def test_deleting_a_document_with_attachments_shows_no_message(self):
+		note, file = self.insert_public_note_attachment("deleted document.txt")
+
+		frappe.clear_messages()
+		self.addCleanup(frappe.clear_messages)
+		frappe.msgprint(_("an earlier message"))
+
+		frappe.delete_doc("Note", note.name)
+
+		self.assertFalse(frappe.db.exists("File", file.name))
+		self.assertEqual([m.get("message") for m in frappe.get_message_log()], ["an earlier message"])
+
 	def test_zip_files_adds_a_repeated_file_once(self):
 		from frappe.core.doctype.file.file import File
 
