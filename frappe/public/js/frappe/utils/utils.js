@@ -2,7 +2,6 @@
 // MIT License. See license.txt
 
 import deep_equal from "fast-deep-equal";
-import cloneDeepWith from "lodash/cloneDeepWith";
 import number_systems from "./number_systems";
 import { get_country_flag_url } from "./country_flag_url.js";
 import { CHART_PALETTE } from "../ui/components/utils.js";
@@ -1159,11 +1158,6 @@ Object.assign(frappe.utils, {
 
 	deep_equal(a, b) {
 		return deep_equal(a, b);
-	},
-
-	// fork: kept from v15, for the signature dialog and apps
-	deep_clone(obj, customizer) {
-		return cloneDeepWith(obj, customizer);
 	},
 
 	sort_by_order(values, order) {

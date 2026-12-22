@@ -41,7 +41,7 @@ $.extend(frappe.ui.signature_pad, {
 	show_signature_dialog(args) {
 		args = args || {};
 
-		let all_signatories = frappe.utils.deep_clone(args.signatories || []);
+		let all_signatories = structuredClone(args.signatories || []);
 		let signatories = [];
 
 		for (let signatory_data of all_signatories) {

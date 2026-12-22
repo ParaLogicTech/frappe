@@ -242,7 +242,6 @@ exports write ` a` as `AM/PM`.
   dialog's Title is saved); Server Script event `On Change`.
 - **Formatters** (`utils/formatters.py`): `format_value(precision=)`, Int with thousand separators, Percent without
   `.00`, DocField `force_currency_symbol`.
-- `frappe.utils.deep_clone` (JS), which v16 removed, is kept for the signature dialog and apps.
 
 ### Reports, lists and Desk
 
