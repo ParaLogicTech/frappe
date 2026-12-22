@@ -202,7 +202,7 @@ def get_default_address(
 		select addr.name
 		from `tabDynamic Link` dl
 		inner join `tabAddress` addr on addr.name = dl.parent and dl.parenttype = 'Address'
-		where dl.link_doctype = %s and dl.link_name = %s {primary_condition}
+		where dl.link_doctype = %s and dl.link_name = %s and ifnull(addr.disabled, 0) = 0 {primary_condition}
 		order by addr.`{sort_key}` desc {shipping_order_by}, addr.creation asc
 		limit 1
 	""",
