@@ -724,7 +724,7 @@ export default class Grid {
 		} else {
 			data = this.frm
 				? this.frm.doc[this.df.fieldname] || []
-				: this.get_modal_data() || this.df.data || [];
+				: this.df.data || this.get_modal_data();
 		}
 		return data;
 	}
@@ -1031,14 +1031,25 @@ export default class Grid {
 	}
 
 	set_focus_on_row(idx, last_column) {
-		if (!idx && idx !== 0) {
-			idx = this.grid_rows.length - 1;
-		}
+		const focus = (make_editable) => {
+			const row_idx = !idx && idx !== 0 ? this.grid_rows.length - 1 : idx;
+			const grid_row = this.grid_rows[row_idx];
+			if (!grid_row) return false;
 
-		this.grid_rows[idx].row
-			.find("input,textarea,select")
-			.filter(":not(.grid-row-check):visible:enabled" + (last_column ? ":last" : ":first"))
-			.focus();
+			if (make_editable) grid_row.toggle_editable_row(true);
+			grid_row.row
+				.find("input,textarea,select")
+				.filter(
+					":not(.grid-row-check):visible:enabled" + (last_column ? ":last" : ":first")
+				)
+				.focus();
+			return true;
+		};
+
+		// at once for keyboard navigation, and on a form without making the row editable.
+		// Without a form (web forms, dialogs) the row is made editable and, if still being
+		// drawn, waited for
+		if (!focus(!this.frm)) setTimeout(() => focus(true), 100);
 	}
 
 	setup_visible_columns() {
