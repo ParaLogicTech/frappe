@@ -1030,25 +1030,20 @@ export default class Grid {
 	}
 
 	set_focus_on_row(idx, last_column) {
-		const focus = (make_editable) => {
-			const row_idx = !idx && idx !== 0 ? this.grid_rows.length - 1 : idx;
-			const grid_row = this.grid_rows[row_idx];
-			if (!grid_row) return false;
+		if (!idx && idx !== 0) {
+			idx = this.grid_rows.length - 1;
+		}
 
-			if (make_editable) grid_row.toggle_editable_row(true);
-			grid_row.row
-				.find("input,textarea,select")
-				.filter(
-					":not(.grid-row-check):visible:enabled" + (last_column ? ":last" : ":first")
-				)
-				.focus();
-			return true;
-		};
+		const grid_row = this.grid_rows[idx];
+		if (!grid_row) return;
 
-		// at once for keyboard navigation, and on a form without making the row editable.
-		// Without a form (web forms, dialogs) the row is made editable and, if still being
-		// drawn, waited for
-		if (!focus(!this.frm)) setTimeout(() => focus(true), 100);
+		// without a form (web forms, dialogs) the row isn't editable yet
+		if (!this.frm) grid_row.toggle_editable_row(true);
+
+		grid_row.row
+			.find("input,textarea,select")
+			.filter(":not(.grid-row-check):visible:enabled" + (last_column ? ":last" : ":first"))
+			.focus();
 	}
 
 	setup_visible_columns() {
