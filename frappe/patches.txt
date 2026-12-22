@@ -348,3 +348,4 @@ frappe.patches.v17_0.strip_display_names_from_email_unsubscribe
 frappe.patches.v16_0.unsubscribe_placeholder_emails
 frappe.patches.v16_0.fork_time_format_strings
 frappe.patches.v16_0.fork_restrict_public_uploads
+frappe.patches.v16_0.fork_set_homepage_from_app_to_desk

@@ -1,7 +1,11 @@
 from unittest.mock import patch
 
 import frappe
-from frappe.patches.v16_0 import fork_check_offsite_backups, fork_time_format_strings
+from frappe.patches.v16_0 import (
+	fork_check_offsite_backups,
+	fork_set_homepage_from_app_to_desk,
+	fork_time_format_strings,
+)
 from frappe.tests import IntegrationTestCase
 
 
@@ -69,3 +73,19 @@ class TestTimeFormatStrings(IntegrationTestCase):
 	def test_new_country_has_a_time_format_system_settings_takes(self):
 		options = frappe.get_meta("System Settings").get_field("time_format").options.split("\n")
 		self.assertIn(frappe.new_doc("Country").time_format, options)
+
+
+class TestHomePage(IntegrationTestCase):
+	def migrated(self, home_page):
+		frappe.db.set_single_value("Website Settings", "home_page", home_page)
+		fork_set_homepage_from_app_to_desk.execute()
+		return frappe.db.get_single_value("Website Settings", "home_page")
+
+	def test_app_becomes_desk(self):
+		self.assertEqual(self.migrated("app"), "/desk")
+		self.assertEqual(self.migrated("/app"), "/desk")
+		self.assertEqual(self.migrated("/app/item"), "/desk/item")
+
+	def test_other_home_pages_stay(self):
+		for home_page in ("", "login", "/apply", "about/app"):
+			self.assertEqual(self.migrated(home_page), home_page)
