@@ -8,10 +8,12 @@ from random import choice, sample
 from unittest.mock import patch
 
 import frappe
+from frappe.api import v1, v2
 from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.custom.doctype.custom_field.custom_field import create_custom_field
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
 from frappe.exceptions import DoesNotExistError
+from frappe.handler import execute_cmd, run_doc_method
 from frappe.model.document import get_controller
 from frappe.model.rename_doc import bulk_rename, update_document_title
 from frappe.modules.utils import get_doc_path
@@ -313,3 +315,73 @@ class TestRenameDoc(FrappeTestCase):
 		frappe.rename_doc("DocType", old_name, new_name, force=True)
 
 		self.assertEqual(frappe.db.get_value(new_name, record.name, "ref_doctype"), new_name)
+
+
+class TestRenameForceFromRequest(FrappeTestCase):
+	def setUp(self):
+		request, form_dict = getattr(frappe.local, "request", None), frappe.local.form_dict
+		self.addCleanup(setattr, frappe.local, "request", request)
+		self.addCleanup(setattr, frappe.local, "form_dict", form_dict)
+		self.addCleanup(frappe.set_user, "Administrator")
+		frappe.local.request = frappe._dict(method="POST")
+
+		user = frappe.get_doc(
+			doctype="User",
+			email=f"rename_force_{frappe.generate_hash(length=6)}@example.com",
+			first_name="Rename",
+			send_welcome_email=0,
+		).insert(ignore_permissions=True)
+		self.addCleanup(frappe.delete_doc, "User", user.name, force=True, ignore_permissions=True)
+
+		frappe.set_user(user.name)
+		# ToDo doesn't allow renaming; the user can write their own
+		self.todo = frappe.get_doc(doctype="ToDo", description="rename force").insert()
+
+	def call_rename_doc(self, **args):
+		frappe.local.form_dict = frappe._dict(cmd="frappe.rename_doc", **args)
+		return execute_cmd("frappe.rename_doc")
+
+	def test_doc_method_ignores_force(self):
+		with self.assertRaisesRegex(frappe.ValidationError, "not allowed to be renamed"):
+			run_doc_method(
+				"rename", dt="ToDo", dn=self.todo.name, args={"name": frappe.generate_hash(), "force": 1}
+			)
+
+	def test_rest_doc_method_ignores_force(self):
+		for api in (v1, v2):
+			with self.subTest(api=api.__name__):
+				frappe.local.form_dict = frappe._dict(name=frappe.generate_hash(), force=1, validate_rename=0)
+				with self.assertRaisesRegex(frappe.ValidationError, "not allowed to be renamed"):
+					api.execute_doc_method("ToDo", self.todo.name, "rename")
+
+	def test_rename_needs_a_post_request(self):
+		frappe.set_user("Administrator")
+		frappe.local.request.method = "GET"
+		args = {"name": "_Test Rename By GET"}
+		frappe.local.form_dict = frappe._dict(args)
+
+		calls = {
+			"run_doc_method": lambda: run_doc_method("rename", dt="Role", dn="Blogger", args=args),
+			"v1": lambda: v1.execute_doc_method("Role", "Blogger", "rename"),
+			"v2": lambda: v2.execute_doc_method("Role", "Blogger", "rename"),
+		}
+		for route, call in calls.items():
+			with self.subTest(route=route):
+				self.assertRaises(frappe.PermissionError, call)
+
+	def test_rename_doc_request_ignores_force(self):
+		with self.assertRaisesRegex(frappe.ValidationError, "not allowed to be renamed"):
+			self.call_rename_doc(doctype="ToDo", old=self.todo.name, new=frappe.generate_hash(), force=1)
+
+	def test_rename_doc_request_renames_where_allowed(self):
+		frappe.set_user("Administrator")
+		role = frappe.get_doc(
+			doctype="Role", role_name=f"_Test Rename {frappe.generate_hash(length=6)}"
+		).insert()
+		new_name = f"{role.name} Renamed"
+		self.addCleanup(frappe.delete_doc, "Role", new_name, force=True, ignore_missing=True)
+
+		self.assertEqual(
+			self.call_rename_doc(doctype="Role", old=role.name, new=new_name, merge=""), new_name
+		)
+		self.assertTrue(frappe.db.exists("Role", new_name))

@@ -1307,12 +1307,14 @@ class Document(_DocumentBase):
 		"""Cancel the document. Sets `docstatus` = 2, then saves."""
 		return self._cancel()
 
-	@frappe.whitelist()
-	def rename(self, name: str | int, merge: bool = False, force: bool = False, validate_rename: bool = True):
-		"""Rename the document to `name`. This transforms the current object."""
+	@frappe.whitelist(methods=["POST"])
+	def rename(self, name: str | int, merge: bool = False):
+		"""Rename the document to `name`. This transforms the current object.
+
+		Takes no `force`, since requests call it; server code uses `_rename(force=True)`."""
 		if not self.flags.ignore_permissions:
 			frappe.has_permission(self.doctype, "write", self.name, throw=True)
-		return self._rename(name=name, merge=merge, force=force)
+		return self._rename(name=name, merge=merge)
 
 	def delete(self, ignore_permissions=False, force=False, *, delete_permanently=False):
 		"""Delete document."""

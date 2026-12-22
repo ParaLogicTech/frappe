@@ -147,8 +147,13 @@ def execute_doc_method(doctype: str, name: str, method: str | None = None):
 	doc = frappe.get_doc(doctype, name)
 	doc.is_whitelisted(method)
 
+	method_obj = getattr(doc, method)
+	fn = getattr(method_obj, "__func__", method_obj)
+	is_valid_http_method(fn)
+	kwargs = get_newargs(fn, frappe.form_dict)
+
 	doc.check_permission(PERMISSION_MAP[frappe.request.method])
-	result = doc.run_method(method, **frappe.form_dict)
+	result = doc.run_method(method, **kwargs)
 	doc.apply_fieldlevel_read_permissions()
 	frappe.response.docs.append(doc.as_dict())
 	return result
