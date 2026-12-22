@@ -195,4 +195,51 @@ test.describe("Grid in a dialog", () => {
 			await page.evaluate(() => window.grid_dialog.get_value("rows").map((row) => row.item))
 		).toEqual(["Four", "Five"]);
 	});
+
+	test("deletes only the selected row when rows come with their own idx", async ({
+		page,
+		desk,
+	}) => {
+		await page.goto("/app/website");
+		await desk.ready();
+		await page.evaluate(() => {
+			// like the links of a workspace card, numbered by their place on the page
+			const data = ["One", "Two", "Three"].map((item, i) => ({ item, idx: i + 2 }));
+			window.grid_dialog = new frappe.ui.Dialog({
+				title: "Rows",
+				keep_open: true, // a page that is still loading closes other dialogs
+				fields: [
+					{
+						fieldname: "rows",
+						fieldtype: "Table",
+						label: "Rows",
+						data,
+						get_data: () => data,
+						fields: [
+							{
+								fieldname: "item",
+								fieldtype: "Data",
+								label: "Item",
+								in_list_view: 1,
+							},
+						],
+					},
+				],
+			});
+			window.grid_dialog.show();
+		});
+		await page.waitForFunction(() => window.grid_dialog.display);
+
+		const dialog = desk.get_open_dialog();
+		const rows = dialog.locator(".grid-body .grid-row");
+		await dialog.locator(".grid-add-row").click();
+		await expect(rows).toHaveCount(4);
+
+		await rows.last().locator(".grid-row-check").click();
+		await dialog.locator(".grid-remove-rows").click();
+		await expect(rows).toHaveCount(3);
+		expect(
+			await page.evaluate(() => window.grid_dialog.get_value("rows").map((row) => row.item))
+		).toEqual(["One", "Two", "Three"]);
+	});
 });

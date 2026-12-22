@@ -250,7 +250,7 @@ export default class Grid {
 			tasks.push(() => {
 				if (!this.frm) {
 					let data = this.get_data();
-					const index = data.findIndex((row) => row.idx === doc.idx);
+					const index = data.indexOf(doc); // idx can repeat in rows a dialog sets
 					if (index > -1) {
 						data.splice(index, 1);
 					}
