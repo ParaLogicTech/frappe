@@ -380,4 +380,43 @@ test.describe("Web Form Table", () => {
 		const doc = await admin.call("frappe.client.get", { doctype: "Website Slideshow", name });
 		expect(doc.message.slideshow_items.map((row) => row.heading)).toEqual(["One", "Three"]);
 	});
+
+	test("Duplicates a row and inserts one above it", async ({ page, desk, admin }) => {
+		const name = `Grid Insert ${Date.now()}`;
+		await page.goto(`/${GRID_ROUTE}/new`);
+		await desk.fill_field("slideshow_name", name);
+
+		const table = page.locator('.web-form [data-fieldname="slideshow_items"]');
+		const open_row = table.locator(".grid-row-open");
+		const heading = open_row.locator('.form-in-grid [data-fieldname="heading"] input');
+		for (const [i, value] of ["One", "Two"].entries()) {
+			const input = table.locator(
+				`.grid-row[data-idx="${i + 1}"] [data-fieldname="heading"] input`
+			);
+			await table.locator(".grid-add-row").click();
+			await expect(input).toBeFocused();
+			await input.pressSequentially(value);
+		}
+
+		await table.locator('.grid-row[data-idx="1"] .btn-open-row').click();
+		await open_row.locator(".grid-duplicate-row").click();
+		await expect(open_row).toHaveAttribute("data-idx", "2");
+		await expect(heading).toHaveValue("One");
+
+		await open_row.locator(".grid-insert-row").click();
+		await expect(open_row).toHaveAttribute("data-idx", "2");
+		await expect(heading).toHaveValue("");
+		await heading.fill("New");
+		await open_row.locator(".grid-collapse-row").click();
+
+		await submit_web_form(page);
+
+		const doc = await admin.call("frappe.client.get", { doctype: "Website Slideshow", name });
+		expect(doc.message.slideshow_items.map((row) => row.heading)).toEqual([
+			"One",
+			"New",
+			"One",
+			"Two",
+		]);
+	});
 });

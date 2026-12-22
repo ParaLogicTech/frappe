@@ -955,9 +955,23 @@ export default class Grid {
 					return acc;
 				}, {});
 
-				const row_idx = this.df.data.length + 1;
-				this.df.data.push({ idx: row_idx, __islocal: true, ...defaults });
-				this.df.on_add_row && this.df.on_add_row(row_idx);
+				const data = this.df.data;
+				const row = { __islocal: true, ...defaults };
+				if (copy_doc) {
+					this.duplicate_row(row, copy_doc);
+				}
+
+				// rows on pages not shown yet have no idx
+				data.forEach((d, i) => (d.idx ??= i + 1));
+				let index = idx ? data.findIndex((d) => d.idx >= idx) : -1;
+				if (index === -1) index = data.length;
+				data.splice(index, 0, row);
+				data.forEach((d, i) => (d.idx = i + 1));
+				if (idx) {
+					idx = row.idx;
+				}
+
+				this.df.on_add_row && this.df.on_add_row(row.idx);
 				this.refresh();
 			}
 
