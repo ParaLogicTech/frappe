@@ -223,7 +223,7 @@ exports write ` a` as `AM/PM`.
 ### Documents and model
 
 - **Auto Value Setter** (new; per DocType via `allow_auto_value_setter`): sets field values from conditions before
-  insert and save, on parent and child rows.
+  insert and save, on parent and child rows. Setters run in the order they were created (v15 fork: last edited first).
 - **Document**: `flags.disallow_on_submit` + `get_fields_for_disallow_on_submit()` lock allow-on-submit fields per
   document; `before_validate_links` hook (before upstream's link prefetch); `has_method(doctype, method)`;
   `update_if_missing(force_fields)`; `round_floats_in(excluding=)`; `get_formatted(precision, negative_value)`;

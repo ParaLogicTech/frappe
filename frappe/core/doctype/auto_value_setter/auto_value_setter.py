@@ -79,7 +79,7 @@ def apply_auto_value_setters(doc, parent=None):
 			for d in frappe.get_all(
 				"Auto Value Setter",
 				filters={"enabled": 1, "document_type": doc.doctype},
-				order_by="modified desc",
+				order_by="creation",
 			)
 		]
 		frappe.cache.hset("auto_value_setters", doc.doctype, names)

@@ -88,6 +88,16 @@ class TestAutoValueSetter(IntegrationTestCase):
 		doc.save()
 		self.assertEqual(doc.code, "CODE-Changed")
 
+	def test_setters_run_in_creation_order(self):
+		self.make_setter("code", [("", "CODE-{{ doc.title }}")])
+		remarks_setter = self.make_setter("remarks", [("", "{{ doc.code }}")])
+		self.assertEqual(self.make_doc(title="First").insert().remarks, "CODE-First")
+
+		# editing a setter doesn't move it
+		remarks_setter.set_if_empty = 1
+		remarks_setter.save()
+		self.assertEqual(self.make_doc(title="Second").insert().remarks, "CODE-Second")
+
 	def test_set_if_empty_and_for_new_document(self):
 		setter = self.make_setter("code", [("", "CODE-{{ doc.title }}")], set_if_empty=1)
 		self.assertEqual(self.make_doc(code="Typed").insert().code, "Typed")
