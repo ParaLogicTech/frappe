@@ -909,7 +909,7 @@
    "label": "MCP Settings"
   },
   {
-   "default": "1",
+   "default": "0",
    "fieldname": "enable_mcp",
    "fieldtype": "Check",
    "label": "Enable MCP"
@@ -954,7 +954,7 @@
  "issingle": 1,
  "link_display_mode": "Search",
  "links": [],
- "modified": "2026-12-22 02:31:28.342495",
+ "modified": "2026-12-22 16:45:33.551200",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "System Settings",

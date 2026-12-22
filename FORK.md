@@ -112,6 +112,7 @@ Read this first: these differences are the most likely to surprise someone who k
 | `bootinfo.error_report_email` (`boot.py`) | falls back to ParaLogic's address | no fallback |
 | Contact / Address names | series `CONT-.#####` / `ADDR-.#####` | person or party name |
 | Google Analytics anonymise IP (Website Settings) | off | on |
+| MCP access for AI clients (System Settings `enable_mcp`) | off; upstream's patch that turns it on is left out | on |
 | Default print font (`get_font` in `www/printview.py`) | v15's list (Inter, Helvetica, Arial, …), then upstream's | Inter, then system fonts, without Helvetica and Arial |
 
 Old sites stored the time format as "12 Hour" / "24 Hour": patch `v16_0.fork_time_format_strings` converts them,
