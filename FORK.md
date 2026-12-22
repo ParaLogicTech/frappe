@@ -144,6 +144,8 @@ Read this first: these differences are the most likely to surprise someone who k
   check for a name already taken now looks at that saved name. Upstream checks the name as uploaded, which is never
   on disk, so a different file uploaded under the same name overwrote the earlier one in place, at the same URL.
   (`core/doctype/file/utils.py`, `generate_file_name`)
+- **Deleting a document with attachments** no longer shows "<DocType> <name> not found" for each attachment, as
+  upstream does although the delete worked. (`core/doctype/file/file.py`, `validate_protected_file`)
 - **Email template** (`templates/emails/standard.html`, `public/scss/email.bundle.scss`): the brand logo is 60 px
   high and isn't a link (upstream: 40 px, linked to the site URL). The email container is always full width (upstream:
   600 px with a header) with less padding, and paragraphs in it keep their normal margins (upstream: 5 px).

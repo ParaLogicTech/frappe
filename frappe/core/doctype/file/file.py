@@ -771,6 +771,7 @@ class File(Document):
 		try:
 			ref_doc = frappe.get_doc(self.attached_to_doctype, self.attached_to_name)
 		except DoesNotExistError:
+			frappe.clear_last_message()
 			return
 		except ImportError:
 			if (
