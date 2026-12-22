@@ -423,6 +423,8 @@ global_search_doctypes = {
 }
 
 override_whitelisted_methods = {
+	# requests can't send `force`, which skips the DocType's Allow Rename setting
+	"frappe.rename_doc": "frappe.model.rename_doc.rename_doc_from_request",
 	# Legacy File APIs
 	"frappe.utils.file_manager.download_file": "download_file",
 	"frappe.core.doctype.file.file.download_file": "download_file",

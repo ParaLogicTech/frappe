@@ -3,7 +3,8 @@ import json
 from werkzeug.routing import Rule
 
 import frappe
-from frappe import _
+from frappe import _, get_newargs
+from frappe.handler import is_valid_http_method
 from frappe.utils import attach_expanded_links
 from frappe.utils.data import sbool
 
@@ -117,16 +118,21 @@ def execute_doc_method(doctype: str, name: str, method: str | None = None):
 	doc = frappe.get_doc(doctype, name)
 	doc.is_whitelisted(method)
 
+	method_obj = getattr(doc, method)
+	fn = getattr(method_obj, "__func__", method_obj)
+	is_valid_http_method(fn)
+	kwargs = get_newargs(fn, frappe.form_dict)
+
 	if frappe.request.method == "GET":
 		if not doc.has_permission("read"):
 			frappe.throw(_("Not permitted"), frappe.PermissionError)
-		return doc.run_method(method, **frappe.form_dict)
+		return doc.run_method(method, **kwargs)
 
 	elif frappe.request.method == "POST":
 		if not doc.has_permission("write"):
 			frappe.throw(_("Not permitted"), frappe.PermissionError)
 
-		return doc.run_method(method, **frappe.form_dict)
+		return doc.run_method(method, **kwargs)
 
 
 def get_request_form_data():
