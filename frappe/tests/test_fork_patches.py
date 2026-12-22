@@ -1,0 +1,45 @@
+from unittest.mock import patch
+
+import frappe
+from frappe.patches.v16_0 import fork_check_offsite_backups, fork_time_format_strings
+from frappe.tests import IntegrationTestCase
+
+
+class TestOffsiteBackupsCheck(IntegrationTestCase):
+	def setUp(self):
+		frappe.db.delete("Singles", {"doctype": ("in", list(fork_check_offsite_backups.BACKUP_SETTINGS))})
+
+	def set_single(self, doctype, field, value):
+		# straight into the table: these DocTypes aren't in frappe any more
+		frappe.db.sql(
+			"insert into `tabSingles` (doctype, field, value) values (%s, %s, %s)", (doctype, field, value)
+		)
+
+	def test_stops_when_backups_are_enabled_without_the_app(self):
+		self.set_single("Google Drive", "enable", "1")
+		self.set_single("Dropbox Settings", "enabled", "0")
+		with self.assertRaisesRegex(frappe.ValidationError, r"\(Google Drive\)"):
+			fork_check_offsite_backups.execute()
+
+	def test_passes_when_backups_are_off_or_the_app_is_installed(self):
+		self.set_single("S3 Backup Settings", "enabled", "0")
+		self.set_single("Google Drive", "file_backup", "1")
+		fork_check_offsite_backups.execute()
+
+		self.set_single("Google Drive", "enable", "1")
+		apps = [*frappe.get_installed_apps(), "offsite_backups"]
+		with patch.object(frappe, "get_installed_apps", return_value=apps):
+			fork_check_offsite_backups.execute()
+
+
+class TestTimeFormatStrings(IntegrationTestCase):
+	def test_countries_get_format_strings(self):
+		frappe.db.set_value("Country", "Pakistan", "time_format", "12 Hour")
+		frappe.db.set_value("Country", "India", "time_format", "24 Hour")
+		fork_time_format_strings.execute()
+		self.assertEqual(frappe.db.get_value("Country", "Pakistan", "time_format"), "hh:mm:ss a")
+		self.assertEqual(frappe.db.get_value("Country", "India", "time_format"), "HH:mm:ss")
+
+	def test_new_country_has_a_time_format_system_settings_takes(self):
+		options = frappe.get_meta("System Settings").get_field("time_format").options.split("\n")
+		self.assertIn(frappe.new_doc("Country").time_format, options)

@@ -344,6 +344,8 @@ exports write ` a` as `AM/PM`.
   upstream packages (same bases as upstream v16); `frappe-quill-image-resize` is dropped (see Backports).
 - Fork patches in `patches.txt`, including the `notification_type` → `notification_key` rename, plus
   `v16_0.fork_restrict_public_uploads` and `v16_0.fork_time_format_strings`.
+- **Offsite backups**: v16 moved Google Drive, S3 and Dropbox backups to the `offsite_backups` app. The first patch,
+  `v16_0.fork_check_offsite_backups`, stops migrate when a site has one of them enabled without the app.
 
 ## Backports
 
