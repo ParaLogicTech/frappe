@@ -8,6 +8,7 @@ from random import choice, sample
 from unittest.mock import patch
 
 import frappe
+from frappe.api import v1, v2
 from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.custom.doctype.custom_field.custom_field import create_custom_field
 from frappe.custom.doctype.property_setter.property_setter import make_property_setter
@@ -345,6 +346,28 @@ class TestRenameForceFromRequest(FrappeTestCase):
 			run_doc_method(
 				"rename", dt="ToDo", dn=self.todo.name, args={"name": frappe.generate_hash(), "force": 1}
 			)
+
+	def test_rest_doc_method_ignores_force(self):
+		for api in (v1, v2):
+			with self.subTest(api=api.__name__):
+				frappe.local.form_dict = frappe._dict(name=frappe.generate_hash(), force=1, validate_rename=0)
+				with self.assertRaisesRegex(frappe.ValidationError, "not allowed to be renamed"):
+					api.execute_doc_method("ToDo", self.todo.name, "rename")
+
+	def test_rename_needs_a_post_request(self):
+		frappe.set_user("Administrator")
+		frappe.local.request.method = "GET"
+		args = {"name": "_Test Rename By GET"}
+		frappe.local.form_dict = frappe._dict(args)
+
+		calls = {
+			"run_doc_method": lambda: run_doc_method("rename", dt="Role", dn="Blogger", args=args),
+			"v1": lambda: v1.execute_doc_method("Role", "Blogger", "rename"),
+			"v2": lambda: v2.execute_doc_method("Role", "Blogger", "rename"),
+		}
+		for route, call in calls.items():
+			with self.subTest(route=route):
+				self.assertRaises(frappe.PermissionError, call)
 
 	def test_rename_doc_request_ignores_force(self):
 		with self.assertRaisesRegex(frappe.ValidationError, "not allowed to be renamed"):

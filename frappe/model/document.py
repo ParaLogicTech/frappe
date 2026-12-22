@@ -1307,7 +1307,7 @@ class Document(_DocumentBase):
 		"""Cancel the document. Sets `docstatus` = 2, then saves."""
 		return self._cancel()
 
-	@frappe.whitelist()
+	@frappe.whitelist(methods=["POST"])
 	def rename(self, name: str | int, merge: bool = False):
 		"""Rename the document to `name`. This transforms the current object.
 
