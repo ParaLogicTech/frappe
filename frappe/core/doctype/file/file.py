@@ -103,6 +103,11 @@ class File(Document):
 			return self.file_url.startswith(URL_PREFIXES)
 		return not self.content
 
+	@property
+	def stores_content(self) -> bool:
+		"""Whether this is a new upload: a file sent with content, even if a URL comes with it."""
+		return bool(self.content) and not self.is_remote_file
+
 	def autoname(self):
 		"""Set name for folder"""
 		if self.is_folder:
@@ -125,6 +130,7 @@ class File(Document):
 		self.set_folder_name()
 		self.set_is_private()
 		self.keep_private_outside_public_attachments()
+		self.discard_public_url_of_private_upload()
 		self.set_file_name()
 		self.validate_attachment_limit()
 		self.set_file_type()
@@ -261,19 +267,23 @@ class File(Document):
 		A file that only points to an existing file's URL keeps that file's privacy. One sent with content is a
 		new upload, whatever URL comes with it.
 		"""
-		stores_content = self.content and not self.is_remote_file
-		if self.is_private or (self.file_url and not stores_content):
+		if self.is_private or (self.file_url and not self.stores_content):
 			return
 
 		if not self.decides_own_privacy() and not self.is_public_attachment():
 			self.is_private = 1
-			if self.file_url:
-				# saving the content sets the private URL
-				self.file_name = self.file_name or os.path.basename(self.file_url)
-				self.file_url = ""
+
+	def discard_public_url_of_private_upload(self):
+		"""Saving the content sets the private URL."""
+		if not self.file_url or not self.is_private or not self.stores_content:
+			return
+
+		if not self.file_url.startswith("/private"):
+			self.set_file_name()  # it may come from the URL
+			self.file_url = ""
 
 	def validate_making_file_public(self):
-		if self.is_new() or self.is_private or not self.has_value_changed("is_private"):
+		if self.is_new() or cint(self.is_private) or not self.has_value_changed("is_private"):
 			return
 
 		if not self.decides_own_privacy() and not self.is_public_attachment():
@@ -793,6 +803,7 @@ class File(Document):
 		try:
 			ref_doc = frappe.get_doc(self.attached_to_doctype, self.attached_to_name)
 		except DoesNotExistError:
+			frappe.clear_last_message()
 			return
 		except ImportError:
 			if (
@@ -1202,6 +1213,7 @@ class File(Document):
 				frappe.clear_last_message()
 
 	def set_is_private(self):
+		self.is_private = cint(self.is_private)  # the API may send it as text
 		if self.is_private:
 			return
 

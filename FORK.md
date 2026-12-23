@@ -74,8 +74,8 @@ Read this first: these differences are the most likely to surprise someone who k
   Website Slideshow: `WEBSITE_ATTACHMENT_DOCTYPES`) let anyone who can edit them choose too. The uploader hides the
   Private checkbox and "Set all public" in that case; uploads start public wherever attachments may be public,
   including those website settings and a file dropped on a form. `frappe.utils.can_upload_public_files()` reads the
-  server's answer from boot. (`core/doctype/file/file.py`, `keep_private_outside_public_attachments`;
-  `public/js/frappe/file_uploader/`)
+  server's answer from boot. A file sent with both content and a URL is a new upload, whatever its URL says.
+  (`core/doctype/file/file.py`, `keep_private_outside_public_attachments`; `public/js/frappe/file_uploader/`)
 - **Print settings** give the same error for a missing document as for one the user can't read.
   (`printing/page/print/print.py`)
 - **`run_doc_method`** filters request arguments like `frappe.call` and the v2 API do (`get_newargs`): it drops
@@ -164,6 +164,9 @@ exports write ` a` as `AM/PM`.
   check for a name already taken now looks at that saved name. Upstream checks the name as uploaded, which is never
   on disk, so a different file uploaded under the same name overwrote the earlier one in place, at the same URL.
   (`core/doctype/file/utils.py`, `generate_file_name`)
+- **Deleting a document with attachments** keeps the messages added earlier in the request. Upstream clears them all
+  along with the deleted document's own "not found" messages; the fork clears only those.
+  (`core/doctype/file/file.py`, `validate_protected_file`, `add_comment_in_reference_doc`)
 - **Email template** (`templates/emails/standard.html`, `public/scss/email.bundle.scss`): the brand logo is 60 px
   high and isn't a link (upstream: 28 px, linked to the site URL). The email container is always full width
   (upstream: a 600 px card when there's a header).

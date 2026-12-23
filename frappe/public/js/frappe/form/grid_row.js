@@ -134,9 +134,8 @@ export default class GridRow {
 						console.trace(e);
 					});
 			} else {
-				// the grid reads df.data, often a copy of df.get_data(), so edit that copy
-				const data = this.grid.get_data();
-				this.grid.df.data = data;
+				// the rows the grid shows (Grid.get_data): a web form's get_data returns a new list
+				const data = this.grid.df.data || this.grid.df.get_data?.() || [];
 
 				const index = data.findIndex((d) => d.name === this.doc.name);
 

@@ -167,6 +167,37 @@ class TestPublicAttachments(IntegrationTestCase):
 			self.assertEqual(file.is_private, 1)
 			self.assertTrue(file.file_url.startswith("/private/files/"))
 
+	def test_private_upload_takes_its_name_from_the_url(self):
+		frappe.set_user(self.user.name)
+		name = frappe.generate_hash(length=10)
+		file = frappe.new_doc(
+			"File", content=frappe.generate_hash(), file_url=f"/files/{name}.txt?fid=abc", is_private=0
+		).insert()
+		self.assertEqual(file.file_name, f"{name}.txt")
+		self.assertEqual(file.file_url, f"/private/files/{name}.txt")
+
+	def test_privacy_sent_as_text(self):
+		frappe.set_user(self.user.name)
+		file = self.upload("ToDo", self.todo.name, is_private="0")
+		self.assertEqual(file.is_private, 1)
+
+		file.is_private = "0"
+		self.assertRaises(frappe.PermissionError, file.save)
+
+	def test_upload_asked_for_as_private_ignores_a_public_url(self):
+		for file_url in ("/files/other.txt", "other"):
+			content = frappe.generate_hash()
+			file = frappe.new_doc(
+				"File",
+				file_name=f"{frappe.generate_hash(length=10)}.txt",
+				content=content,
+				file_url=file_url,
+				is_private=1,
+			).insert()
+			self.assertEqual(file.is_private, 1)
+			self.assertTrue(file.file_url.startswith("/private/files/"))
+			self.assertEqual(frappe.get_doc("File", file.name).get_content(), content)
+
 	def test_user_upload_stays_public_where_attachments_are_public(self):
 		self.assertTrue(frappe.get_meta("User").make_attachments_public)
 		frappe.set_user(self.user.name)
@@ -1196,6 +1227,18 @@ class TestFile(IntegrationTestCase):
 		self.assertTrue(file.exists_on_disk())
 		self.assertEqual([m.get("message") for m in frappe.get_message_log()], ["an earlier message"])
 		frappe.clear_messages()
+
+	def test_deleting_a_document_with_attachments_shows_no_message(self):
+		note, file = self.insert_public_note_attachment("deleted document.txt")
+
+		frappe.clear_messages()
+		self.addCleanup(frappe.clear_messages)
+		frappe.msgprint(_("an earlier message"))
+
+		frappe.delete_doc("Note", note.name)
+
+		self.assertFalse(frappe.db.exists("File", file.name))
+		self.assertEqual([m.get("message") for m in frappe.get_message_log()], ["an earlier message"])
 
 	def test_zip_files_adds_a_repeated_file_once(self):
 		from frappe.core.doctype.file.file import File
