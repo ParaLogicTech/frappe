@@ -316,6 +316,16 @@ class CustomizeForm(Document):
 
 			return
 
+		# fork: moved custom fields are placed by their insert_after, so field_order is only saved when that isn't enough
+		if [fieldname for fieldname in new_order if fieldname in default_order] == default_order:
+			if existing_order:
+				delete_property_setter(self.doc_type, "field_order")
+				meta = frappe.get_meta(self.doc_type, cached=False)
+				existing_order = None
+
+			if new_order == [df.fieldname for df in meta.fields]:
+				return
+
 		if existing_order and new_order == json.loads(existing_order):
 			return
 
