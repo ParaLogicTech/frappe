@@ -746,32 +746,30 @@ frappe.views.CommunicationComposer = class {
 			.removeClass("hidden");
 	}
 
-	apply_email_template(template_name) {
+	async apply_email_template(template_name) {
 		if (!template_name) return;
 		this.$composer.find(".email-composer-template-banner").addClass("hidden");
-		frappe.call({
+		const r = await frappe.call({
 			method: "frappe.email.doctype.email_template.email_template.get_email_template",
 			args: {
 				template_name,
 				doc: this.doc,
 				sender: this.dialog.get_value("sender") || "",
 			},
-			callback: async (r) => {
-				if (!r || !r.message) return;
-				// An empty rich text editor still returns markup, don't carry it over.
-				const is_blank =
-					!this.dialog.get_value("use_html") &&
-					this.dialog.fields_dict.content.quill?.getLength() <= 1;
-				const existing = is_blank ? "" : this.get_email_content();
-				if (r.message.use_html) {
-					this.dialog.set_df_property("use_html", "hidden", 0);
-					await this.dialog.set_value("use_html", 1);
-				}
-				this.set_email_content(r.message.message + existing);
-				this.dialog.fields_dict.subject.set_value(r.message.subject);
-				this.dialog.fields_dict.email_template.set_input(template_name);
-			},
 		});
+		if (!r || !r.message) return;
+		// An empty rich text editor still returns markup, don't carry it over.
+		const is_blank =
+			!this.dialog.get_value("use_html") &&
+			this.dialog.fields_dict.content.quill?.getLength() <= 1;
+		const existing = is_blank ? "" : this.get_email_content();
+		if (r.message.use_html) {
+			this.dialog.set_df_property("use_html", "hidden", 0);
+			await this.dialog.set_value("use_html", 1);
+		}
+		await this.set_email_content(r.message.message + existing);
+		await this.dialog.fields_dict.subject.set_value(r.message.subject);
+		this.dialog.fields_dict.email_template.set_input(template_name);
 	}
 
 	prepare() {
@@ -1273,7 +1271,13 @@ frappe.views.CommunicationComposer = class {
 			default_template &&
 			!this.dialog.get_value("email_template")
 		) {
-			this.show_template_banner(default_template);
+			// fork: inserted right away in the first email, as in v15. Upstream only offers it
+			if (this.content_set) {
+				this.show_template_banner(default_template);
+			} else {
+				// the server's error is already shown, the email can still be written
+				await this.apply_email_template(default_template).catch(() => {});
+			}
 		}
 
 		if (this.dialog.get_value("use_html")) {
