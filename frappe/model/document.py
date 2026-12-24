@@ -2044,9 +2044,9 @@ class Document(_DocumentBase):
 		if not compare(val1, condition, val2):
 			label = _(doc.meta.get_label(fieldname))
 			if doc.get("parentfield"):
-				msg = _("Incorrect value in Row {0}: ").format(doc.idx)
+				msg = _("Incorrect value in row {0}:").format(doc.idx) + " "
 			else:
-				msg = _("Incorrect value: ")
+				msg = _("Incorrect value:") + " "
 
 			if condition == "in":
 				msg += _("{0} must be one of {1}").format(frappe.bold(label), frappe.bold(val2))

@@ -79,7 +79,7 @@ def sign_pdf(
 		frappe.throw(_("Document must be submitted for signing"))
 
 	if not format:
-		frappe.throw("Print Format not provided")
+		frappe.throw(_("Print Format not provided"))
 
 	signature_data = frappe.parse_json(signature_data)
 

@@ -648,7 +648,7 @@ frappe.ui.form.Layout = class Layout {
 			}
 			if (
 				this.is_field_visible(field) &&
-				!in_list(frappe.model.no_value_type, field.df.fieldtype)
+				!frappe.model.no_value_type.includes(field.df.fieldtype)
 			)
 				prev = fields[i];
 		}
@@ -684,8 +684,8 @@ frappe.ui.form.Layout = class Layout {
 			let field = fields[i];
 			if (this.is_field_visible(field)) {
 				if (
-					in_list(["Table", "Table MultiSelect"], field.df.fieldtype) ||
-					!in_list(frappe.model.no_value_type, field.df.fieldtype)
+					["Table", "Table MultiSelect"].includes(field.df.fieldtype) ||
+					!frappe.model.no_value_type.includes(field.df.fieldtype)
 				) {
 					this.set_focus(field);
 					return true;

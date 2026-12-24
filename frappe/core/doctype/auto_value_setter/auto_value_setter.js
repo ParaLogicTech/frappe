@@ -33,7 +33,7 @@ frappe.ui.form.on("Auto Value Setter", {
 
 			let fields = frappe.get_doc("DocType", frm.doc.document_type).fields;
 			let options = fields.map((d) =>
-				in_list(frappe.model.no_value_type, d.fieldtype) ? null : get_select_options(d)
+				frappe.model.no_value_type.includes(d.fieldtype) ? null : get_select_options(d)
 			);
 			options = options.filter((d) => d);
 

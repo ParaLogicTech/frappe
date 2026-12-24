@@ -206,7 +206,6 @@ def handle_error(e, sms_queue, recipients_list, auto_commit, now):
 		frappe.get_doc("Communication", sms_queue.communication).set_delivery_status(commit=auto_commit)
 
 	if now:
-		print(frappe.get_traceback())
 		raise e
 	else:
 		frappe.log_error(

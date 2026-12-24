@@ -390,7 +390,7 @@ def get_address_template_map(addresses):
 
 
 @frappe.whitelist()
-def get_company_address(company, shipping_address=False):
+def get_company_address(company: str | None, shipping_address: bool | None = False):
 	ret = frappe._dict()
 
 	sort_key = "is_shipping_address" if cint(shipping_address) else "is_primary_address"

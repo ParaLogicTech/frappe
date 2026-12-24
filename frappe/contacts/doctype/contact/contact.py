@@ -149,7 +149,7 @@ class Contact(Document):
 			self.last_name = self.middle_name
 			self.middle_name = ""
 
-		self.full_name = " ".join(filter(lambda x: x, [self.first_name, self.middle_name, self.last_name]))
+		self.full_name = " ".join(n for n in (self.first_name, self.middle_name, self.last_name) if n)
 
 	def clean_numbers_and_emails(self):
 		self.mobile_no = cstr(self.mobile_no).strip()
@@ -525,7 +525,12 @@ def invite_user(contact: str):
 
 
 @frappe.whitelist()
-def get_contact_details(contact, get_contact_no_list=False, link_doctype=None, link_name=None):
+def get_contact_details(
+	contact: str | None,
+	get_contact_no_list: bool | None = False,
+	link_doctype: str | None = None,
+	link_name: str | None = None,
+):
 	return _get_contact_details(
 		contact,
 		get_contact_no_list=get_contact_no_list,
@@ -549,7 +554,9 @@ def _get_contact_details(
 	out = frappe._dict(
 		{
 			"contact_person": contact.get("name"),
-			"contact_display": " ".join(filter(None, [contact.get("salutation"), contact.get("full_name")])),
+			"contact_display": " ".join(
+				n for n in (contact.get("salutation"), contact.get("full_name")) if n
+			),
 			"contact_email": contact.get("email_id"),
 			"contact_email_cc": contact.get("email_id_2"),
 			"contact_mobile": contact.get("mobile_no"),
@@ -760,7 +767,8 @@ def get_full_name(
 	last: str | None = None,
 	company: str | None = None,
 ) -> str:
-	full_name = " ".join(filter(None, [clean_whitespace(f) for f in [first, middle, last]]))
+	names = [clean_whitespace(name) for name in (first, middle, last)]
+	full_name = " ".join(name for name in names if name)
 	if not full_name and company:
 		full_name = company
 

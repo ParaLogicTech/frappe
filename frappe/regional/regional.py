@@ -31,11 +31,11 @@ def validate_tax_ids(tax_id=None, tax_cnic=None, tax_strn=None):
 
 @frappe.whitelist()
 def validate_duplicate_tax_id(
-	doctype,
-	fieldname,
-	value,
-	exclude=None,
-	throw=False,
+	doctype: str,
+	fieldname: str,
+	value: str | None,
+	exclude: str | None = None,
+	throw: bool | None = False,
 ):
 	_validate_duplicate_tax_id(doctype, fieldname, value, exclude=exclude, throw=throw)
 
@@ -64,11 +64,11 @@ def _validate_duplicate_tax_id(
 
 @frappe.whitelist()
 def validate_duplicate_mobile_no(
-	doctype,
-	fieldname,
-	value,
-	exclude=None,
-	throw=False,
+	doctype: str,
+	fieldname: str,
+	value: str | None,
+	exclude: str | None = None,
+	throw: bool | None = False,
 ):
 	_validate_duplicate_mobile_no(doctype, fieldname, value, exclude=exclude, throw=throw)
 
@@ -102,11 +102,11 @@ def _validate_duplicate_mobile_no(
 
 @frappe.whitelist()
 def validate_duplicate_email(
-	doctype,
-	fieldname,
-	value,
-	exclude=None,
-	throw=False,
+	doctype: str,
+	fieldname: str,
+	value: str | None,
+	exclude: str | None = None,
+	throw: bool | None = False,
 ):
 	_validate_duplicate_email(doctype, fieldname, value, exclude=exclude, throw=throw)
 

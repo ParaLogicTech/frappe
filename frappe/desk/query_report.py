@@ -1398,7 +1398,7 @@ def _group_report_data(
 		if not group_field:
 			group_value = ""
 		elif isinstance(group_field, (list, tuple)):
-			group_value = tuple(map(lambda f: row.get(f), group_field))
+			group_value = tuple(row.get(f) for f in group_field)
 		else:
 			group_value = row.get(group_field)
 
