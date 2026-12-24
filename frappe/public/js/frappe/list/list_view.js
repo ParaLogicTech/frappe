@@ -2326,11 +2326,12 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 
 	setup_filterable() {
 		// filterable events
-		this.$result.on("click", ".filterable", (e) => {
+		this.$result.on("click", ".filterable", async (e) => {
 			if (e.metaKey || e.ctrlKey) return;
 			e.stopPropagation();
 			const $this = $(e.currentTarget);
 			const filters = $this.attr("data-filter").split("|");
+			const cleared = [];
 			const filters_to_apply = filters.map((f) => {
 				f = f.split(",");
 				if (f[2] === "Today") {
@@ -2338,9 +2339,14 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 				} else if (f[2] == "User") {
 					f[2] = frappe.session.user;
 				}
-				this.filter_area.remove(f[0]);
-				return [this.doctype, f[0], f[1], f.slice(2).join(",")];
+				const value = f.slice(2).join(",");
+				const box_value = this.filter_area.get_standard_field(f[0])?.get_value();
+				const removed = this.filter_area.remove(f[0]);
+				// fork: a box still holding another value would drop the new filter
+				if (box_value && box_value !== value) cleared.push(removed);
+				return [this.doctype, f[0], f[1], value];
 			});
+			if (cleared.length) await Promise.all(cleared);
 			this.filter_area.add(filters_to_apply);
 		});
 	}

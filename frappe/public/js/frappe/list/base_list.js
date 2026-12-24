@@ -1152,14 +1152,15 @@ class FilterArea {
 	remove(fieldname) {
 		const fields_dict = this.list_view.page.fields_dict;
 
+		let cleared;
 		if (fieldname in fields_dict) {
-			fields_dict[fieldname].set_value("");
+			cleared = fields_dict[fieldname].set_value("");
 		}
 
 		let filter = this.filter_list.get_filter(fieldname);
 		if (filter) filter.remove();
 		this.filter_list.apply();
-		return Promise.resolve();
+		return Promise.resolve(cleared);
 	}
 
 	clear(refresh = true) {
@@ -1231,7 +1232,11 @@ class FilterArea {
 		// fork: standard filters of child tables filter the list too
 		const child_table_fields = [];
 		doctype_fields
-			.filter((df) => ["Table", "Table MultiSelect"].includes(df.fieldtype))
+			.filter(
+				(df) =>
+					["Table", "Table MultiSelect"].includes(df.fieldtype) &&
+					frappe.perm.has_perm(this.list_view.doctype, df.permlevel)
+			)
 			.forEach((table_df) => {
 				const child_meta = frappe.get_meta(table_df.options);
 				(child_meta?.fields || []).forEach((df) => {
