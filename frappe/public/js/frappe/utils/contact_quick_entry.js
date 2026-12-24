@@ -1,25 +1,11 @@
 frappe.provide("frappe.ui.form");
 
+// fork: replaces upstream's form, as our Contact has its own number and email fields
 frappe.ui.form.ContactQuickEntryForm = class ContactQuickEntryForm extends (
-	frappe.ui.form.QuickEntryForm
+	frappe.ui.form.AddressQuickEntryForm
 ) {
 	render_dialog() {
 		super.render_dialog();
-
-		const last_doc = frappe.contacts.get_last_doc(this.doc);
-		if (
-			frappe.dynamic_link &&
-			frappe.dynamic_link.doc &&
-			frappe.dynamic_link.doc.name == last_doc.docname
-		) {
-			this.doc.links = [
-				{
-					idx: 1,
-					link_doctype: frappe.dynamic_link.doctype,
-					link_name: frappe.dynamic_link.doc[frappe.dynamic_link.fieldname],
-				},
-			];
-		}
 
 		if (this.dialog.fields_dict["tax_cnic"]) {
 			this.dialog.fields_dict["tax_cnic"].df.onchange = () => {
