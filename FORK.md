@@ -48,6 +48,12 @@ Read this first: these differences are the most likely to surprise someone who k
 - **Email composer** blocks Send until its content and signature are set, so an email, such as an error report,
   can't be sent empty. (`public/js/frappe/views/communication.js`) The error dialog's Report button no longer fails
   before a message dialog has been shown. (`public/js/frappe/request.js`)
+- **Dock:** the icon of a workspace stays lit while its sidebar shows, not only on the workspace page.
+  (`public/js/frappe/ui/sidebar/sidebar.js`: `stands_for_shell`)
+- **DocField and Customize Form Field** have a flat field order: the main properties come first in three columns, without
+  sections. A new upstream field goes next to a related one. (`core/doctype/docfield/`, `custom/doctype/customize_form_field/`)
+- **Default email template** is inserted automatically in a document's first email, as in v15. Upstream shows a bar with
+  an Apply button, which the fork keeps for emails that already have content. (`public/js/frappe/views/communication.js`)
 - **SMS receivers** in a Notification may be fields without the Phone or Mobile option (e.g. a Data field holding a
   number); upstream refuses them. (`email/doctype/notification/notification.py`)
 - Upstream patches `v15_0.set_contact_full_name` and `v16_0.add_app_launcher_in_navbar_settings` are commented out.
@@ -71,10 +77,11 @@ Read this first: these differences are the most likely to surprise someone who k
   under it (`public_file_upload_roles`) and server code that skips permissions still choose; guests are covered too.
   A new upload asked for as public is stored as private instead (upstream refuses it), and making an existing file
   public is refused. Website settings whose images visitors see (About Us Settings, Web Form, Website Settings,
-  Website Slideshow: `WEBSITE_ATTACHMENT_DOCTYPES`) let anyone who can edit them choose too. The uploader hides the
-  Private checkbox and "Set all public" in that case; uploads start public wherever attachments may be public,
-  including those website settings and a file dropped on a form. `frappe.utils.can_upload_public_files()` reads the
-  server's answer from boot. A file sent with both content and a URL is a new upload, whatever its URL says.
+  Website Slideshow: `WEBSITE_ATTACHMENT_DOCTYPES`) let anyone who can edit them choose too. For users who can't
+  choose, the uploader greys out the Private checkbox and hides "Set all public", as upstream does.
+  Uploads start public wherever attachments may be public, including those website settings and a file dropped on a
+  form. `frappe.utils.can_upload_public_files()` reads the server's answer from boot. A file sent with both content
+  and a URL is a new upload, whatever its URL says.
   (`core/doctype/file/file.py`, `keep_private_outside_public_attachments`; `public/js/frappe/file_uploader/`)
 - **Print settings** give the same error for a missing document as for one the user can't read.
   (`printing/page/print/print.py`)
@@ -139,7 +146,8 @@ exports write ` a` as `AM/PM`.
   newer). DocType shows "newer JSON" on any difference. Report `add_total_row` syncs from JSON; `disabled`,
   `prepared_report` and `default_print_format` are kept from the database.
 - **Roles**: `Role.remove_roles` deletes only User and Role Profile rows; `User.set_role_list` sets roles without
-  wiping others. Role profiles otherwise follow upstream v16 (several per user).
+  wiping others. Role profiles otherwise follow upstream v16 (several per user). The User list shows all of a user's
+  profiles and filters by any of them (`role_profile` of User Role Profile); upstream uses only the first.
 - **Contact**: primary/secondary email and mobile are synced with the child tables, replacing upstream's "only one
   primary" validation.
 - **Value cache**: upstream v16 clears `db.value_cache` per doctype on writes; the fork's `db.clear_value_cache
@@ -160,6 +168,8 @@ exports write ` a` as `AM/PM`.
   reason, it falls back to the error keys alone. Upstream does that only for a `TypeError`.
 - **developer_mode** also lets Customize Form edit core and Single DocTypes and makes system-generated Custom Fields
   editable and renamable.
+- **Customize Form** saves the field order only when standard fields are moved. Moved custom fields keep their place
+  through `insert_after`, except where that isn't enough, e.g. a custom Section Break. Upstream saves it for any move.
 - **Upload names with `#`, `%`, `?`, `/` or `\`**: a file is saved with those characters replaced by `_`, and the
   check for a name already taken now looks at that saved name. Upstream checks the name as uploaded, which is never
   on disk, so a different file uploaded under the same name overwrote the earlier one in place, at the same URL.
@@ -217,7 +227,11 @@ exports write ` a` as `AM/PM`.
   implementing `update_primary_address`. `get_default_address(primary_only, shipping ordering)`, whitelisted
   `get_company_address(shipping_address)`, portal list via the user's contact links (with upstream's filters),
   rewritten `address_query`. `render_address` falls back to the standard template when there's no Address Template.
-- Desk: `address_and_contact.js` (number selects and dialogs), Contact and Address quick entry.
+- Desk: `address_and_contact.js` (number selects and dialogs).
+- **Contact and Address quick entry** extend upstream's: a new record is also linked to the party of the form it's
+  created from (`frappe.dynamic_link`) when the link field isn't filtered by one, and a party's form with unsaved changes
+  isn't reloaded. Contact uses the fork's own number and email fields instead of upstream's three extra ones.
+  (`public/js/frappe/utils/address_quick_entry.js`, `contact_quick_entry.js`)
 - **`frappe.regional`** (`regional/`): mobile and tax ID formatting and validation for Pakistan and UAE; duplicate tax
   ID / mobile / email checks.
 
@@ -296,7 +310,8 @@ exports write ` a` as `AM/PM`.
 - **Link fields**: Tab moves on without picking a suggestion; "Loading…" and "no results" rows; 20 results; 150 ms
   debounce; a reply to an older search term is dropped; picking the same value again refetches; fetched fields are
   set after the link. Dynamic Links read their DocType by route, as `cur_frm` stays set after leaving a form.
-- **Lists**: standard filters from child tables, a Document Status filter on submittable DocTypes, Check filters as
+- **Lists**: standard filters from child tables (hidden without access to the table's permlevel), clicking another
+  value replaces a toolbar filter, a Document Status filter on submittable DocTypes, Check filters as
   Yes / No, Link filters starting at the user's default; `settings.button.get_class`, `hide_row_button`; the count
   includes the list's `or_filters`; `?selected_page_count=` sets the page size; `frappe.views.custom_view_classes`.
 - **Grids**: `move_selected_rows`, per-row field properties, Delete shows the row count, rows selectable on read-only
