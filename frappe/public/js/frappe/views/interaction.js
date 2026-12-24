@@ -194,7 +194,11 @@ frappe.views.InteractionComposer = class InteractionComposer {
 								"vertical-align: middle; margin-left: 3px;"
 							) +
 							"</label></p>",
-						f
+						{
+							name: frappe.utils.escape_html(f.name),
+							file_name: frappe.utils.escape_html(f.file_name),
+							file_url: frappe.utils.escape_html(f.file_url),
+						}
 					)
 				).appendTo(attach);
 			});

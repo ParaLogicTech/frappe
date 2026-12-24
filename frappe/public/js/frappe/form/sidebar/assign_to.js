@@ -76,6 +76,7 @@ frappe.ui.form.AssignTo = class AssignTo {
 			});
 		}
 		me.assign_to.dialog.clear();
+		me.assign_to.set_description_from_doc();
 		me.assign_to.dialog.show();
 	}
 	remove(owner) {
@@ -171,8 +172,22 @@ frappe.ui.form.AssignToDialog = class AssignToDialog {
 	set_description_from_doc() {
 		let me = this;
 
+		let title = this.get_title_from_doc();
+		if (title) {
+			title = me.frm.doc.name + ": " + title;
+		} else {
+			title = me.frm.doc.name;
+		}
+
+		me.dialog.set_value("title", title);
+	}
+	get_title_from_doc() {
+		let me = this;
+
 		if (me.frm && me.frm.meta.title_field) {
-			me.dialog.set_value("description", me.frm.doc[me.frm.meta.title_field]);
+			return me.frm.doc[me.frm.meta.title_field];
+		} else {
+			return "";
 		}
 	}
 	get_fields() {
@@ -180,11 +195,17 @@ frappe.ui.form.AssignToDialog = class AssignToDialog {
 
 		return [
 			{
-				label: __("Assign to me"),
-				fieldtype: "Check",
-				fieldname: "assign_to_me",
-				default: 0,
-				onchange: () => me.assign_to_me(),
+				fieldtype: "Data",
+				fieldname: "title",
+				label: __("Title"),
+			},
+			{
+				label: __("Assign To User Group"),
+				fieldtype: "Link",
+				fieldname: "assign_to_user_group",
+				options: "User Group",
+				onchange: () => me.user_group_list(),
+				hidden: 1,
 			},
 			{
 				fieldtype: "MultiSelectPills",
@@ -204,11 +225,19 @@ frappe.ui.form.AssignToDialog = class AssignToDialog {
 				},
 			},
 			{
-				label: __("Assign To User Group"),
-				fieldtype: "Link",
-				fieldname: "assign_to_user_group",
-				options: "User Group",
-				onchange: () => me.user_group_list(),
+				label: __("Assign to me"),
+				fieldtype: "Check",
+				fieldname: "assign_to_me",
+				default: 0,
+				onchange: () => me.assign_to_me(),
+			},
+			{
+				fieldtype: "Section Break",
+			},
+			{
+				label: __("Comment"),
+				fieldtype: "Small Text",
+				fieldname: "description",
 			},
 			{
 				fieldtype: "Section Break",
@@ -243,14 +272,6 @@ frappe.ui.form.AssignToDialog = class AssignToDialog {
 				default: ["Low", "Medium", "High"].includes(
 					me.frm && me.frm.doc.priority ? me.frm.doc.priority : "Medium"
 				),
-			},
-			{
-				fieldtype: "Section Break",
-			},
-			{
-				label: __("Comment"),
-				fieldtype: "Text Editor",
-				fieldname: "description",
 			},
 		];
 	}

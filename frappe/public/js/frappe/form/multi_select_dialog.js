@@ -11,9 +11,11 @@ frappe.ui.form.MultiSelectDialog = class MultiSelectDialog {
 	}
 
 	init() {
-		this.page_length = 20;
-		this.child_page_length = 20;
+		this.initial_page_length = cint(this.initial_page_length) || 20;
+		this.page_length = this.initial_page_length;
+		this.child_page_length = this.initial_page_length;
 		this.fields = this.get_fields();
+		this.filters_doc = {};
 
 		this.make();
 
@@ -32,7 +34,7 @@ frappe.ui.form.MultiSelectDialog = class MultiSelectDialog {
 
 	get_result_fields() {
 		const show_next_page = () => {
-			this.page_length += 20;
+			this.page_length += this.initial_page_length;
 			this.get_results();
 		};
 		return [
@@ -62,7 +64,7 @@ frappe.ui.form.MultiSelectDialog = class MultiSelectDialog {
 		const fields = [];
 		if (this.allow_child_item_selection && this.child_fieldname) {
 			const show_more_child_results = () => {
-				this.child_page_length += 20;
+				this.child_page_length += this.initial_page_length;
 				this.show_child_results();
 			};
 			fields.push({ fieldtype: "HTML", fieldname: "child_selection_area" });
@@ -80,10 +82,14 @@ frappe.ui.form.MultiSelectDialog = class MultiSelectDialog {
 	make() {
 		let title = __("Select {0}", [this.for_select ? __("value") : __(this.doctype)]);
 
+		// each filter default triggers a filter change as it's set: search once they're all set
+		this.setting_defaults = true;
+
 		this.dialog = new frappe.ui.Dialog({
 			title: title,
 			fields: this.fields,
-			size: this.size,
+			doc: this.filters_doc,
+			size: this.size || "extra-large",
 			primary_action_label: this.primary_action_label || __("Get Items"),
 			secondary_action_label: __("Make {0}", [__(this.doctype)]),
 			primary_action: (data_values) => {
@@ -111,7 +117,10 @@ frappe.ui.form.MultiSelectDialog = class MultiSelectDialog {
 
 		this.setup_results();
 		this.bind_events();
-		this.get_results();
+		this.dialog.defaults_set.finally(() => {
+			this.setting_defaults = false;
+			this.get_results();
+		});
 		this.dialog.show();
 	}
 
@@ -142,8 +151,13 @@ frappe.ui.form.MultiSelectDialog = class MultiSelectDialog {
 	setup_results() {
 		this.$parent = $(this.dialog.body);
 		this.$wrapper = this.dialog.fields_dict.results_area.$wrapper
-			.append(`<div class="results mt-2 mb-3"
-			style="border: 1px solid #d1d8dd; border-radius: 3px; height: 300px; overflow: auto;"></div>`);
+			.append(
+				`<div class="results mt-2 mb-3"
+			style="border: 1px solid #d1d8dd; border-radius: 3px; height: 50vh; overflow: auto;"></div>`
+			)
+			.append(
+				`<div class="grid-selection-toast" style="position: absolute; bottom: -38px; right: 0;"><span class="grid-selection-toast__message"></span></div>`
+			);
 
 		this.$results = this.$wrapper.find(".results");
 		this.$results.append(this.make_list_row());
@@ -213,7 +227,7 @@ frappe.ui.form.MultiSelectDialog = class MultiSelectDialog {
 		const header_columns = this.get_child_datatable_columns();
 		const rows = this.get_child_datatable_rows();
 		this.$child_wrapper = this.dialog.fields_dict.child_selection_area.$wrapper;
-		this.$child_wrapper.addClass("my-3");
+		this.$child_wrapper.addClass("my-2");
 
 		this.child_datatable = new frappe.DataTable(this.$child_wrapper.get(0), {
 			columns: header_columns,
@@ -268,23 +282,24 @@ frappe.ui.form.MultiSelectDialog = class MultiSelectDialog {
 	get_primary_filters() {
 		let fields = [];
 
-		let columns = new Array(3);
+		let columns = new Array(4);
 
 		// Hack for three column layout
 		// To add column break
 		columns[0] = [
 			{
 				fieldtype: "Data",
-				label: __("Name"),
+				label: __("Search Term"),
 				fieldname: "search_term",
 			},
 		];
 		columns[1] = [];
 		columns[2] = [];
+		columns[3] = [];
 
 		if ($.isArray(this.setters)) {
 			this.setters.forEach((setter, index) => {
-				columns[(index + 1) % 3].push(setter);
+				columns[(index + 1) % 4].push(setter);
 			});
 		} else {
 			Object.keys(this.setters).forEach((setter, index) => {
@@ -292,7 +307,7 @@ frappe.ui.form.MultiSelectDialog = class MultiSelectDialog {
 
 				// Index + 1 to start filling from index 1
 				// Since Search is a standrd field already pushed
-				columns[(index + 1) % 3].push({
+				columns[(index + 1) % 4].push({
 					fieldtype: df_prop.fieldtype,
 					label: df_prop.label,
 					fieldname: setter,
@@ -308,6 +323,16 @@ frappe.ui.form.MultiSelectDialog = class MultiSelectDialog {
 		if (Object.seal) {
 			Object.seal(columns);
 			// now a is a fixed-size array with mutable entries
+		}
+
+		for (let rows of columns) {
+			for (let df of rows) {
+				let field_on_change_function = df.onchange;
+				df.onchange = (e) => {
+					field_on_change_function && field_on_change_function.apply(this, [e]);
+					this.on_filter_change();
+				};
+			}
 		}
 
 		if (this.allow_child_item_selection) {
@@ -329,6 +354,8 @@ frappe.ui.form.MultiSelectDialog = class MultiSelectDialog {
 			...columns[1],
 			{ fieldtype: "Column Break" },
 			...columns[2],
+			{ fieldtype: "Column Break" },
+			...columns[3],
 			{ fieldtype: "Section Break", fieldname: "primary_filters_sb" },
 		];
 
@@ -372,17 +399,9 @@ frappe.ui.form.MultiSelectDialog = class MultiSelectDialog {
 		let me = this;
 
 		this.$results.on("click", ".list-item-container", function (e) {
-			if (!$(e.target).is(":checkbox") && !$(e.target).is("a")) {
+			if (!$(e.target).is(":checkbox")) {
 				$(this).find(":checkbox").trigger("click");
-			}
-			let name = $(this).attr("data-item-name").trim();
-			if ($(this).find(":checkbox").is(":checked")) {
-				me.selected_fields.add(name);
-				const item = me.results.find((r) => r.name === name);
-				if (item) me.selected_items[name] = item;
-			} else {
-				me.selected_fields.delete(name);
-				delete me.selected_items[name];
+				return false;
 			}
 		});
 
@@ -390,16 +409,13 @@ frappe.ui.form.MultiSelectDialog = class MultiSelectDialog {
 			let checked = $(e.target).is(":checked");
 			this.$results.find(".list-item-container .list-row-check").each(function () {
 				$(this).prop("checked", checked);
-				const name = $(this).closest(".list-item-container").attr("data-item-name").trim();
-				if (checked) {
-					me.selected_fields.add(name);
-					const item = me.results.find((r) => r.name === name);
-					if (item) me.selected_items[name] = item;
-				} else {
-					me.selected_fields.delete(name);
-					delete me.selected_items[name];
-				}
 			});
+			this.set_selected_fields();
+			this.update_selection_banner();
+		});
+
+		this.$results.on("change", ".list-item-container .list-row-check", function () {
+			me.on_check(this);
 		});
 
 		const refresh_results = frappe.utils.debounce(() => {
@@ -441,6 +457,64 @@ frappe.ui.form.MultiSelectDialog = class MultiSelectDialog {
 				}, 300)
 			);
 		});
+	}
+
+	on_check(checkbox) {
+		let checked = $(checkbox).is(":checked");
+
+		if (checked && this.single_selection) {
+			this.$results.find(".list-item-container .list-row-check").each(function () {
+				if (this == checkbox) {
+					return;
+				}
+				$(this).prop("checked", false);
+			});
+		}
+
+		this.set_selected_fields();
+		this.update_selection_banner();
+	}
+
+	set_selected_fields() {
+		let me = this;
+		this.$results.find(".list-item-container .list-row-check").each(function () {
+			let checked = $(this).is(":checked");
+			const name = $(this).closest(".list-item-container").attr("data-item-name").trim();
+			if (checked) {
+				me.selected_fields.add(name);
+				// kept across searches (v16), for empty_list
+				const item = me.results.find((r) => r.name === name);
+				if (item) me.selected_items[name] = item;
+			} else {
+				me.selected_fields.delete(name);
+				delete me.selected_items[name];
+			}
+		});
+	}
+
+	update_selection_banner() {
+		const num_selected_rows = this.get_checked_items().length;
+
+		let $toast = this.$wrapper.find(".grid-selection-toast");
+		if (num_selected_rows > 0) {
+			$toast
+				.find(".grid-selection-toast__message")
+				.text(__("{0} row(s) selected", [num_selected_rows]));
+			$toast.show();
+		} else if ($toast.length) {
+			$toast.hide();
+		}
+	}
+
+	on_filter_change() {
+		if (this.setting_defaults) return;
+
+		frappe.flags.auto_scroll = false;
+		if (this.is_child_selection_enabled()) {
+			this.show_child_results();
+		} else {
+			this.get_results();
+		}
 	}
 
 	get_parent_name_of_selected_children() {
@@ -498,7 +572,13 @@ frappe.ui.form.MultiSelectDialog = class MultiSelectDialog {
 	}
 
 	get_datatable_columns() {
-		if (this.get_query && this.get_query().query && this.columns) return this.columns;
+		if (this.columns) {
+			let columns = [...this.columns];
+			if (!columns.includes("name")) {
+				columns = ["name", ...columns];
+			}
+			return columns;
+		}
 
 		if (Array.isArray(this.setters))
 			return ["name", ...this.setters.map((df) => df.fieldname)];
@@ -513,17 +593,36 @@ frappe.ui.form.MultiSelectDialog = class MultiSelectDialog {
 
 		let contents = ``;
 		this.get_datatable_columns().forEach(function (column) {
-			let column_label = frappe.utils.escape_html(__(frappe.model.unscrub(column)));
+			let df = frappe.meta.get_docfield(me.doctype, column);
+
+			let label = df ? df.label : frappe.model.unscrub(column);
+			if (column == "name" && me.name_label) {
+				label = me.name_label;
+			}
+			let column_label = frappe.utils.escape_html(__(label));
+
+			// escape text before formatting, as formatters like Data return it as is
+			let raw_value = result[column];
+			if (typeof raw_value === "string") {
+				raw_value = frappe.utils.escape_html(raw_value);
+			}
 			let value = frappe.utils.escape_html(__(result[column] || ""));
+			let formatted_value =
+				df && !head && result[column]
+					? frappe.format(raw_value, df, { only_value: 1 }, result)
+					: value;
 			let id_href = frappe.utils.escape_html(
 				"/desk/" + frappe.router.slug(me.doctype) + "/" + (result[column] || "")
 			);
-			contents += `<div class="list-item__content ellipsis">
+
+			contents += `<div class="list-item__content ellipsis ${
+				column != "name" ? "list-item__content--flex-2" : ""
+			}">
 				${
 					head
 						? `<span class="ellipsis text-muted" title="${column_label}">${column_label}</span>`
 						: column !== "name"
-						? `<span class="ellipsis result-row" title="${value}">${value}</span>`
+						? `<span class="ellipsis result-row" title="${value}">${formatted_value}</span>`
 						: `<a href="${id_href}" class="list-id ellipsis" title="${value}">
 							${value}</a>`
 				}
@@ -546,6 +645,10 @@ frappe.ui.form.MultiSelectDialog = class MultiSelectDialog {
 						result.name
 					)}"></div>`
 			  ).append($row));
+
+		if (head && this.single_selection) {
+			$row.find(".list-row-check").prop("disabled", true);
+		}
 
 		return $row;
 	}
@@ -606,19 +709,28 @@ frappe.ui.form.MultiSelectDialog = class MultiSelectDialog {
 
 		if ($.isArray(this.setters)) {
 			for (let df of this.setters) {
-				let value =
-					me.dialog.fields_dict[df.fieldname].get_value() || df.default || undefined;
-				me.args[df.fieldname] = value;
+				// fork: a cleared filter doesn't fall back to its default; date ranges, tree links
+				// and Data fields get their own condition
+				let value = me.dialog.fields_dict[df.fieldname].get_value();
+				me.args[df.fieldname] = value || undefined;
 				filter_fields.push(df.fieldname);
-				if (value != null) {
-					filters_list.push([me.doctype, df.fieldname, "=", value]);
+				const condition = me.get_setter_condition(df, value);
+				if (condition) {
+					filters_list.push([me.doctype, df.fieldname, ...condition]);
 				}
 			}
 		} else {
 			Object.keys(this.setters).forEach(function (setter) {
-				let value = me.dialog.fields_dict[setter].get_value() || me.setters[setter];
-				if (me.dialog.fields_dict[setter].df.fieldtype == "Data" && value) {
+				let setter_field = me.dialog.fields_dict[setter];
+				let value = setter_field.get_value();
+				if (setter_field.df.fieldtype == "Data" && value) {
 					filters_list.push([me.doctype, setter, "like", "%" + value + "%"]);
+				} else if (
+					setter_field.df.fieldtype == "Link" &&
+					frappe.boot.treeviews.includes(setter_field.df.options) &&
+					value
+				) {
+					filters_list.push([me.doctype, setter, "subtree of", value]);
 				} else {
 					value = value || undefined;
 					me.args[setter] = value;
@@ -630,7 +742,25 @@ frappe.ui.form.MultiSelectDialog = class MultiSelectDialog {
 			});
 		}
 
+		if (this.columns) {
+			for (let column of this.columns) {
+				if (!filter_fields.includes(column)) {
+					filter_fields.push(column);
+				}
+			}
+		}
+
 		return [filters_list, filter_fields];
+	}
+
+	get_setter_condition(df, value) {
+		if (!value) return null;
+		if (df.fieldtype == "DateRange") return ["between", value];
+		if (df.fieldtype == "Link" && frappe.boot.treeviews.includes(df.options)) {
+			return ["subtree of", value];
+		}
+		if (df.fieldtype == "Data") return ["like", "%" + value + "%"];
+		return ["=", value];
 	}
 
 	get_args_for_search() {
@@ -648,6 +778,7 @@ frappe.ui.form.MultiSelectDialog = class MultiSelectDialog {
 			query: this.get_query ? this.get_query().query : "",
 			query_filters_as_dict: true,
 			as_dict: 1,
+			format_values: 0,
 		};
 	}
 
@@ -664,8 +795,11 @@ frappe.ui.form.MultiSelectDialog = class MultiSelectDialog {
 	}
 
 	async get_results() {
+		// filters can change while a search runs, and replies can arrive out of order: show only the latest search
+		const search_id = (this.search_id = (this.search_id || 0) + 1);
 		const args = this.get_args_for_search();
 		let [results, more] = await this.perform_search(args);
+		if (search_id !== this.search_id) return;
 
 		if (more) {
 			results = results.splice(0, this.page_length);

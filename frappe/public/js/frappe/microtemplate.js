@@ -149,6 +149,10 @@ frappe.render_template = function (name, data) {
 		opts.content = frappe.render_template(opts.template || "print_grid", opts);
 	}
 
+	if (!opts.template) {
+		opts.template = null;
+	}
+
 	// render HTML wrapper page
 	opts.base_url = frappe.urllib.get_base_url();
 	opts.print_css = frappe.boot.print_css;
@@ -156,12 +160,15 @@ frappe.render_template = function (name, data) {
 	(opts.lang = opts.lang || frappe.boot.lang),
 		(opts.layout_direction = opts.layout_direction || frappe.utils.is_rtl() ? "rtl" : "ltr");
 
+	opts.is_custom_format = opts.is_custom_format || false;
+
 	var html = frappe.render_template("print_template", opts);
 
 	var w = window.open();
 
 	if (!w) {
 		frappe.msgprint(__("Please enable pop-ups in your browser"));
+		return;
 	}
 
 	w.document.write(html);
@@ -284,7 +291,9 @@ function download_pdf(method, formData, filename) {
 		document.body.appendChild(hidden_a_tag);
 		hidden_a_tag.style = "display: none";
 		hidden_a_tag.href = objectUrl;
+		hidden_a_tag.target = "_blank";
 		hidden_a_tag.download = filename || "report.pdf";
+		hidden_a_tag.type = "application/pdf";
 
 		// Open report in a new window
 		hidden_a_tag.click();

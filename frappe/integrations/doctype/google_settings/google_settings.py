@@ -19,13 +19,14 @@ class GoogleSettings(Document):
 		client_id: DF.Data | None
 		client_secret: DF.Password | None
 		enable: DF.Check
+		enable_google_maps_for_geolocation: DF.Check
 		google_drive_picker_enabled: DF.Check
 	# end: auto-generated types
 
 	pass
 
 
-@frappe.whitelist()
+@frappe.whitelist(allow_guest=True)
 def get_file_picker_settings():
 	"""Return all the data FileUploader needs to start the Google Drive Picker."""
 	google_settings = frappe.get_cached_doc("Google Settings")

@@ -254,6 +254,7 @@ def check_write_permission(doctype: str | None = None, name: str | None = None):
 	except frappe.DoesNotExistError:
 		# doc has not been inserted yet, name is set to "new-some-doctype"
 		# If doc inserts fine then only this attachment will be linked see file/utils.py:relink_mismatched_files
+		frappe.clear_last_message()
 		frappe.new_doc(doctype).check_permission("write")
 		return
 
@@ -317,7 +318,7 @@ def run_doc_method(method, docs=None, dt=None, dn=None, arg=None, args=None):
 		else:
 			doc.check_permission("read")
 		doc._original_modified = doc.modified
-		doc.check_if_latest()
+		doc.check_if_latest(check_docstatus_transition=False)
 
 	if not doc:
 		frappe.throw_permission_error()
@@ -334,6 +335,10 @@ def run_doc_method(method, docs=None, dt=None, dn=None, arg=None, args=None):
 
 	fnargs = list(signature(method_obj).parameters)
 
+	if args is None and "args" not in fnargs:
+		# no arguments sent: run the method with its defaults instead of passing None as its first argument
+		args = {}
+
 	if not fnargs or (len(fnargs) == 1 and fnargs[0] == "self"):
 		response = doc.run_method(method)
 
@@ -341,10 +346,10 @@ def run_doc_method(method, docs=None, dt=None, dn=None, arg=None, args=None):
 		response = doc.run_method(method, args)
 
 	else:
-		response = doc.run_method(method, **args)
+		# like frappe.call: drop arguments the method doesn't take, and `ignore_permissions` and `flags`
+		response = doc.run_method(method, **frappe.get_newargs(fn, args))
 
-	doc.apply_fieldlevel_read_permissions()
-	frappe.response.docs.append(doc)
+	frappe.response.docs.append(doc.copy_with_fieldlevel_read_permissions())
 	if response is None:
 		return
 

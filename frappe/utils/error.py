@@ -16,6 +16,13 @@ from frappe.monitor import add_data_to_monitor
 
 if TYPE_CHECKING:
 	from frappe.core.doctype.error_log.error_log import ErrorLog
+EXCLUDE_EXCEPTIONS = (
+	frappe.AuthenticationError,
+	frappe.CSRFTokenError,  # CSRF covers OAuth too
+	frappe.SecurityException,
+	frappe.InReadOnlyMode,
+	frappe.SessionStopped,
+)
 
 LDAP_BASE_EXCEPTION = "LDAPException"
 
@@ -54,7 +61,7 @@ def log_error(
 
 	traceback = None
 	if message:
-		if "\n" in title:  # traceback sent as title
+		if title and "\n" in title:  # traceback sent as title
 			traceback, title = title, message
 		else:
 			traceback = message

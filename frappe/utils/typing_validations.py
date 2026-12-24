@@ -170,10 +170,27 @@ def transform_parameter_types(func: Callable, args: tuple, kwargs: dict):
 		try:
 			current_arg_value_after = TypeAdapter(current_arg_type).validate_python(current_arg_value)
 		except (TypeError, PydanticValidationError) as e:
-			raise_type_error(func, current_arg, current_arg_type, current_arg_value, current_exception=e)
+			# form-encoded requests send an empty value as "": pass None when the type takes None but not ""
+			if (
+				isinstance(current_arg_value, str)
+				and current_arg_value == ""
+				and accepts_none(current_arg_type)
+			):
+				current_arg_value_after = None
+			else:
+				raise_type_error(func, current_arg, current_arg_type, current_arg_value, current_exception=e)
 
 		if isinstance(current_arg_value_after, EllipsisType):
 			raise_type_error(func, current_arg, current_arg_type, current_arg_value)
+
+		# pydantic rebuilds containers: keep the caller's object (e.g. a frappe._dict, or a dict the function
+		# updates for the caller) unless validation converted something in it
+		if (
+			current_arg_value_after is not current_arg_value
+			and isinstance(current_arg_value, dict | list | set | tuple)
+			and current_arg_value_after == current_arg_value
+		):
+			current_arg_value_after = current_arg_value
 
 		# update the args and kwargs with possibly casted value
 		if current_arg in kwargs:
@@ -182,3 +199,14 @@ def transform_parameter_types(func: Callable, args: tuple, kwargs: dict):
 			new_args[arg_names.index(current_arg)] = current_arg_value_after
 
 	return new_args, new_kwargs
+
+
+def accepts_none(type_) -> bool:
+	from pydantic import ValidationError as PyValidationError
+
+	try:
+		TypeAdapter(type_).validate_python(None)
+	except (TypeError, PyValidationError):
+		return False
+
+	return True

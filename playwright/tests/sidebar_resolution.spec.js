@@ -232,4 +232,53 @@ test.describe("Sidebar resolution", () => {
 			expect(result.default_shell).toBe(result.first_shell);
 		});
 	});
+
+	test.describe("the dock entry that is lit", () => {
+		const workspace = (link_to, module) => ({ link_type: "Workspace", link_to, module });
+		const selling = workspace("Selling", "Selling");
+		const returns = workspace("Returns", "Selling");
+		const stock = workspace("Stock", "Stock");
+		const selling_shell = { link_type: "Sidebar", link_to: "Selling", module: "Selling" };
+
+		const lit = (page, entries, route, on_screen = "Selling") =>
+			page.evaluate(
+				([entries, route, on_screen]) => {
+					const sidebar = Object.create(frappe.ui.Sidebar.prototype);
+					sidebar.current_module = on_screen;
+					sidebar.get_sidebar_app = () => null;
+					sidebar.collect_dock_entries = () => entries;
+
+					const get_route = frappe.get_route;
+					frappe.get_route = () => route;
+					try {
+						return entries
+							.filter((entry) => sidebar.is_active_entry(entry))
+							.map((entry) => `${entry.link_type} ${entry.link_to}`);
+					} finally {
+						frappe.get_route = get_route;
+					}
+				},
+				[entries, route, on_screen]
+			);
+
+		test("is the workspace that is open", async ({ page }) => {
+			const entries = [selling, returns, stock];
+			expect(await lit(page, entries, ["Workspaces", "Returns"])).toEqual([
+				"Workspace Returns",
+			]);
+		});
+
+		test("stays on the shell's first workspace on lists and forms", async ({ page }) => {
+			const entries = [stock, selling, returns];
+			const expected = ["Workspace Selling"];
+			expect(await lit(page, entries, ["List", "Sales Order"])).toEqual(expected);
+			expect(await lit(page, entries, ["Form", "Sales Order", "SO-1"])).toEqual(expected);
+			expect(await lit(page, entries, ["List", "Lead"], "CRM")).toEqual([]);
+		});
+
+		test("is the shell's own entry when the dock has one", async ({ page }) => {
+			const entries = [selling, selling_shell, stock];
+			expect(await lit(page, entries, ["List", "Sales Order"])).toEqual(["Sidebar Selling"]);
+		});
+	});
 });

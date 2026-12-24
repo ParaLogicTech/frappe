@@ -1,4 +1,5 @@
 import frappe
+from frappe import _
 
 
 @frappe.whitelist()
@@ -8,21 +9,32 @@ def get_print_styles():
 
 @frappe.whitelist()
 def get_print_settings_to_show(doctype: str, docname: str):
-	doc = frappe.get_doc(doctype, docname)
-	doc.check_permission("read")
+	# a missing document gets the same error as a forbidden one, so callers can't probe which exist
+	try:
+		doc = frappe.get_doc(doctype, docname)
+	except frappe.DoesNotExistError:
+		frappe.clear_last_message()
+		doc = None
+
+	if not doc or not doc.has_permission("read"):
+		frappe.throw(_("No permission to read {0} {1}").format(_(doctype), docname), frappe.PermissionError)
 	print_settings = frappe.get_single("Print Settings")
 
-	if hasattr(doc, "get_print_settings"):
-		fields = doc.get_print_settings() or []
-	else:
-		return []
+	fields = doc.run_method("get_print_settings") or []
 
 	print_settings_fields = []
 	for fieldname in fields:
-		df = print_settings.meta.get_field(fieldname)
+		df = doc.meta.get_field(fieldname)
+		if df:
+			df.default = doc.get(fieldname)
+
+		if not df:
+			df = print_settings.meta.get_field(fieldname)
+			df.default = print_settings.get(fieldname)
+
 		if not df:
 			continue
-		df.default = print_settings.get(fieldname)
+
 		print_settings_fields.append(df)
 
 	return print_settings_fields

@@ -447,8 +447,24 @@ class TestCustomizeForm(IntegrationTestCase):
 			custom_field = d.getone("fields", {"fieldname": self.field.fieldname})
 			d.fields.remove(custom_field)
 			d.fields.insert(2, custom_field)
+			field_order = [df.fieldname for df in d.fields]
+			d.run_method("save_customization")
+			# fork: a moved custom field keeps its place through insert_after
+			self.assertFalse(frappe.db.exists("Property Setter", field_order_filters))
+			self.assertEqual([df.fieldname for df in frappe.get_meta("Event").fields], field_order)
+
+			d = self.get_customize_form("Event")
+			d.fields.insert(3, d.fields.pop(5))
+			field_order = [df.fieldname for df in d.fields]
 			d.run_method("save_customization")
 			self.assertTrue(frappe.db.exists("Property Setter", field_order_filters))
+			self.assertEqual([df.fieldname for df in frappe.get_meta("Event").fields], field_order)
+
+			# back in the default order
+			d = self.get_customize_form("Event")
+			d.fields.insert(5, d.fields.pop(3))
+			d.run_method("save_customization")
+			self.assertFalse(frappe.db.exists("Property Setter", field_order_filters))
 		finally:
 			frappe.delete_doc_if_exists("Custom Field", "Event-custom_test_html_field")
 
@@ -468,5 +484,16 @@ class TestCustomizeForm(IntegrationTestCase):
 			field_order = [df.fieldname for df in frappe.get_meta("Event").fields]
 			self.get_customize_form("Event").run_method("save_customization")
 			self.assertEqual([df.fieldname for df in frappe.get_meta("Event").fields], field_order)
+
+			# fork: insert_after alone would put the break at the end of its section
+			d = self.get_customize_form("Event")
+			custom_field = d.getone("fields", {"fieldname": section_break.fieldname})
+			d.fields.remove(custom_field)
+			d.fields.insert(2, custom_field)
+			field_order = [df.fieldname for df in d.fields]
+			for _i in range(2):
+				d.run_method("save_customization")
+				self.assertEqual([df.fieldname for df in frappe.get_meta("Event").fields], field_order)
+				d = self.get_customize_form("Event")
 		finally:
 			frappe.delete_doc("Custom Field", section_break.name)

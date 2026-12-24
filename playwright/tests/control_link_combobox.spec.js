@@ -124,10 +124,10 @@ test.describe("Control Link (combobox)", () => {
 		const list = panel(page).locator(".es-combobox__list");
 		const scroll_down = () => list.evaluate((el) => (el.scrollTop = el.scrollHeight));
 
-		// a page at a time, the next one fetched on scroll
-		await expect(rows(page)).toHaveCount(10);
+		// a page at a time, the next one fetched on scroll (fork: 20 link results a page)
+		await expect(rows(page)).toHaveCount(20);
 		await scroll_down();
-		await expect.poll(() => rows(page).count()).toBeGreaterThan(10);
+		await expect.poll(() => rows(page).count()).toBeGreaterThan(20);
 		await search(page).press("Escape");
 		await expect(panel(page)).toHaveCount(0);
 

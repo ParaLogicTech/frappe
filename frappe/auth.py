@@ -2,6 +2,8 @@
 # MIT License. See LICENSE
 import base64
 import binascii
+import hmac
+from typing import NoReturn
 from urllib.parse import quote, unquote, urlencode, urlparse
 
 from werkzeug.wrappers import Response
@@ -28,6 +30,7 @@ from frappe.website.utils import get_home_page, get_role_home_page, get_role_hom
 SAFE_HTTP_METHODS = frozenset(("GET", "HEAD", "OPTIONS", "QUERY"))
 UNSAFE_HTTP_METHODS = frozenset(("POST", "PUT", "DELETE", "PATCH"))
 MAX_PASSWORD_SIZE = 512
+API_AUTH_FAILURE_LOG_INTERVAL = 5 * 60  # seconds
 
 
 class HTTPRequest:
@@ -408,11 +411,19 @@ class CookieManager:
 		expires=None,
 		secure=False,
 		httponly=False,
-		samesite="Lax",
+		samesite=None,
 		max_age=None,
 		deduplicate=False,
 	):
 		request = getattr(frappe.local, "request", None)
+		if not samesite:
+			samesite = frappe.conf.get("default_cookie_samesite") or "Lax"
+			if samesite not in ("Lax", "None", "Strict"):
+				samesite = "Lax"
+
+			if samesite == "None" and (request is None or request.scheme != "https"):
+				samesite = "Lax"
+
 		if not secure and request is not None:
 			secure = request.scheme == "https"
 		if (
@@ -733,7 +744,7 @@ def validate_auth_via_api_keys(authorization_header):
 def validate_api_key_secret(api_key, api_secret, frappe_authorization_source=None):
 	"""frappe_authorization_source to provide api key and secret for a doctype apart from User"""
 	if not api_key or not api_secret:
-		raise frappe.AuthenticationError
+		reject_api_key_auth("missing API key or secret")
 
 	doctype = frappe_authorization_source or "User"
 	try:
@@ -744,10 +755,10 @@ def validate_api_key_secret(api_key, api_secret, frappe_authorization_source=Non
 		raise frappe.AuthenticationError
 
 	if not docname:
-		raise frappe.AuthenticationError
+		reject_api_key_auth("invalid API key")
 	form_dict = frappe.local.form_dict
 	doc_secret = get_decrypted_password(doctype, docname, fieldname="api_secret", raise_exception=False)
-	if doc_secret and api_secret == doc_secret:
+	if doc_secret and hmac.compare_digest(api_secret.encode(), doc_secret.encode()):
 		if doctype == "User":
 			user = frappe.db.get_value(doctype="User", filters={"api_key": api_key}, fieldname=["name"])
 		else:
@@ -756,7 +767,26 @@ def validate_api_key_secret(api_key, api_secret, frappe_authorization_source=Non
 			frappe.set_user(user)
 		frappe.local.form_dict = form_dict
 	else:
-		raise frappe.AuthenticationError
+		reject_api_key_auth("invalid API secret", user=docname if doctype == "User" else None)
+
+
+def reject_api_key_auth(reason: str, user: str | None = None) -> NoReturn:
+	"""Log a failed login and reject the request.
+
+	At most one entry is written per user (or for unknown keys) each interval, so failed
+	requests cannot grow the Activity Log without bound. Neither the key nor the secret that
+	was sent is recorded.
+	"""
+	throttle_key = f"api_auth_failure_logged:{user or 'unknown'}"
+	if not frappe.cache.get_value(throttle_key, expires=True):
+		frappe.cache.set_value(throttle_key, 1, expires_in_sec=API_AUTH_FAILURE_LOG_INTERVAL)
+		add_authentication_log(
+			f"API key authentication failed: {reason}", user or _("Unknown User"), status="Failed"
+		)
+		# fork: kept, as the request is rolled back on the error (as in LoginManager.fail)
+		frappe.db.commit()  # nosemgrep
+
+	raise frappe.AuthenticationError
 
 
 def validate_auth_via_hooks():

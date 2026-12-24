@@ -370,15 +370,17 @@ class TestKanbanBoard(IntegrationTestCase):
 		self.assertEqual(frappe.db.get_value("Kanban Board", self.board_name, "use_kanban_v2"), 1)
 
 	def test_title_field_can_be_a_text_field(self):
-		# ToDo's title field is description, a Text Editor
-		self.assertEqual(frappe.db.get_value("Kanban Board", self.board_name, "title_field"), "description")
+		# fork: ToDo's title field is title, a Data field
+		self.assertEqual(frappe.db.get_value("Kanban Board", self.board_name, "title_field"), "title")
 
 	def test_title_field_can_be_the_doctypes_hidden_title(self):
 		from frappe.desk.doctype.kanban_board.kanban_board import default_title_field
 
-		# Contact's title field, full_name, is hidden and computed
-		self.assertTrue(frappe.get_meta("Contact").get_field("full_name").hidden)
-		self.assertEqual(default_title_field("Contact"), "full_name")
+		# Contact's title field, full_name, is hidden and computed (fork: shown, so hidden here)
+		full_name = frappe.get_meta("Contact").get_field("full_name")
+		with patch.object(full_name, "hidden", 1):
+			self.assertTrue(frappe.get_meta("Contact").get_field("full_name").hidden)
+			self.assertEqual(default_title_field("Contact"), "full_name")
 
 	def test_get_kanban_group_values(self):
 		from frappe.desk.doctype.kanban_board.kanban_board import get_kanban_group_values

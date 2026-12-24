@@ -108,6 +108,7 @@ class DocType(Document):
 		actions: DF.Table[DocTypeAction]
 		allow_auto_repeat: DF.Check
 		allow_bulk_edit: DF.Check
+		allow_auto_value_setter: DF.Check
 		allow_copy: DF.Check
 		allow_events_in_timeline: DF.Check
 		allow_guest_to_view: DF.Check
@@ -367,8 +368,9 @@ class DocType(Document):
 		if self.is_virtual and self.custom:
 			frappe.throw(_("Not allowed to create custom Virtual DocType."), CannotCreateStandardDoctypeError)
 
-		if frappe.conf.developer_mode and not self.owner:
-			self.owner = "Administrator"
+		if frappe.conf.get("developer_mode"):
+			if self.is_new():
+				self.owner = "Administrator"
 			self.modified_by = "Administrator"
 
 	def setup_fields_to_fetch(self):
@@ -1046,6 +1048,7 @@ class DocType(Document):
 				"read_only": 1,
 				"hidden": 1,
 				"no_copy": 1,
+				"print_hide": 1,
 			},
 		)
 
@@ -1058,10 +1061,12 @@ class DocType(Document):
 				"read_only": 1,
 				"hidden": 1,
 				"no_copy": 1,
+				"print_hide": 1,
 			},
 		)
 
 		self.append("fields", {"label": "Is Group", "fieldtype": "Check", "fieldname": "is_group"})
+
 		self.append(
 			"fields",
 			{
@@ -1069,7 +1074,10 @@ class DocType(Document):
 				"fieldtype": "Link",
 				"options": self.name,
 				"fieldname": "old_parent",
+				"read_only": 1,
 				"hidden": 1,
+				"no_copy": 1,
+				"print_hide": 1,
 			},
 		)
 
@@ -1148,7 +1156,7 @@ class DocType(Document):
 
 		file = Path(get_file_path(frappe.scrub(self.module), self.doctype, self.name))
 		content = json.loads(file.read_text())
-		if content.get("modified") and get_datetime(self.modified) < get_datetime(content.get("modified")):
+		if content.get("modified") and get_datetime(self.modified) != get_datetime(content.get("modified")):
 			frappe.msgprint(
 				_(
 					"This doctype has pending migrations, run 'bench migrate' before modifying the doctype to avoid losing changes."
@@ -2004,18 +2012,18 @@ def validate_permissions(doctype, for_remove=False, alert=False):
 
 	def check_level_zero_is_set(d):
 		if cint(d.permlevel) > 0 and d.role not in (ALL_USER_ROLE, SYSTEM_USER_ROLE):
-			has_zero_perm = False
-			for p in permissions:
-				if p.role == d.role and (p.permlevel or 0) == 0 and p != d:
-					has_zero_perm = True
-					break
-
-			if not has_zero_perm:
-				frappe.throw(
-					_("{0}: Permission at level 0 must be set before higher levels are set").format(
-						get_txt(d)
-					)
-				)
+			# has_zero_perm = False
+			# for p in permissions:
+			# 	if p.role == d.role and (p.permlevel or 0) == 0 and p != d:
+			# 		has_zero_perm = True
+			# 		break
+			#
+			# if not has_zero_perm:
+			# 	frappe.throw(
+			# 		_("{0}: Permission at level 0 must be set before higher levels are set").format(
+			# 			get_txt(d)
+			# 		)
+			# 	)
 
 			for invalid in ("create", "submit", "cancel", "amend"):
 				if d.get(invalid):

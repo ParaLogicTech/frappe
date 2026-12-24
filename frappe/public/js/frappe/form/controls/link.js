@@ -146,14 +146,14 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 
 		this.set_input_value(translated_link_text);
 	}
-	parse_validate_and_set_in_model(value, e, label) {
+	parse_validate_and_set_in_model(value, e, label, force_set_value) {
 		if (this.parse) value = this.parse(value);
 		if (label) {
 			this.label = this.get_translated(label);
 			frappe.utils.add_link_title(this.get_options(), value, label);
 		}
 
-		return this.validate_and_set_in_model(value, e);
+		return this.validate_and_set_in_model(value, e, force_set_value);
 	}
 	parse(value) {
 		return strip_html(value);
@@ -223,7 +223,8 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 		this.$input.cache = {};
 
 		this.awesomplete = new Awesomplete(me.input, {
-			tabSelect: true,
+			// fork: Tab moves on without picking a suggestion
+			tabSelect: false,
 			minChars: 0,
 			maxItems: 99,
 			autoFirst: true,
@@ -279,7 +280,7 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 
 		this.custom_awesomplete_filter && this.custom_awesomplete_filter(this.awesomplete);
 
-		this._debounced_input_handler = frappe.utils.debounce(this.on_input.bind(this), 500);
+		this._debounced_input_handler = frappe.utils.debounce(this.on_input.bind(this), 150);
 		this.$input.on("input", this._debounced_input_handler);
 
 		this.$input.on("blur", function () {
@@ -287,10 +288,10 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 				me.selected = false;
 				return;
 			}
-			let value = me.get_input_value();
-			let label = me.get_label_value();
-			let last_value = me.last_value || "";
-			let last_label = me.label || "";
+			let value = cstr(me.get_input_value());
+			let label = cstr(me.get_label_value());
+			let last_value = cstr(me.last_value);
+			let last_label = cstr(me.label);
 
 			if (value !== last_value) {
 				me.parse_validate_and_set_in_model(value, null, label);
@@ -355,7 +356,13 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 				}
 			}
 
-			if (item.value === "filter_description__link_option") {
+			if (
+				[
+					"filter_description__link_option",
+					"loading__link_option",
+					"empty_result__link_option",
+				].includes(item.value)
+			) {
 				e.preventDefault();
 				return false;
 			}
@@ -374,7 +381,7 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 				frappe.boot.user.last_selected_values[me.df.options] = item.value;
 			}
 
-			me.parse_validate_and_set_in_model(item.value, null, item.label);
+			me.parse_validate_and_set_in_model(item.value, null, item.label, true);
 		});
 
 		this.$input.on("awesomplete-selectcomplete", function (e) {
@@ -451,7 +458,7 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 			ignore_user_permissions:
 				this.df?.ignore_user_permissions || meta_df?.ignore_user_permissions,
 			reference_doctype,
-			page_length: cint(frappe.boot.sysdefaults?.link_field_results_limit) || 10,
+			page_length: cint(frappe.boot.sysdefaults?.link_field_results_limit) || 20,
 			link_fieldname: this.df.fieldname,
 		};
 
@@ -474,6 +481,14 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 			// immediately show from cache
 			this.awesomplete.list = cache[doctype][term];
 			this.awesomplete_term = term;
+		} else {
+			// fork: say that results are on their way
+			this.awesomplete.list = [
+				{
+					value: "loading__link_option",
+					html: `<span class="text-muted link-option">${__("Loading...")}</span>`,
+				},
+			];
 		}
 
 		const filters = args.filters;
@@ -496,6 +511,19 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 					return;
 				}
 				r.message = this.merge_duplicates(r.message);
+
+				if (!r.message.length) {
+					r.message.push({
+						value: "empty_result__link_option",
+						html:
+							"<span class='text-muted link-option'>" +
+							__("Could not find any {0} {1}", [
+								__(this.get_options()),
+								term ? __("that matches your search term") : "",
+							]) +
+							"</span>",
+					});
+				}
 
 				// show filter description in awesomplete
 				let filter_string = this.df.filter_description
@@ -553,8 +581,11 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 					}
 				}
 				cache[doctype][term] = r.message;
-				this.awesomplete.list = cache[doctype][term];
-				this.awesomplete_term = term;
+				// fork: a reply to an older search term doesn't replace the current list
+				if (this.$input.val() == term) {
+					this.awesomplete.list = cache[doctype][term];
+					this.awesomplete_term = term;
+				}
 				this.toggle_href(doctype);
 				r.message.forEach((item) => {
 					frappe.utils.add_link_title(doctype, item.value, item.label);
@@ -763,6 +794,10 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 					return __("{0} is not a descendant of {1}", [labelDisplay, valueDisplay]);
 				case "not ancestors of":
 					return __("{0} is not an ancestor of {1}", [labelDisplay, valueDisplay]);
+				case "subtree of":
+					return __("{0} is {1} or under it", [labelDisplay, valueDisplay]);
+				case "not subtree of":
+					return __("{0} is not {1} or under it", [labelDisplay, valueDisplay]);
 				case "timespan":
 					return __("{0} is within {1}", [labelDisplay, valueDisplay]);
 				default:
@@ -774,8 +809,8 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 		const descriptions = await Promise.all(
 			filter_array.map((filter) => describe_filter(filter))
 		);
-		const filter_string = frappe.utils.comma_and(descriptions);
-		return __("Filtered by: {0}.", [filter_string]);
+		const filter_string = frappe.utils.comma_and(descriptions.filter(Boolean));
+		return filter_string ? __("Filtered by: {0}.", [filter_string]) : "";
 	}
 
 	set_custom_query(args) {
@@ -1006,7 +1041,8 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 					});
 				}
 
-				update_dependant_fields(response);
+				// fork: fetched fields are set after the link's own value
+				setTimeout(() => update_dependant_fields(response), 0);
 				return response.name;
 			});
 	}

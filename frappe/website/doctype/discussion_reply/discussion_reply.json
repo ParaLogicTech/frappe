@@ -27,12 +27,13 @@
   }
  ],
  "index_web_pages_for_search": 1,
+ "link_display_mode": "Search",
  "links": [],
- "modified": "2024-03-23 16:02:18.000815",
+ "modified": "2026-12-22 02:31:30.843703",
  "modified_by": "Administrator",
  "module": "Website",
  "name": "Discussion Reply",
- "naming_rule": "Expression (old style)",
+ "naming_rule": "Expression",
  "owner": "Administrator",
  "permissions": [
   {
@@ -48,6 +49,8 @@
    "write": 1
   }
  ],
+ "row_format": "Dynamic",
+ "show_name_in_global_search": 1,
  "sort_field": "creation",
  "sort_order": "DESC",
  "states": [],

@@ -1,5 +1,5 @@
 import Quill from "quill";
-import ImageResize from "frappe-quill-image-resize";
+import ImageResize from "./text_editor_image_resize";
 import MagicUrl from "quill-magic-url";
 
 Quill.register("modules/imageResize", ImageResize);
@@ -195,10 +195,15 @@ frappe.ui.form.ControlTextEditor = class ControlTextEditor extends frappe.ui.for
 	make_quill_editor() {
 		if (this.quill) return;
 		this.quill_container = $("<div>").appendTo(this.input_area);
-		if (this.df.max_height) {
-			$(this.quill_container).css({ "max-height": this.df.max_height, overflow: "auto" });
-		}
 		this.quill = new Quill(this.quill_container[0], this.get_quill_options());
+
+		if (this.df.max_height) {
+			$(".ql-editor", this.quill_container).css({
+				"max-height": this.df.max_height,
+				overflow: "auto",
+			});
+		}
+
 		this.bind_events();
 		const toolbar = this.quill.getModule("toolbar");
 		toolbar.addHandler("table", this.handle_table_actions);

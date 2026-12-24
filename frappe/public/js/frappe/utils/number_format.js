@@ -10,6 +10,7 @@ function flt(v, decimals, number_format, rounding_method) {
 
 	if (typeof v !== "number") {
 		v = v + "";
+		v = strip(v);
 
 		// strip currency symbol if exists
 		if (v.indexOf(" ") != -1) {
@@ -90,7 +91,8 @@ frappe.number_format_info = {
 window.format_number = function (v, format, decimals) {
 	if (!format) {
 		format = get_number_format();
-		if (decimals == null) decimals = cint(frappe.defaults.get_default("float_precision")) || 3;
+		if (decimals == null)
+			decimals = cint(frappe.defaults?.get_default("float_precision")) || 3;
 	}
 
 	var info = get_number_format_info(format);
@@ -142,7 +144,7 @@ window.format_number = function (v, format, decimals) {
 	return (is_negative ? "-" : "") + part[0] + part[1];
 };
 
-function format_currency(v, currency, decimals) {
+function format_currency(v, currency, decimals, force_symbol) {
 	const format = get_number_format(currency);
 	const symbol = get_currency_symbol(currency);
 	const show_symbol_on_right =
@@ -152,7 +154,12 @@ function format_currency(v, currency, decimals) {
 		decimals = frappe.boot.sysdefaults.currency_precision || null;
 	}
 
-	if (symbol) {
+	if (
+		symbol &&
+		(frappe.boot.sysdefaults.hide_currency_symbol != "Yes" ||
+			(currency && currency != frappe.boot.sysdefaults.currency) ||
+			force_symbol)
+	) {
 		if (show_symbol_on_right) {
 			return format_number(v, format, decimals) + " " + __(symbol);
 		}
@@ -164,12 +171,6 @@ function format_currency(v, currency, decimals) {
 
 function get_currency_symbol(currency) {
 	if (frappe.boot) {
-		if (
-			frappe.boot.sysdefaults &&
-			["1", "Yes"].includes(frappe.boot.sysdefaults.hide_currency_symbol)
-		)
-			return null;
-
 		if (!currency) currency = frappe.boot.sysdefaults.currency;
 
 		return frappe.model.get_value(":Currency", currency, "symbol") || currency;
@@ -207,7 +208,9 @@ function get_number_format_info(format) {
 
 function _round(num, precision, rounding_method) {
 	rounding_method =
-		rounding_method || frappe.boot.sysdefaults.rounding_method || "Banker's Rounding (legacy)";
+		rounding_method ||
+		frappe.boot?.sysdefaults?.rounding_method ||
+		"Banker's Rounding (legacy)";
 
 	let is_negative = num < 0 ? true : false;
 
@@ -302,10 +305,17 @@ function remainder(numerator, denominator, precision) {
 	return flt(_remainder, precision);
 }
 
-function round_based_on_smallest_currency_fraction(value, currency, precision) {
-	var smallest_currency_fraction_value = flt(
-		frappe.model.get_value(":Currency", currency, "smallest_currency_fraction_value")
-	);
+function round_based_on_smallest_currency_fraction(
+	value,
+	currency,
+	precision,
+	smallest_currency_fraction_value
+) {
+	if (smallest_currency_fraction_value == null) {
+		smallest_currency_fraction_value = flt(
+			frappe.model.get_value(":Currency", currency, "smallest_currency_fraction_value")
+		);
+	}
 
 	if (smallest_currency_fraction_value) {
 		var remainder_val = remainder(value, smallest_currency_fraction_value, precision);
@@ -317,7 +327,7 @@ function round_based_on_smallest_currency_fraction(value, currency, precision) {
 	} else {
 		value = _round(value);
 	}
-	return value;
+	return flt(value, precision);
 }
 
 function fmt_money(v, format) {

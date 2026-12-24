@@ -144,6 +144,39 @@ class TestQueryReport(IntegrationTestCase):
 		export_query()
 		self.assertIn("type", frappe.local.response)
 
+	def test_export_query_uses_on_screen_data(self):
+		"""fork: rows sent from the screen are exported as they are, without re-running the report"""
+		frappe.set_user("Administrator")
+		report = frappe.get_doc(
+			{
+				"doctype": "Report",
+				"report_name": "On Screen Export " + frappe.generate_hash(length=6),
+				"ref_doctype": "ToDo",
+				"report_type": "Report Builder",
+				"is_standard": "No",
+				"roles": [{"role": "System Manager"}],
+			}
+		).insert(ignore_permissions=True)
+
+		frappe.local.form_dict = frappe._dict(
+			report_name=report.name,
+			file_format_type="CSV",
+			report_data=json.dumps([["Grouped", 10], ["Total", 10]]),
+			visible_columns=json.dumps(
+				[
+					{"label": "Group", "fieldname": "group", "fieldtype": "Data"},
+					{"label": "Qty", "fieldname": "qty", "fieldtype": "Float"},
+				]
+			),
+			add_total_row=1,
+		)
+		frappe.local.response = frappe._dict()
+		export_query()
+		self.assertEqual(
+			frappe.local.response.filecontent.decode().splitlines(),
+			['"Group","Qty"', '"Grouped",10', '"Total",10'],
+		)
+
 	def test_export_query_preserves_visible_idx_order(self):
 		"""Regression: `export_query` must apply `visible_idx` as an ordered
 		list so the UI column-header sort survives into the exported file.
@@ -326,8 +359,8 @@ class TestQueryReport(IntegrationTestCase):
 
 		self.assertEqual(type(xlsx_data), list)
 		self.assertEqual(len(xlsx_data), 4)  # columns + data
-		# column widths are divided by 10 to match the scale that is supported by xlsxwriter
-		self.assertListEqual(column_widths, [0, 10, 15])
+		# column widths are divided by 8 to match the scale that is supported by xlsxwriter
+		self.assertListEqual(column_widths, [0, 12.5, 18.75])
 
 		for row in xlsx_data:
 			self.assertIsInstance(row, list)
@@ -387,7 +420,7 @@ class TestQueryReport(IntegrationTestCase):
 			self.assertEqual(type(row[1]), str)
 
 	def test_xlsx_export_preserves_date_objects(self):
-		"""Date/Datetime columns must reach Excel as real date objects, while CSV keeps strings"""
+		"""Date/Datetime columns must reach Excel as real date objects, and CSV as raw ISO dates"""
 
 		posting_date = datetime.date(2026, 6, 1)
 		created_on = datetime.datetime(2026, 6, 1, 9, 30)
@@ -423,11 +456,16 @@ class TestQueryReport(IntegrationTestCase):
 			date_style.update(styles["styles"][sid])
 		self.assertIn("num_format", date_style)
 
-		# CSV (default): dates are stringified for display
+		# CSV (default, no file_format_type): dates stay raw and are written in ISO format
+		from frappe.desk.utils import get_csv_bytes
+
 		csv_data = make_data()
 		format_fields(csv_data)
-		self.assertIsInstance(csv_data.result[0]["posting_date"], str)
-		self.assertIsInstance(csv_data.result[0]["created_on"], str)
+		self.assertEqual(csv_data.result[0]["posting_date"], posting_date)
+		self.assertEqual(csv_data.result[0]["created_on"], created_on)
+
+		row = [csv_data.result[0]["posting_date"], csv_data.result[0]["created_on"]]
+		self.assertEqual(get_csv_bytes([row], {}).decode().strip(), "2026-06-01,2026-06-01 09:30:00")
 
 	def test_export_strips_quotes_from_link_labels(self):
 		"""Quoted link values are plain text labels in desk, so exports must drop the quotes too"""
@@ -463,6 +501,8 @@ class TestQueryReport(IntegrationTestCase):
 		report.is_standard = "No"
 		report.save()
 
+		report_data = run(REPORT_NAME)
+
 		for delimiter in (",", ";", "\t", "|"):
 			for quoting in (QUOTE_ALL, QUOTE_MINIMAL, QUOTE_NONE, QUOTE_NONNUMERIC):
 				frappe.local.form_dict = frappe._dict(
@@ -473,6 +513,8 @@ class TestQueryReport(IntegrationTestCase):
 						"csv_delimiter": delimiter,
 						"include_indentation": 0,
 						"visible_idx": [0, 1, 2],
+						"data": report_data["result"],
+						"columns": report_data["columns"],
 					}
 				)
 				export_query()

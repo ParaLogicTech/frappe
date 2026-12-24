@@ -1037,7 +1037,7 @@ def get_linked_fields(doctype, without_ignore_user_permissions_enabled=False):
 			if "child_links" not in ret[parent]:
 				ret[parent]["child_links"] = [dict(ret[parent])]
 			ret[parent]["child_links"].append(child_link)
-		else:
+		elif not ret.get(parent):
 			ret[parent] = child_link
 		ret.pop(options, None)
 

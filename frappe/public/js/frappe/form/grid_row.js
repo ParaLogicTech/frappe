@@ -33,7 +33,10 @@ export default class GridRow {
 				) {
 					return;
 				}
-				if (me.grid.allow_on_grid_editing() && me.grid.is_editable()) {
+				if (
+					(me.grid.allow_on_grid_editing() && me.grid.is_editable()) ||
+					me.grid.template
+				) {
 					// pass
 				} else {
 					me.toggle_view();
@@ -85,9 +88,17 @@ export default class GridRow {
 		this.doc.__checked = checked ? 1 : 0;
 	}
 	refresh_check() {
-		this.wrapper
-			.find(".grid-row-check")
-			.prop("checked", this.doc ? !!this.doc.__checked : false);
+		let checked = false;
+		if (this.doc) {
+			checked = !!this.doc.__checked;
+		} else if (!this.show_search) {
+			// fork: the header's box shows whether every row is checked
+			checked =
+				!!this.grid.grid_rows?.length &&
+				this.grid.grid_rows.every((d) => d.doc?.__checked);
+		}
+
+		this.wrapper.find(".grid-row-check").prop("checked", checked);
 		this.grid.debounced_refresh_remove_rows_button();
 	}
 	remove() {
@@ -96,7 +107,7 @@ export default class GridRow {
 				this.hide_form();
 			}
 			if (this.frm) {
-				frappe
+				return frappe
 					.run_serially([
 						() => {
 							return this.frm.script_manager.trigger(
@@ -105,16 +116,17 @@ export default class GridRow {
 								this.doc.name
 							);
 						},
+						() => frappe.model.clear_doc(this.doc.doctype, this.doc.name),
 						() => {
-							frappe.model.clear_doc(this.doc.doctype, this.doc.name);
-
-							this.frm.script_manager.trigger(
+							return this.frm.script_manager.trigger(
 								this.grid.df.fieldname + "_remove",
 								this.doc.doctype,
 								this.doc.name
 							);
+						},
+						() => {
 							this.frm.dirty();
-							this.grid.refresh();
+							this.grid.debounced_refresh();
 						},
 					])
 					.catch((e) => {
@@ -122,9 +134,8 @@ export default class GridRow {
 						console.trace(e);
 					});
 			} else {
-				// the grid reads df.data, often a copy of df.get_data(), so edit that copy
-				const data = this.grid.get_data();
-				this.grid.df.data = data;
+				// the rows the grid shows (Grid.get_data): a web form's get_data returns a new list
+				const data = this.grid.df.data || this.grid.df.get_data?.() || [];
 
 				const index = data.findIndex((d) => d.name === this.doc.name);
 
@@ -138,7 +149,7 @@ export default class GridRow {
 					d.idx = i + 1;
 				});
 
-				this.grid.refresh();
+				this.grid.debounced_refresh();
 			}
 		}
 	}
@@ -161,28 +172,37 @@ export default class GridRow {
 				default: this.doc.idx,
 			},
 			function (values) {
-				if (me.doc._sortable === false) {
-					frappe.msgprint(__("Cannot move row"));
-					return;
-				}
-
-				// renumber and refresh
-				let data = me.grid.get_data();
-				data.move(me.doc.idx - 1, values.move_to - 1);
-				me.frm.dirty();
-
-				// renum idx
-				for (let i = 0; i < data.length; i++) {
-					data[i].idx = i + 1;
-				}
-
-				me.toggle_view(false);
-				me.grid.refresh();
-				$(me.frm.wrapper).trigger("grid-move-row", [me.frm, me]);
+				me.move_to_idx(values.move_to);
 			},
 			__("Move To"),
 			"Update"
 		);
+	}
+	// fork: also used by Grid.move_selected_rows
+	move_to_idx(move_to, do_not_refresh) {
+		if (this.doc._sortable === false) {
+			frappe.msgprint(__("Cannot move row"));
+			return;
+		}
+
+		// renumber and refresh
+		let data = this.grid.get_data();
+		data.move(this.doc.idx - 1, move_to - 1);
+		this.frm?.dirty();
+
+		// renum idx
+		for (let i = 0; i < data.length; i++) {
+			data[i].idx = i + 1;
+		}
+
+		this.toggle_view(false);
+
+		if (!do_not_refresh) {
+			this.grid.refresh();
+		}
+		if (this.frm) {
+			$(this.frm.wrapper).trigger("grid-move-row", [this.frm, this]);
+		}
 	}
 	sync_doc_from_locals() {
 		// re-point to the latest copy of this row in `locals`.
@@ -208,32 +228,57 @@ export default class GridRow {
 		}
 	}
 	render_template() {
-		this.set_row_index();
+		let me = this;
 
-		if (this.row_display) {
-			this.row_display.remove();
+		if (this.show_search) {
+			return;
 		}
 
-		// row index
-		if (!this.row_index) {
-			this.row_index = $(
-				`<div class="template-row-index">${this.row_check_html}<span></span></div>`
+		this.wrapper.addClass("template-row");
+
+		this.set_row_index();
+
+		if (!this.row_check) {
+			this.row_check = $(
+				`<div class="row-check sortable-handle col">
+				${this.row_check_html}
+			</div>`
 			).appendTo(this.row);
 		}
 
-		if (this.doc) {
-			this.row_index.find("span").html(this.doc.idx);
+		let idx_txt = this.doc ? this.doc.idx : __("No.");
+
+		if (!this.row_index) {
+			this.row_index = $(
+				`<div class="row-index sortable-handle col">
+					<span>${idx_txt}</span>
+				</div>`
+			)
+				.appendTo(this.row)
+				.on("click", function (e) {
+					if (!$(e.target).hasClass("grid-row-check")) {
+						me.toggle_view();
+					}
+				});
 		}
 
-		this.row_display = $('<div class="row-data sortable-handle template-row"></div>')
-			.appendTo(this.row)
-			.html(
+		if (typeof this.grid.template === "function") {
+			this.grid.template(this.doc, this);
+		} else {
+			if (this.row_display) {
+				this.row_display.remove();
+			}
+
+			this.row_display = $(
 				frappe.render(this.grid.template, {
 					doc: this.doc ? frappe.get_format_helper(this.doc) : null,
 					frm: this.frm,
 					row: this,
 				})
-			);
+			).appendTo(this.row);
+		}
+
+		this.refresh_check();
 	}
 	render_row(refresh) {
 		if (this.show_search && !this.show_search_row()) return;
@@ -319,6 +364,8 @@ export default class GridRow {
 
 		if (this.frm && this.doc) {
 			$(this.frm.wrapper).trigger("grid-row-render", [this]);
+		} else if (this.grid?.control?.layout && this.doc) {
+			$(this.grid.control.layout.wrapper).trigger("grid-row-render", [this]);
 		}
 
 		return true;
@@ -385,7 +432,7 @@ export default class GridRow {
 				});
 		} else if (this.configure_columns && !this.frm) {
 			this.configure_columns_button = $(`
-				<div class="col grid-static-col"></div>
+				<div class="row-edit col grid-static-col"></div>
 			`).appendTo(this.row);
 		}
 	}
@@ -1031,11 +1078,11 @@ export default class GridRow {
 					var out = me.toggle_editable_row();
 				}
 				var col = this;
-				let first_input_field = $(col).find('input[type="Text"]:first');
+				let first_input_field = $(col).find("input:first, textarea:first, select:first");
 				let input_in_focus = false;
 
 				$(col)
-					.find("input[type='text']")
+					.find("input:first, textarea:first, select:first")
 					.each(function () {
 						if ($(this).is(":focus")) {
 							input_in_focus = true;
@@ -1077,8 +1124,10 @@ export default class GridRow {
 				if (me.grid.grid_rows.length == 0) {
 					me.grid.add_new_row();
 				}
-				me.grid.grid_rows[me.grid.grid_rows.length - 1].toggle_editable_row(true);
-				me.grid.set_focus_on_row(0);
+				if (me.grid.grid_rows.length) {
+					me.grid.grid_rows[me.grid.grid_rows.length - 1].toggle_editable_row(true);
+					me.grid.set_focus_on_row(0);
+				}
 				$col.attr("tabIndex", "");
 			});
 		}
@@ -1103,6 +1152,14 @@ export default class GridRow {
 
 			this.row.toggleClass("editable-row", true);
 
+			if (this.frm) {
+				this.frm.script_manager.trigger(
+					this.doc.parentfield + "_before_row_focused",
+					this.doc.doctype,
+					this.doc.name
+				);
+			}
+
 			this.columns_list.forEach((column) => {
 				this.make_control(column);
 				column.static_area.toggle(false);
@@ -1113,9 +1170,24 @@ export default class GridRow {
 			});
 
 			frappe.ui.form.editable_row = this;
+			if (this.frm) {
+				this.frm.script_manager.trigger(
+					this.doc.parentfield + "_row_focused",
+					this.doc.doctype,
+					this.doc.name
+				);
+			}
 			return false;
 		} else {
 			this.row.toggleClass("editable-row", false);
+
+			if (this.frm && this.doc) {
+				this.frm.script_manager.trigger(
+					this.doc.parentfield + "_before_row_blurred",
+					this.doc.doctype,
+					this.doc.name
+				);
+			}
 
 			this.columns_list.forEach((column, index) => {
 				if (!this.frm) {
@@ -1141,6 +1213,13 @@ export default class GridRow {
 				}
 			});
 			frappe.ui.form.editable_row = null;
+			if (this.frm && this.doc) {
+				this.frm.script_manager.trigger(
+					this.doc.parentfield + "_row_blurred",
+					this.doc.doctype,
+					this.doc.name
+				);
+			}
 		}
 	}
 
@@ -1150,6 +1229,7 @@ export default class GridRow {
 		var me = this,
 			parent = column.field_area,
 			df = column.df;
+
 		var field = frappe.ui.form.make_control({
 			df: df,
 			parent: parent,
@@ -1163,6 +1243,7 @@ export default class GridRow {
 			grid_row: this,
 			value: this.doc[df.fieldname],
 		});
+
 		// sync get_query
 		field.get_query = this.grid.get_field(df.fieldname).get_query;
 		// df.onchange is common for all rows in grid
@@ -1255,8 +1336,10 @@ export default class GridRow {
 				return false;
 			}
 
+			// fork: textareas and selects count as columns too
+			const inputs = this.wrapper.find("input,textarea,select");
 			if (e.which === TAB && !e.shiftKey) {
-				const last_column = this.wrapper.find("input:enabled:last").get(0);
+				const last_column = inputs.filter(":visible:enabled:last").get(0);
 				const is_last_column =
 					$(e.currentTarget).attr("data-last-input") || last_column === e.currentTarget;
 
@@ -1275,6 +1358,19 @@ export default class GridRow {
 						return false;
 					}
 				}
+			} else if (e.which === TAB && e.shiftKey) {
+				// fork: Shift+Tab from the first column goes to the previous row's last column
+				const first_column = inputs
+					.filter(":not(.grid-row-check):visible:enabled:first")
+					.get(0);
+				const is_first_column =
+					$(e.currentTarget).attr("data-first-input") ||
+					first_column === e.currentTarget;
+				if (is_first_column && this.doc.idx > 1) {
+					this.grid.grid_rows[this.doc.idx - 2].toggle_editable_row();
+					this.grid.set_focus_on_row(this.doc.idx - 2, true);
+					return false;
+				}
 			} else if (e.which === UP_ARROW) {
 				if (this.doc.idx > 1) {
 					const prev = this.grid.grid_rows[this.doc.idx - 2];
@@ -1284,19 +1380,6 @@ export default class GridRow {
 				if (this.doc.idx < values.length) {
 					const next = this.grid.grid_rows[this.doc.idx];
 					if (move_up_down(next)) return false;
-				}
-			} else if (e.which === TAB && e.shiftKey) {
-				const first_column = this.wrapper
-					.find("input:enabled:not([type='checkbox'])")
-					.first()
-					.get(0);
-				const is_first_column =
-					$(e.currentTarget).attr("data-first-input") ||
-					first_column === e.currentTarget;
-				if (is_first_column) {
-					const ri = this.grid.get_current_row(e.target);
-					if (ri == 0) return;
-					this.grid.grid_rows[ri - 1].toggle_editable_row(true);
 				}
 			}
 		});
@@ -1416,7 +1499,11 @@ export default class GridRow {
 		}
 
 		if (this.frm) {
-			this.frm.script_manager.trigger(this.doc.parentfield + "_on_form_rendered");
+			this.frm.script_manager.trigger(
+				this.doc.parentfield + "_on_form_rendered",
+				this.doc.doctype,
+				this.doc.name
+			);
 			this.frm.script_manager.trigger("form_render", this.doc.doctype, this.doc.name);
 		}
 	}
@@ -1542,9 +1629,7 @@ export default class GridRow {
 			txt = this._format_static_value(this.doc[fieldname], df, this.doc);
 		}
 
-		if (!txt && this.frm) {
-			txt = this._format_static_value(this.doc[fieldname], df, this.frm.doc);
-		}
+		// fork: no second formatting with the parent doc when the row's value is empty
 
 		// reset static value
 		let column = this.columns[fieldname];
@@ -1646,16 +1731,19 @@ export default class GridRow {
 			(df) =>
 				!df.hidden &&
 				df.in_list_view &&
-				this.grid.frm.get_perm(df.permlevel, "read") &&
+				(!this.grid.frm || this.grid.frm.get_perm(df.permlevel, "read")) &&
 				!frappe.model.layout_fields.includes(df.fieldtype) &&
 				!blacklist.includes(df.fieldname)
 		);
 	}
-	set_field_property(fieldname, property, value) {
+	set_field_property(fieldname, property, value, do_not_refresh) {
 		const set_property = (field) => {
 			if (!field) return;
 			field.df[property] = value;
-			field.refresh();
+
+			if (!do_not_refresh) {
+				field.refresh();
+			}
 		};
 
 		const df = this.docfields?.find((d) => d.fieldname === fieldname);
@@ -1668,13 +1756,13 @@ export default class GridRow {
 
 		set_property(this.on_grid_fields_dict[fieldname]);
 	}
-	toggle_reqd(fieldname, reqd) {
-		this.set_field_property(fieldname, "reqd", reqd ? 1 : 0);
+	toggle_reqd(fieldname, reqd, do_not_refresh) {
+		this.set_field_property(fieldname, "reqd", reqd ? 1 : 0, do_not_refresh);
 	}
-	toggle_display(fieldname, show) {
-		this.set_field_property(fieldname, "hidden", show ? 0 : 1);
+	toggle_display(fieldname, show, do_not_refresh) {
+		this.set_field_property(fieldname, "hidden", show ? 0 : 1, do_not_refresh);
 	}
-	toggle_editable(fieldname, editable) {
-		this.set_field_property(fieldname, "read_only", editable ? 0 : 1);
+	toggle_editable(fieldname, editable, do_not_refresh) {
+		this.set_field_property(fieldname, "read_only", editable ? 0 : 1, do_not_refresh);
 	}
 }

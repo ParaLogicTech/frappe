@@ -8,6 +8,12 @@ frappe.listview_settings["User"] = {
 		this.set_default_app_options(listview);
 		this.add_bulk_role_actions(listview);
 	},
+	formatters: {
+		role_profile_name: (value, df, doc) => get_role_profile_links(doc),
+	},
+	refresh(listview) {
+		show_all_role_profiles(listview);
+	},
 	prepare_data: function (data) {
 		data["user_for_avatar"] = data["name"];
 	},
@@ -94,5 +100,44 @@ frappe.listview_settings["User"] = {
 		});
 	},
 };
+
+// fork: role_profile_name only holds the user's first profile
+async function show_all_role_profiles(listview) {
+	const column = listview.columns?.find((c) => c.df?.fieldname === "role_profile_name");
+	const users = listview.data.filter((d) => d.role_profile_name);
+	if (!column || !users.length) return;
+
+	const rows = await frappe.db.get_list("User Role Profile", {
+		filters: { parenttype: "User", parent: ["in", users.map((d) => d.name)] },
+		fields: ["parent", "role_profile"],
+		order_by: "idx asc",
+		limit: 0,
+		parent_doctype: "User",
+	});
+
+	const profiles = {};
+	rows.forEach((row) => (profiles[row.parent] ||= []).push(row.role_profile));
+	users.forEach((doc) => (doc._role_profiles = profiles[doc.name]));
+
+	listview.$result.find(".list-row-checkbox").each((_, el) => {
+		const doc = users.find((d) => d.name === listview.get_checkbox_docname($(el)));
+		if (!(doc?._role_profiles?.length > 1)) return;
+
+		$(el)
+			.closest(".list-row")
+			.find(".list-row-col[data-fieldname='role_profile_name']")
+			.html(get_role_profile_links(doc));
+	});
+}
+
+function get_role_profile_links(doc) {
+	const names = doc._role_profiles || [doc.role_profile_name].filter(Boolean);
+	const links = names.map((name) => {
+		name = frappe.utils.escape_html(name);
+		return `<a class="filterable" data-filter="role_profile,=,${name}">${name}</a>`;
+	});
+	const title = `${__("Role Profile")}: ${frappe.utils.escape_html(names.join(", "))}`;
+	return `<span class="ellipsis" title="${title}">${links.join(", ")}</span>`;
+}
 
 frappe.help.youtube_id["User"] = "8Slw1hsTmUI";

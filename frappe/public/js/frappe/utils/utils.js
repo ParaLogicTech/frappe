@@ -243,7 +243,13 @@ Object.assign(frappe.utils, {
 			"=": "&#x3D;",
 		};
 
-		return String(txt).replace(/[&<>"'`=]/g, (char) => escape_html_mapping[char] || char);
+		return cstr(txt).replace(/[&<>"'`=]/g, (char) => escape_html_mapping[char] || char);
+	},
+
+	has_unsafe_url_scheme: function (url) {
+		// browsers ignore control characters and spaces before the scheme
+		const cleaned = String(url ?? "").replace(/[\u0000-\u0020]/g, "");
+		return /^(javascript|vbscript|data):/i.test(cleaned);
 	},
 
 	// Escape text and wrap in <strong> — use this instead of String.prototype.bold()
@@ -263,7 +269,7 @@ Object.assign(frappe.utils, {
 			"&#x3D;": "=",
 		};
 
-		return String(txt).replace(
+		return cstr(txt).replace(
 			/&amp;|&lt;|&gt;|&quot;|&#39;|&#x60;|&#x3D;/g,
 			(char) => unescape_html_mapping[char] || char
 		);
@@ -528,7 +534,10 @@ Object.assign(frappe.utils, {
 				style = "warning";
 				colour = "amber";
 			} else if (
-				has_words(["Open", "Urgent", "High", "Failed", "Rejected", "Error"], text)
+				has_words(
+					["Open", "Urgent", "High", "Failed", "Rejected", "Error", "Cancelled"],
+					text
+				)
 			) {
 				style = "danger";
 				colour = "red";
@@ -1011,11 +1020,11 @@ Object.assign(frappe.utils, {
 			return "";
 		} else if (values.length > 0) {
 			if (column.column.fieldtype == "Percent" || type === "mean") {
-				return values.reduce((a, b) => flt(a) + flt(b)) / values.length;
+				return values.reduce((a, b) => flt(a) + flt(b), 0) / values.length;
 			} else if (column.column.fieldtype == "Int") {
-				return values.reduce((a, b) => cint(a) + cint(b));
+				return values.reduce((a, b) => cint(a) + cint(b), 0);
 			} else if (frappe.model.is_numeric_field(column.column.fieldtype)) {
-				return values.reduce((a, b) => flt(a) + flt(b));
+				return values.reduce((a, b) => flt(a) + flt(b), 0);
 			} else {
 				return null;
 			}
@@ -1090,6 +1099,61 @@ Object.assign(frappe.utils, {
 			}
 			$element.text(counter);
 		}, 1000);
+	},
+
+	group_report_data_in_printable_format: function (rows, groups, current_group) {
+		let new_group = { rows: [], group: current_group };
+		let groups_added = 0;
+
+		if (rows && rows.length) {
+			for (var row_idx = 0; row_idx < rows.length; row_idx++) {
+				let cur_row = rows[row_idx];
+
+				if (cur_row._isGroup) {
+					if (new_group.rows.length) {
+						groups.push(new_group);
+						new_group = { rows: [], group: current_group };
+						groups_added++;
+					}
+
+					let child_groups_added = frappe.utils.group_report_data_in_printable_format(
+						cur_row.rows,
+						groups,
+						cur_row
+					);
+					if (cur_row.totals) {
+						if (child_groups_added == 1) {
+							groups[groups.length - 1].rows.push(cur_row.totals);
+						} else {
+							groups.push({ rows: [cur_row.totals], group: cur_row });
+						}
+					}
+				} else {
+					if (!groups.length || !cur_row.is_total_row) {
+						new_group.rows.push(cur_row);
+					}
+				}
+			}
+
+			if (new_group.rows.length) {
+				groups.push(new_group);
+				groups_added++;
+			}
+		}
+
+		return groups_added;
+	},
+
+	print_report_groups: function (rows, print_group_function, page_break_groups, _p) {
+		let groups = [];
+		frappe.utils.group_report_data_in_printable_format(rows, groups);
+
+		$.each(groups, (i, d) => {
+			print_group_function(d.rows, d.group || {});
+			if (page_break_groups) {
+				_p.push("<div class='page-break'></div>");
+			}
+		});
 	},
 
 	deep_equal(a, b) {
@@ -1764,7 +1828,7 @@ Object.assign(frappe.utils, {
 			}</div>
 			</div>`);
 		}
-		let df = { fieldtype: summary.datatype };
+		let df = { fieldtype: summary.datatype, precision: summary.precision };
 		let doc = null;
 		if (summary.datatype == "Currency") {
 			df.options = "currency";
@@ -1778,10 +1842,19 @@ Object.assign(frappe.utils, {
 			? summary.color.toLowerCase()
 			: "";
 
-		return $(`<div class="summary-item">
+		let $summary_item = $(`<div class="summary-item">
 			<span class="summary-label">${__(summary.label)}</span>
 			<div class="summary-value ${color}">${value}</div>
 		</div>`);
+
+		if (summary?.title) {
+			$summary_item.tooltip({
+				title: `${__(summary.title)}`,
+				delay: { show: 600, hide: 100 },
+				trigger: "hover",
+			});
+		}
+		return $summary_item;
 	},
 
 	print(doctype, docname, print_format, letterhead, lang_code) {
@@ -2044,6 +2117,10 @@ Object.assign(frappe.utils, {
 				return filters_json || [];
 			}
 
+			if (Array.isArray(filters_json)) {
+				return filters_json;
+			}
+
 			// e.g. return [
 			//    ['ToDo', 'status', '=', 'Open', false],
 			//    ['ToDo', 'priority', '=', 'Medium', false]
@@ -2238,6 +2315,10 @@ Object.assign(frappe.utils, {
 	 * @returns {boolean}
 	 */
 	can_upload_public_files() {
+		// fork: decided on the server, which also allows the roles listed in System Settings
+		if (frappe.boot?.can_upload_public_files != null) {
+			return frappe.boot.can_upload_public_files;
+		}
 		if (!frappe.defaults.is_enabled("only_allow_system_managers_to_upload_public_files")) {
 			return true;
 		}
@@ -2288,6 +2369,9 @@ Object.assign(frappe.utils, {
 	},
 	eval_expression(value, number_format) {
 		if (typeof value === "string") {
+			// fork: surrounding whitespace, and tabs or line breaks between the parts (as pasted
+			// from a spreadsheet), don't stop an expression from being evaluated
+			value = value.trim().replace(/\s+/g, " ");
 			const parsed_components = value.match(/[^\d.,]+|[\d.,]+/g);
 			var parsed_value = value;
 			if (parsed_components !== null) {

@@ -6,16 +6,116 @@
 frappe.provide("frappe.form.formatters");
 
 frappe.form.link_formatters = {};
+frappe.form.global_formatters = [];
 
 frappe.form.formatters = {
-	_right: function (value, options) {
-		if (options && (options.inline || options.only_value)) {
+	_style: function (value, df, options, doc, right_align) {
+		if (options?.only_value) {
 			return value;
 		} else {
-			return "<div style='text-align: right'>" + value + "</div>";
+			let out = value;
+
+			out = frappe.form.formatters._apply_global_formatters(out, df, options, doc);
+
+			let css_class = frappe.form.formatters._get_css_class(options);
+			let css_style = frappe.form.formatters._get_css_style(options);
+
+			if (options?.link_href || options?.link_onclick) {
+				let link_title = frappe.form.formatters._get_link_title(options);
+				let link_target = frappe.form.formatters._get_link_target(options);
+				let link_onclick = options.link_onclick
+					? ` onclick="${options.link_onclick}"`
+					: "";
+
+				out = `<a href="${options.link_href}"
+					${link_title}${link_target}${css_class}${css_style}${link_onclick}>
+					${value}</a>`;
+
+				css_style = "";
+				css_class = "";
+			}
+
+			if (css_style || css_class) {
+				out = `<div${css_style}${css_class}>${out}</div>`;
+			}
+
+			if ((right_align || options?.right_align) && !options?.inline) {
+				out = `<div style="text-align: right;">${out}</div>`;
+			}
+
+			return out;
 		}
 	},
-	_apply_custom_formatter: function (value, df) {
+
+	_apply_global_formatters(value, df, options, doc) {
+		let out = value;
+
+		if (!out) {
+			return out;
+		}
+
+		for (let global_formatter of frappe.form.global_formatters) {
+			let formatted = global_formatter(out, df, options, doc);
+			if (formatted) {
+				out = formatted;
+			}
+		}
+		return out;
+	},
+
+	_get_css_style: function (options) {
+		let css_style = "";
+		if (options && options.css && !$.isEmptyObject(options.css)) {
+			$.each(options.css || {}, function (prop, val) {
+				css_style += `${prop}:${val};`;
+			});
+		}
+
+		if (css_style) {
+			css_style = ` style="${css_style}"`;
+		}
+		return css_style;
+	},
+
+	_get_css_class: function (options) {
+		let classes = [];
+
+		if (options && options.indicator) {
+			classes.push(`indicator ${options.indicator}`);
+		}
+
+		if (options && options.css_class) {
+			if (Array.isArray(options.css_class)) {
+				classes.push(...options.css_class);
+			} else {
+				classes.push(options.css_class);
+			}
+		}
+
+		let css_class = classes.join(" ");
+		if (css_class) {
+			css_class = ` class="${css_class}"`;
+		}
+		return css_class;
+	},
+
+	_get_link_target: function (options) {
+		let link_target = "";
+		if (options && options.link_target) {
+			link_target = ` target="${options.link_target}"`;
+		}
+		return link_target;
+	},
+
+	_get_link_title: function (options) {
+		let link_title = "";
+		if (options && options.link_title) {
+			link_title = ` title="${options.link_title}"`;
+		}
+		return link_title;
+	},
+
+	_get_custom_formatter: function (df) {
 		/* you can add a custom formatter in df.formatter
 		example:
 			frappe.meta.docfield_map[df.parent][df.fieldname].formatter = (value) => {
@@ -28,91 +128,95 @@ frappe.form.formatters = {
 				frappe.meta.docfield_map[df.parent] &&
 				frappe.meta.docfield_map[df.parent][df.fieldname];
 			if (std_df && std_df.formatter && typeof std_df.formatter === "function") {
-				value = std_df.formatter(value, df);
+				return std_df.formatter;
 			}
 		}
-		return value;
 	},
-	Data: function (value, df) {
+
+	_format_number: function (value, format, precision) {
+		return value == null || value === "" ? "" : format_number(value, format, precision);
+	},
+
+	Data: function (value, df, options, doc) {
 		if (df && df.options == "URL") {
 			if (!value) return "";
-			return `<a href="${value}" title="Open Link" target="_blank">${value}</a>`;
+			const plain = frappe.utils.unescape_html(value);
+			const safe = frappe.utils.escape_html(plain);
+			if (frappe.utils.has_unsafe_url_scheme(plain)) return safe;
+			return `<a href="${safe}" title="Open Link" target="_blank">${safe}</a>`;
 		}
 		if (df && df.options == "IBAN") {
 			if (!value) return "";
 			return frappe.utils.get_formatted_iban(value);
 		}
 		value = value == null ? "" : value;
-		value = frappe.form.formatters._apply_custom_formatter(value, df);
 		if (df?.options == "Email" && value) {
-			return `<span dir="ltr">${value}</span>`;
+			value = `<span dir="ltr">${value}</span>`;
 		}
-		return value;
+
+		return frappe.form.formatters._style(value, df, options, doc);
 	},
-	Autocomplete: function (value, df) {
+	Autocomplete: function (value, df, options) {
 		if (typeof df?.options === "string" && df.options[0] === "[") {
 			df = { ...df, options: frappe.utils.parse_json(df.options) };
 		}
-		return frappe.form.formatters.Select(value, df);
+		return frappe.form.formatters.Select(value, df, options);
 	},
-	Select: function (value, df) {
+	Select: function (value, df, options) {
 		if (Array.isArray(df?.options) && !is_null(value)) {
 			const option = df.options.find((o) => o?.label && cstr(o.value) === cstr(value));
 			if (option) value = option.label;
 		}
-		return __(frappe.form.formatters["Data"](value, df), null, df?.parent);
+		return __(frappe.form.formatters["Data"](value, df, options), null, df?.parent);
 	},
 	Float: function (value, docfield, options, doc) {
-		if (value === null) {
-			return "";
-		}
-
 		// don't allow 0 precision for Floats, hence or'ing with null
-		var precision =
+		let precision =
 			docfield.precision ||
 			cint(frappe.boot.sysdefaults && frappe.boot.sysdefaults.float_precision) ||
 			null;
+
 		if (docfield.options && docfield.options.trim() && !docfield.is_virtual) {
 			// options points to a currency field, but expects precision of float!
 			docfield.precision = precision;
 			return frappe.form.formatters.Currency(value, docfield, options, doc);
 		} else {
 			// show 1.000000 as 1
-			if (!(options || {}).always_show_decimals && !is_null(value) && flt(value) % 1 === 0) {
-				precision = 0;
+			if (!(options || {}).always_show_decimals && !is_null(value)) {
+				let temp = cstr(flt(value, precision)).split(".");
+				if (temp[1] == undefined || cint(temp[1]) === 0) {
+					precision = 0;
+				}
 			}
 
-			value = value == null || value === "" ? "" : value;
+			value = frappe.form.formatters._format_number(value, null, precision);
 
-			return frappe.form.formatters._right(format_number(value, null, precision), options);
+			return frappe.form.formatters._style(value, docfield, options, doc, true);
 		}
 	},
-	Int: function (value, docfield, options) {
-		if (value === null) {
-			return "";
-		}
-
+	Int: function (value, docfield, options, doc) {
 		if (cstr(docfield.options).trim() === "File Size") {
-			return frappe.form.formatters.FileSize(value);
+			value = frappe.form.formatters.FileSize(value);
+			return frappe.form.formatters._style(value, docfield, options, doc, true);
 		}
-		return frappe.form.formatters._right(value == null ? "" : cint(value), options);
+		value = frappe.form.formatters._format_number(value, null, 0);
+		return frappe.form.formatters._style(value, docfield, options, doc, true);
 	},
-	Percent: function (value, docfield, options) {
-		if (value === null) {
-			return "";
-		}
-
-		const [mantissa, exponent] = cstr(value).toLowerCase().split("e");
-		const valuePrecision = Math.max((mantissa.split(".")[1]?.length || 0) - cint(exponent), 0);
-
+	Percent: function (value, docfield, options, doc) {
 		const precision =
 			docfield.precision ||
 			cint(frappe.boot.sysdefaults && frappe.boot.sysdefaults.float_precision) ||
 			2;
-		return frappe.form.formatters._right(
-			format_number(value, null, Math.min(precision, valuePrecision)) + "%",
-			options
-		);
+
+		if (value == null || value === "") value = "";
+		else {
+			// only the decimals the value has: 12%, 12.5%
+			value = flt(value, precision);
+			const decimals = (cstr(value).split(".")[1] || "").length;
+			value = format_number(value, null, Math.min(precision, decimals)) + "%";
+		}
+
+		return frappe.form.formatters._style(value, docfield, options, doc, true);
 	},
 	Rating: function (value, docfield) {
 		let rating_html = "";
@@ -134,10 +238,6 @@ frappe.form.formatters = {
 		</div>`;
 	},
 	Currency: function (value, docfield, options, doc) {
-		if (value === null) {
-			return "";
-		}
-
 		var currency = frappe.meta.get_field_currency(docfield, doc);
 
 		let precision;
@@ -162,23 +262,29 @@ frappe.form.formatters = {
 			}
 		}
 
-		value = value == null || value === "" ? "" : value;
-		value = format_currency(value, currency, precision);
+		value =
+			value == null || value === ""
+				? ""
+				: format_currency(
+						value,
+						currency,
+						precision,
+						cint(docfield.force_currency_symbol)
+				  );
 
 		if (options && options.only_value) {
 			return value;
 		} else {
-			return frappe.form.formatters._right(value, options);
+			return frappe.form.formatters._style(value, docfield, options, doc, true);
 		}
 	},
 	Check: function (value) {
 		return `<input type="checkbox" disabled
 			class="disabled-${cint(value) ? "selected" : "deselected"}">`;
 	},
-
 	Link: function (value, docfield, options, doc) {
-		var doctype = docfield._options || docfield.options;
-		var original_value = value;
+		let doctype = docfield._options || docfield.options;
+		let original_value = value;
 		let link_title = frappe.utils.get_link_title(doctype, value);
 
 		if (link_title === value) {
@@ -204,32 +310,49 @@ frappe.form.formatters = {
 			return "";
 		}
 		if (value[0] == "'" && value[value.length - 1] == "'") {
-			return value.substring(1, value.length - 1);
+			value = value.substring(1, value.length - 1);
+			return frappe.form.formatters._style(value, docfield, options, doc);
 		}
+
+		let css_class = frappe.form.formatters._get_css_class(options);
+		let css_style = frappe.form.formatters._get_css_style(options);
+		let anchor_target = frappe.form.formatters._get_link_target(options);
+		let anchor_title = frappe.form.formatters._get_link_title(options);
+
+		// names and titles are escaped: the anchor is built as a string
+		const escape = frappe.utils.escape_html;
+		let link_text = escape(
+			options && options.label
+				? __(options.label)
+				: get_link_display_value(doctype, link_title, value)
+		);
+
+		let formatted;
 		if (docfield && docfield.link_onclick) {
-			return repl('<a onclick="%(onclick)s" href="#">%(value)s</a>', {
-				onclick: docfield.link_onclick.replace(/"/g, "&quot;") + "; return false;",
-				value: value,
-			});
+			formatted = repl(
+				`<a onclick="%(onclick)s"${anchor_title}${css_class}${css_style}>${link_text}</a>`,
+				{
+					onclick: docfield.link_onclick.replace(/"/g, "&quot;"),
+				}
+			);
 		} else if (docfield && doctype) {
 			if (frappe.model.can_read(doctype)) {
-				const a = document.createElement("a");
-				a.href = `/desk/${encodeURIComponent(
-					frappe.router.slug(doctype)
-				)}/${encodeURIComponent(original_value)}`;
-				a.dataset.doctype = doctype;
-				a.dataset.name = original_value;
-				a.dataset.value = original_value;
-				a.innerText = __((options && options.label) || link_title || value);
-				return a.outerHTML;
-			} else {
-				return get_link_display_value(doctype, link_title, value);
+				let url = frappe.utils.get_form_link(doctype, original_value);
+				formatted = `<a ${anchor_title}${anchor_target}${css_class}${css_style}
+					href="${escape(url)}"
+					data-doctype="${escape(doctype)}"
+					data-name="${escape(original_value)}"
+					data-value="${escape(original_value)}">${link_text}</a>`;
 			}
+		}
+
+		if (formatted) {
+			return formatted;
 		} else {
-			return get_link_display_value(doctype, link_title, value);
+			return frappe.form.formatters._style(link_text, docfield, options, doc);
 		}
 	},
-	Date: function (value) {
+	Date: function (value, docfield, options, doc) {
 		if (!frappe.datetime.str_to_user) {
 			return value;
 		}
@@ -241,30 +364,36 @@ frappe.form.formatters = {
 			}
 		}
 
-		return value || "";
+		value = value || "";
+		return frappe.form.formatters._style(value, docfield, options, doc);
 	},
-	DateRange: function (value) {
+	DateRange: function (value, docfield, options, doc) {
 		if (Array.isArray(value)) {
-			return __("{0} to {1}", [
+			value = __("{0} to {1}", [
 				frappe.datetime.str_to_user(value[0]),
 				frappe.datetime.str_to_user(value[1]),
 			]);
 		} else {
-			return value || "";
+			value = value || "";
 		}
+
+		return frappe.form.formatters._style(value, docfield, options, doc);
 	},
-	Datetime: function (value) {
+	Datetime: function (value, docfield, options, doc) {
 		if (value) {
-			return moment(frappe.datetime.convert_to_user_tz(value)).format(
-				frappe.boot.sysdefaults.date_format.toUpperCase() +
-					" " +
-					(frappe.boot.sysdefaults.time_format || "HH:mm:ss")
+			var m = moment(frappe.datetime.convert_to_user_tz(value));
+			value = m.format(
+				frappe.datetime.get_user_date_fmt().toUpperCase() +
+					", " +
+					frappe.datetime.get_user_time_fmt()
 			);
 		} else {
-			return "";
+			value = "";
 		}
+
+		return frappe.form.formatters._style(value, docfield, options, doc);
 	},
-	Text: function (value, df) {
+	Text: function (value, df, options) {
 		if (value) {
 			var tags = ["<p", "<div", "<br", "<table"];
 			var match = false;
@@ -276,27 +405,31 @@ frappe.form.formatters = {
 				}
 			}
 
-			if (!match) {
+			if (!match && (!options || !options.no_newlines)) {
 				value = frappe.utils.replace_newlines(value);
 			}
 		}
 
-		return frappe.form.formatters.Data(value, df);
+		return frappe.form.formatters.Data(value, df, options);
 	},
-	Time: function (value) {
+	Time: function (value, docfield, options, doc) {
 		if (value) {
 			value = frappe.datetime.str_to_user(value, true);
+		} else {
+			value = "";
 		}
 
-		return value || "";
+		return frappe.form.formatters._style(value, docfield, options, doc);
 	},
-	Duration: function (value, docfield) {
+	Duration: function (value, docfield, options, doc) {
 		if (value) {
 			let duration_options = frappe.utils.get_duration_options(docfield);
 			value = frappe.utils.get_formatted_duration(value, duration_options);
 		}
 
-		return value || "0s";
+		value = value || "0s";
+
+		return frappe.form.formatters._style(value, docfield, options, doc);
 	},
 	LikedBy: function (value) {
 		var html = "";
@@ -334,8 +467,8 @@ frappe.form.formatters = {
 		});
 		return html;
 	},
-	SmallText: function (value, df) {
-		return frappe.form.formatters.Text(value, df);
+	SmallText: function (value, docfield, options) {
+		return frappe.form.formatters.Text(value, docfield, options);
 	},
 	TextEditor: function (value) {
 		let formatted_value = frappe.form.formatters.Text(value);
@@ -379,14 +512,15 @@ frappe.form.formatters = {
 	Email: function (value) {
 		return $("<div></div>").text(value).html();
 	},
+	// plain text, as upstream: the file uploader, File view and web forms show it as text
 	FileSize: function (value) {
 		value = cint(value);
 		if (value > 1048576) {
-			return (value / 1048576).toFixed(2) + "M";
+			return frappe.form.formatters._format_number(value / 1048576, null, 1) + "M";
 		} else if (value > 1024) {
-			return (value / 1024).toFixed(2) + "K";
+			return frappe.form.formatters._format_number(value / 1024, null, 1) + "K";
 		}
-		return value;
+		return frappe.form.formatters._format_number(value, null, 0);
 	},
 	TableMultiSelect: function (rows, df, options) {
 		rows = rows || [];
@@ -402,6 +536,9 @@ frappe.form.formatters = {
 			</span>`;
 		});
 		return formatted_values.join(", ");
+	},
+	MultiSelectList: function (rows, df, options) {
+		return (rows || []).join(", ");
 	},
 	Color: (value) => {
 		if (!value) return "";
@@ -437,6 +574,7 @@ function get_link_display_value(doctype, link_title, value) {
 }
 function format_attachment_url(url) {
 	let escaped = frappe.utils.escape_html(url);
+	if (frappe.utils.has_unsafe_url_scheme(url)) return escaped;
 	return url ? `<a href="${escaped}" target="_blank">${escaped}</a>` : "";
 }
 
@@ -445,7 +583,7 @@ frappe.form.get_formatter = function (fieldtype) {
 	return frappe.form.formatters[fieldtype.replace(/ /g, "")] || frappe.form.formatters.Data;
 };
 
-frappe.format = function (value, df, options, doc) {
+frappe.format = function (value, df, options, doc, standard) {
 	let mask_readonly = false;
 	if (df?.parent) {
 		const mask_fields = frappe.get_meta(df.parent)?.masked_fields;
@@ -462,9 +600,15 @@ frappe.format = function (value, df, options, doc) {
 		df._options = doc ? doc[df.options] : null;
 	}
 
-	var formatter =
-		frappe.meta.get_docfield(doc?.doctype, df.fieldname)?.formatter ||
-		frappe.form.get_formatter(fieldtype);
+	var standard_formatter = frappe.form.get_formatter(fieldtype);
+	var formatter = standard_formatter;
+
+	if (!standard) {
+		var custom_formatter =
+			frappe.meta.get_docfield(doc?.doctype, df.fieldname)?.formatter ||
+			frappe.form.formatters._get_custom_formatter(df);
+		formatter = df.formatter || custom_formatter || standard_formatter;
+	}
 
 	var formatted = formatter(value, df, options, doc);
 

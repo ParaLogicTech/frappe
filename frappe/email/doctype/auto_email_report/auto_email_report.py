@@ -3,11 +3,12 @@
 
 import calendar
 import datetime
+from contextlib import contextmanager
 from datetime import timedelta
 from email.utils import formataddr
 
 import frappe
-from frappe import _
+from frappe import STANDARD_USERS, _
 from frappe.desk.query_report import build_xlsx_data
 from frappe.email.email_body import get_formatted_html
 from frappe.model.document import Document
@@ -73,10 +74,27 @@ class AutoEmailReport(Document):
 			self.name = append_number_if_name_exists("Auto Email Report", self.name)
 
 	def validate(self):
+		self.validate_user_permission()
 		self.validate_report_count()
 		self.validate_emails()
 		self.validate_report_format()
 		self.validate_mandatory_fields()
+
+	def validate_user_permission(self):
+		user = frappe.session.user
+		if not self.user or self.user == user:
+			return
+
+		if self.user not in STANDARD_USERS and "System Manager" in frappe.get_roles(user):
+			return
+
+		frappe.throw(
+			_("{0} is not allowed to generate this report based on the permissions of {1}.").format(
+				frappe.bold(user), frappe.bold(self.user)
+			),
+			frappe.PermissionError,
+			title=_("Not Permitted"),
+		)
 
 	@property
 	def sender_email(self):
@@ -94,6 +112,17 @@ class AutoEmailReport(Document):
 				valid.append(email)
 
 		self.email_to = "\n".join(valid)
+
+	def filter_enabled_recipients(self):
+		updated_receipient_list = []
+		current_receipient_list = self.email_to.split()
+		for each_email in current_receipient_list:
+			if frappe.db.exists("User", each_email):
+				if frappe.db.get_value("User", each_email, "enabled"):
+					updated_receipient_list.append(each_email)
+			else:
+				updated_receipient_list.append(each_email)
+		return updated_receipient_list
 
 	def validate_report_count(self):
 		count = frappe.db.count("Auto Email Report", {"user": self.user, "enabled": 1})
@@ -149,14 +178,21 @@ class AutoEmailReport(Document):
 		if self.report_type != "Report Builder" and self.dynamic_date_filters_set():
 			self.prepare_dynamic_filters()
 
-		columns, data = report.get_data(
-			limit=self.no_of_rows or 100,
-			user=self.user,
-			filters=self.filters,
-			as_dict=True,
-			ignore_prepared_report=True,
-			are_default_filters=False,
-		)
+		with run_as(self.user):
+			columns, data = report.get_data(
+				limit=self.no_of_rows or 100,
+				user=self.user,
+				filters=self.filters,
+				as_dict=True,
+				ignore_prepared_report=True,
+				are_default_filters=False,
+			)
+
+		# fork: grouped script reports (group_report_data) are sent as flat rows
+		if self.report_type == "Script Report":
+			from frappe.desk.query_report import flatten_grouped_report_data
+
+			data = flatten_grouped_report_data(data)
 
 		# add serial numbers
 		columns.insert(0, frappe._dict(fieldname="sr", label=_("Sr"), fieldtype="Int", width="30px"))
@@ -165,6 +201,11 @@ class AutoEmailReport(Document):
 
 		if len(data) == 0 and self.send_if_data:
 			return None
+
+		if self.report_type == "Report Builder":
+			columns = [c for c in columns if c.get("fieldname") != "docstatus"]
+
+		columns = [c for c in columns if not c.get("hidden")]
 
 		if self.format == "HTML":
 			columns, data = make_links(columns, data)
@@ -188,7 +229,11 @@ class AutoEmailReport(Document):
 
 			if is_excel:
 				xlsx_file = make_xlsx(
-					xlsx_data, "Auto Email Report", column_widths=column_widths, styles=styles
+					xlsx_data,
+					"Auto Email Report",
+					column_widths=column_widths,
+					styles=styles,
+					freeze_rows=1,  # fork: the header row
 				)
 
 				return xlsx_file.getvalue()
@@ -228,7 +273,7 @@ class AutoEmailReport(Document):
 		)
 
 	def get_file_name(self):
-		return "{}.{}".format(self.report.replace(" ", "-").replace("/", "-"), self.format.lower())
+		return "{}-{}.{}".format(self.name.replace(" ", "-").replace("/", "-"), today(), self.format.lower())
 
 	def prepare_dynamic_filters(self):
 		self.filters = frappe.parse_json(self.filters)
@@ -285,8 +330,10 @@ class AutoEmailReport(Document):
 		if self.format != "HTML":
 			attachments = [{"fname": self.get_file_name(), "fcontent": data}]
 
+		filterd_recipients = self.filter_enabled_recipients()
+
 		frappe.sendmail(
-			recipients=self.email_to.split(),
+			recipients=filterd_recipients,
 			sender=formataddr((self.sender, self.sender_email)) if self.sender else "",
 			subject=self.name,
 			message=message,
@@ -305,6 +352,7 @@ def download(name: str):
 	"""Download report locally"""
 	auto_email_report = frappe.get_doc("Auto Email Report", name)
 	auto_email_report.check_permission()
+	auto_email_report.validate_user_permission()
 	data = auto_email_report.get_report_content()
 
 	if not data:
@@ -321,7 +369,29 @@ def send_now(name: str):
 	"""Send Auto Email report now"""
 	auto_email_report = frappe.get_doc("Auto Email Report", name)
 	auto_email_report.check_permission()
+	auto_email_report.validate_user_permission()
 	auto_email_report.send()
+
+
+@contextmanager
+def run_as(user):
+	"""Run the report as `user`, so it applies that user's roles and permissions.
+
+	Restores the session afterwards, including its sid and data, which `frappe.set_user` resets."""
+	session = frappe.local.session
+	if not user or user == session.user:
+		yield
+		return
+
+	previous_user, sid, data = session.user, session.sid, session.data
+	form_dict = frappe.local.form_dict
+	frappe.set_user(user)
+	try:
+		yield
+	finally:
+		frappe.set_user(previous_user)
+		session.sid, session.data = sid, data
+		frappe.local.form_dict = form_dict
 
 
 def send_daily():

@@ -192,6 +192,27 @@ class TestDashboardChart(IntegrationTestCase):
 
 		self.assertEqual(result.get("datasets")[0].get("values")[0], todo_status_count)
 
+	def test_group_by_chart_shows_the_number_of_groups_set(self):
+		if frappe.db.exists("Dashboard Chart", "Test Number Of Groups Dashboard Chart"):
+			frappe.delete_doc("Dashboard Chart", "Test Number Of Groups Dashboard Chart")
+
+		for status in ("Open", "Closed", "Cancelled"):
+			frappe.get_doc({"doctype": "ToDo", "description": "test", "status": status}).insert()
+
+		chart = frappe.get_doc(
+			doctype="Dashboard Chart",
+			chart_name="Test Number Of Groups Dashboard Chart",
+			chart_type="Group By",
+			document_type="ToDo",
+			group_by_based_on="status",
+			number_of_groups=2,
+			filters_json="[]",
+		).insert()
+		self.assertEqual(len(get(chart_name=chart.name, refresh=1)["labels"]), 2)
+
+		chart.db_set("number_of_groups", 0)
+		self.assertGreaterEqual(len(get(chart_name=chart.name, refresh=1)["labels"]), 3)
+
 	def test_value_based_on_required_for_sum_and_average(self):
 		for chart_type in ("Sum", "Average"):
 			chart = frappe.get_doc(
@@ -320,13 +341,18 @@ class TestDashboardChart(IntegrationTestCase):
 			timeseries=1,
 		).insert()
 
-		with patch.object(frappe.utils.data, "get_user_date_format", return_value="dd.mm.yyyy"):
-			result = get(chart_name="Test Dashboard Chart Date Label")
-			self.assertEqual(sorted(result.get("labels")), sorted(["05.01.2019", "12.01.2019", "19.01.2019"]))
+		with patch.object(frappe.utils.data, "get_first_day_of_the_week", return_value="Sunday"):
+			with patch.object(frappe.utils.data, "get_user_date_format", return_value="dd.mm.yyyy"):
+				result = get(chart_name="Test Dashboard Chart Date Label")
+				self.assertEqual(
+					sorted(result.get("labels")), sorted(["05.01.2019", "12.01.2019", "19.01.2019"])
+				)
 
-		with patch.object(frappe.utils.data, "get_user_date_format", return_value="mm-dd-yyyy"):
-			result = get(chart_name="Test Dashboard Chart Date Label")
-			self.assertEqual(sorted(result.get("labels")), sorted(["01-19-2019", "01-05-2019", "01-12-2019"]))
+			with patch.object(frappe.utils.data, "get_user_date_format", return_value="mm-dd-yyyy"):
+				result = get(chart_name="Test Dashboard Chart Date Label")
+				self.assertEqual(
+					sorted(result.get("labels")), sorted(["01-19-2019", "01-05-2019", "01-12-2019"])
+				)
 
 	def test_chart_returns_data_when_last_synced_on_write_deadlocks(self):
 		chart_name = "Test Dashboard Chart Sync Conflict"

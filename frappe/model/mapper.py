@@ -6,7 +6,7 @@ import frappe
 from frappe import _
 from frappe.model import child_table_fields, default_fields, table_fields
 from frappe.model.document import Document
-from frappe.utils import cstr
+from frappe.utils import cint, cstr
 
 
 @frappe.whitelist()
@@ -34,7 +34,13 @@ def make_mapped_doc(
 
 
 @frappe.whitelist()
-def map_docs(method: str, source_names: str, target_doc: Document | dict | str, args: str | None = None):
+def map_docs(
+	method: str,
+	source_names: str,
+	target_doc: Document | dict | str,
+	args: str | None = None,
+	method_supports_list: bool = False,
+):
 	"""Return the mapped document calling the given mapper method with each of the given source docs on the target doc.
 
 	:param args: Args as string to pass to the mapper method
@@ -46,9 +52,19 @@ def map_docs(method: str, source_names: str, target_doc: Document | dict | str, 
 
 	frappe.is_whitelisted(method)
 
-	for src in json.loads(source_names):
-		_args = (src, target_doc, json.loads(args)) if args else (src, target_doc)
-		target_doc = method(*_args)
+	if args:
+		frappe.flags.args = frappe._dict(json.loads(args))
+
+	source_names = json.loads(source_names)
+	if cint(method_supports_list):
+		target_doc = method(source_names, target_doc)
+	else:
+		for src in source_names:
+			target_doc = method(src, target_doc)
+
+	if frappe.flags.postprocess_after_mapping:
+		frappe.flags.postprocess_after_mapping(target_doc)
+
 	return target_doc
 
 
@@ -60,6 +76,7 @@ def get_mapped_doc(
 	postprocess=None,
 	ignore_permissions=False,
 	ignore_child_tables=False,
+	explicit_child_tables=False,
 	cached=False,
 ):
 	apply_strict_user_permissions = frappe.get_system_settings("apply_strict_user_permissions")
@@ -89,6 +106,9 @@ def get_mapped_doc(
 	if not apply_strict_user_permissions and not ignore_permissions:
 		target_doc.check_permission("create")
 
+	if isinstance(from_docname, Document):
+		source_doc = from_docname
+		from_docname = source_doc.name
 	if cached:
 		source_doc = frappe.get_cached_doc(from_doctype, from_docname)
 	else:
@@ -99,7 +119,8 @@ def get_mapped_doc(
 
 	ret_doc.run_method("before_mapping", source_doc, table_maps)
 
-	map_doc(source_doc, target_doc, table_maps[source_doc.doctype])
+	if table_maps.get(source_doc.doctype):
+		map_doc(source_doc, target_doc, table_maps[source_doc.doctype])
 
 	row_exists_for_parentfield = {}
 
@@ -110,7 +131,7 @@ def get_mapped_doc(
 			table_map = table_maps.get(source_child_doctype)
 
 			# if table_map isn't explicitly specified check if both source and target have the same fieldname and same table options and both of them don't have no_copy
-			if not table_map:
+			if not table_map and not explicit_child_tables:
 				target_df = target_doc.meta.get_field(df.fieldname)
 				if target_df:
 					target_child_doctype = target_df.options
@@ -131,7 +152,7 @@ def get_mapped_doc(
 
 				for source_d in source_doc.get(df.fieldname):
 					if "condition" in table_map:
-						if not table_map["condition"](source_d):
+						if not table_map["condition"](source_d, source_doc, target_doc):
 							continue
 
 					# if children are selected (checked from UI) for this table type,
@@ -155,11 +176,13 @@ def get_mapped_doc(
 					if table_map.get("add_if_empty") and row_exists_for_parentfield.get(target_parentfield):
 						continue
 
-					if table_map.get("filter") and table_map.get("filter")(source_d):
+					if table_map.get("filter") and table_map.get("filter")(source_d, source_doc, target_doc):
 						continue
 
 					map_child_doc(source_d, target_doc, table_map, source_doc)
 
+	if table_maps.get("postprocess"):
+		table_maps["postprocess"](source_doc, target_doc)
 	if postprocess:
 		postprocess(source_doc, target_doc)
 
@@ -172,7 +195,7 @@ def get_mapped_doc(
 	return ret_doc
 
 
-def map_doc(source_doc, target_doc, table_map, source_parent=None):
+def map_doc(source_doc, target_doc, table_map, source_parent=None, target_parent=None):
 	if table_map.get("validation"):
 		for key, condition in table_map["validation"].items():
 			if condition[0] == "=" and source_doc.get(key) != condition[1]:
@@ -183,7 +206,7 @@ def map_doc(source_doc, target_doc, table_map, source_parent=None):
 	map_fields(source_doc, target_doc, table_map, source_parent)
 
 	if "postprocess" in table_map:
-		table_map["postprocess"](source_doc, target_doc, source_parent)
+		table_map["postprocess"](source_doc, target_doc, source_parent, target_parent)
 
 
 def map_fields(source_doc, target_doc, table_map, source_parent):
@@ -262,13 +285,20 @@ def map_fetch_fields(target_doc, df, no_copy_fields):
 				target_doc.set(fetch_df.fieldname, val)
 
 
-def map_child_doc(source_d, target_parent, table_map, source_parent=None):
+def map_child_doc(source_d, target_parent, table_map, source_parent=None, target_d=None):
+	row_exists = bool(target_d)
+
 	target_child_doctype = table_map["doctype"]
 	target_parentfield = target_parent.get_parentfield_of_doctype(target_child_doctype)
-	target_d = frappe.new_doc(target_child_doctype, parent_doc=target_parent, parentfield=target_parentfield)
+	if not row_exists:
+		target_d = frappe.new_doc(
+			target_child_doctype, parent_doc=target_parent, parentfield=target_parentfield
+		)
 
-	map_doc(source_d, target_d, table_map, source_parent)
+	map_doc(source_d, target_d, table_map, source_parent, target_parent)
 
-	target_d.idx = None
-	target_parent.append(target_parentfield, target_d)
+	if not row_exists:
+		target_d.idx = None
+		target_parent.append(target_parentfield, target_d)
+
 	return target_d

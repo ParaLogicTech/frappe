@@ -8,6 +8,7 @@ from frappe.contacts.doctype.address.address import (
 	address_query,
 	get_address_display,
 	get_address_list,
+	get_default_address,
 	get_list_context,
 )
 from frappe.permissions import add_permission, update_permission_property
@@ -50,8 +51,17 @@ class TestAddress(IntegrationTestCase):
 		display = get_address_display(frappe.get_doc("Address", address).as_dict())
 		self.assertTrue(display)
 
+	def link_to_session_user(self, *addresses):
+		"""The portal list shows the addresses of the parties the user's contacts are linked to."""
+		user = frappe.session.user
+		link = {"link_doctype": "User", "link_name": user}
+		frappe.get_doc(doctype="Contact", first_name="_Test Address List", user=user, links=[link]).insert()
+		for address in addresses:
+			frappe.get_doc("Address", address).append("links", link).save()
+
 	def test_get_address_list_sets_display(self):
 		address = self.create_test_address()
+		self.link_to_session_user(address)
 
 		rows = get_address_list("Address", None, [["name", "=", address]], 0)
 
@@ -60,6 +70,7 @@ class TestAddress(IntegrationTestCase):
 
 	def test_get_address_list_accepts_dict_filters(self):
 		address = self.create_test_address()
+		self.link_to_session_user(address)
 
 		rows = get_address_list("Address", None, frappe._dict(name=address), 0)
 
@@ -71,6 +82,7 @@ class TestAddress(IntegrationTestCase):
 			self.create_test_address(),
 			self.create_test_address(address_title="_Test Address Two"),
 		}
+		self.link_to_session_user(*addresses)
 
 		with patch.object(frappe.db, "get_value", wraps=frappe.db.get_value) as get_value:
 			rows = get_address_list("Address", None, [["name", "in", list(addresses)]], 0)
@@ -80,6 +92,10 @@ class TestAddress(IntegrationTestCase):
 			call for call in get_value.call_args_list if call.args and call.args[0] == "Address Template"
 		]
 		self.assertEqual(address_template_calls, [])
+
+	def test_get_address_list_only_shows_the_users_parties(self):
+		address = self.create_test_address(address_title="_Test Unlinked Address")
+		self.assertNotIn(address, [row.name for row in get_address_list("Address", None, [], 0)])
 
 	def test_get_list_context_preserves_page_template(self):
 		context = get_list_context(frappe._dict(template="www/portal.html"))
@@ -95,6 +111,7 @@ class TestAddress(IntegrationTestCase):
 
 		frappe.get_doc(
 			{
+				"address_title": "Administrator",
 				"address_type": "Billing",
 				"address_line1": "1",
 				"city": "Mumbai",
@@ -143,3 +160,27 @@ class TestAddress(IntegrationTestCase):
 		with self.set_user(user.name):
 			results = address_query("Address", address.name, "name", 0, 10, filters)
 		self.assertEqual(results[0][0], address.name)
+
+	def test_default_address_is_not_a_disabled_one(self):
+		todo = frappe.get_doc({"doctype": "ToDo", "description": "_Test default address"}).insert()
+
+		def make_address(**kwargs):
+			return frappe.get_doc(
+				{
+					"doctype": "Address",
+					"address_title": "_Test Default Address",
+					"address_type": "Billing",
+					"address_line1": "Line 1",
+					"city": "City",
+					"country": "India",
+					"links": [{"link_doctype": "ToDo", "link_name": todo.name}],
+					**kwargs,
+				}
+			).insert()
+
+		disabled = make_address(is_primary_address=1)
+		disabled.db_set("disabled", 1)
+		self.assertIsNone(get_default_address("ToDo", todo.name))
+
+		enabled = make_address()
+		self.assertEqual(get_default_address("ToDo", todo.name), enabled.name)

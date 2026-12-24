@@ -3,6 +3,7 @@
 
 import json
 from contextlib import contextmanager
+from unittest.mock import patch
 
 import frappe
 import frappe.utils
@@ -23,6 +24,26 @@ def get_test_notification(config):
 	finally:
 		notification.delete()
 		frappe.db.commit()
+
+
+@contextmanager
+def doc_hook(doctype, method, handler):
+	"""Hook `handler` (a dotted path) into `method` of `doctype`, as `doc_events` in hooks.py would"""
+	doc_hooks = frappe.get_doc_hooks()
+	doctype_hooks = dict(doc_hooks.get(doctype, {}))
+	doctype_hooks[method] = [handler]
+	with patch.dict(doc_hooks, {doctype: doctype_hooks}):
+		yield
+
+
+def skip_notification_hook(doc, method, notification_key=None, **kwargs):
+	if notification_key == "_Test Validated Key" and "_Test Skip" in (doc.description or ""):
+		return 0
+
+
+def notification_attachment_hook(doc, method, notification_key=None):
+	if notification_key == "_Test Attachment Key":
+		return [{"file_url": "/files/_test_hooked_attachment.txt"}]
 
 
 @contextmanager
@@ -216,6 +237,35 @@ class TestNotification(IntegrationTestCase):
 		self.assertRaises(frappe.ValidationError, notification.save)
 		notification.delete()
 
+	def test_condition_reads_records_but_cannot_write(self):
+		from .notification import get_condition_context
+
+		context = get_condition_context(frappe.new_doc("ToDo", description="condition globals"))
+
+		for expression, expected in {
+			"frappe.get_cached_value('User', 'Administrator', 'name')": "Administrator",
+			"frappe.db.get_value('User', 'Administrator', 'name')": "Administrator",
+			"frappe.db.exists('User', 'Administrator')": "Administrator",
+			"frappe.db.count('User', {'name': 'Administrator'})": 1,
+			"len(frappe.get_all('User', filters={'name': 'Administrator'}))": 1,
+			"flt('1.5') + frappe.utils.cint('2')": 3.5,
+			"doc.description": "condition globals",
+		}.items():
+			with self.subTest(expression):
+				self.assertEqual(frappe.safe_eval(expression, None, context), expected)
+
+		for expression in (
+			"frappe.db.set_value('User', 'Administrator', 'first_name', 'x')",
+			"frappe.db.sql('select 1')",
+			"frappe.get_doc('User', 'Administrator')",
+		):
+			with self.subTest(expression):
+				self.assertRaises(AttributeError, frappe.safe_eval, expression, None, context)
+
+		self.assertRaises(
+			frappe.DocumentAccessNotAllowedError, frappe.safe_eval, "doc.insert()", None, context
+		)
+
 	def test_value_changed(self):
 		event = frappe.new_doc("Event")
 		event.subject = "test"
@@ -395,6 +445,60 @@ class TestNotification(IntegrationTestCase):
 		notification.delete()
 		event.delete()
 
+	def test_notification_key(self):
+		from frappe.core.doctype.notification_count.notification_count import (
+			get_notification_count,
+			get_notification_last_scheduled,
+		)
+		from frappe.email.doctype.notification.notification import has_notification
+
+		config = {
+			"name": "_Test Notification Key",
+			"subject": "_Test Notification Key",
+			"document_type": "ToDo",
+			"event": "New",
+			"channel": "Email",
+			"message": "Test notification key",
+			"notification_key": "_Test Key",
+			"recipients": [{"receiver_by_document_field": "owner"}],
+		}
+		with get_test_notification(config) as notification:
+			self.assertEqual(notification.get_notification_key(), "_Test Key")
+			self.assertTrue(has_notification("ToDo", "_Test Key"))
+			self.assertFalse(has_notification("ToDo", "_Test Other Key"))
+
+			todo = frappe.get_doc(doctype="ToDo", description="Test notification key").insert()
+
+			email_keys = frappe.get_all(
+				"Email Queue",
+				filters={"reference_doctype": "ToDo", "reference_name": todo.name},
+				pluck="notification_key",
+			)
+			self.assertEqual(email_keys, ["_Test Key"])
+			self.assertTrue(get_notification_last_scheduled("ToDo", todo.name, "_Test Key", "Email"))
+
+			# sending commits, which would keep this test's notification on the site;
+			# send directly, as flush() skips emails still in their 10 second undo window
+			email_queue = frappe.get_doc(
+				"Email Queue", {"reference_doctype": "ToDo", "reference_name": todo.name}
+			)
+			with patch.object(frappe.db, "commit"):
+				email_queue.send()
+			self.assertEqual(get_notification_count("ToDo", todo.name, "_Test Key", "Email"), 1)
+
+	def test_notification_key_defaults_to_name(self):
+		config = {
+			"name": "_Test Notification Without Key",
+			"subject": "_Test Notification Without Key",
+			"document_type": "ToDo",
+			"event": "New",
+			"channel": "Email",
+			"message": "Test notification without key",
+			"recipients": [{"receiver_by_document_field": "owner"}],
+		}
+		with get_test_notification(config) as notification:
+			self.assertEqual(notification.get_notification_key(), "_Test Notification Without Key")
+
 	def test_date_changed(self):
 		event = frappe.new_doc("Event")
 		event.subject = "test"
@@ -554,7 +658,8 @@ class TestNotification(IntegrationTestCase):
 			frappe.db.delete("Notification Log", {"subject": n.subject})
 
 			user = frappe.get_doc("User", "test@example.com")
-			user.birth_date = frappe.utils.add_days(user.birth_date, 1).date()
+			# fork: getdate, as the birth date saved by an earlier run comes back as a date
+			user.birth_date = frappe.utils.add_days(frappe.utils.getdate(user.birth_date), 1)
 			user.save()
 
 			user.reload()
@@ -741,6 +846,227 @@ class TestNotification(IntegrationTestCase):
 
 		self.assertEqual(attachment["name"], "test@example.com")
 
+	def get_email_queue_for(self, doctype, name):
+		return frappe.get_all(
+			"Email Queue",
+			filters={"reference_doctype": doctype, "reference_name": name},
+			fields=["name", "attachments", "notification_key"],
+		)
+
+	def get_communications_for(self, doctype, name):
+		return frappe.get_all(
+			"Communication",
+			filters={"reference_doctype": doctype, "reference_name": name},
+			fields=["name", "subject", "content", "communication_medium", "communication_type"],
+			order_by="creation",
+		)
+
+	def test_validate_notification_hook(self):
+		config = {
+			"name": "_Test Validated Notification",
+			"subject": "_Test Validated Notification",
+			"document_type": "ToDo",
+			"event": "New",
+			"channel": "Email",
+			"message": "Test validated notification",
+			"notification_key": "_Test Validated Key",
+			"recipients": [{"receiver_by_document_field": "owner"}],
+		}
+		handler = "frappe.email.doctype.notification.test_notification.skip_notification_hook"
+		with get_test_notification(config), doc_hook("ToDo", "validate_notification", handler):
+			skipped = frappe.get_doc(doctype="ToDo", description="_Test Skip this one").insert()
+			sent = frappe.get_doc(doctype="ToDo", description="_Test Send this one").insert()
+
+			self.assertFalse(self.get_email_queue_for("ToDo", skipped.name))
+			self.assertTrue(self.get_email_queue_for("ToDo", sent.name))
+
+	def test_notification_attachment_hook(self):
+		config = {
+			"name": "_Test Hooked Attachment",
+			"subject": "_Test Hooked Attachment",
+			"document_type": "ToDo",
+			"event": "New",
+			"channel": "Email",
+			"message": "Test hooked attachment",
+			"notification_key": "_Test Attachment Key",
+			"recipients": [{"receiver_by_document_field": "owner"}],
+		}
+		handler = "frappe.email.doctype.notification.test_notification.notification_attachment_hook"
+		with get_test_notification(config), doc_hook("ToDo", "get_notification_attachment", handler):
+			todo = frappe.get_doc(doctype="ToDo", description="Test hooked attachment").insert()
+
+			email_queue = self.get_email_queue_for("ToDo", todo.name)
+			self.assertEqual(
+				json.loads(email_queue[0].attachments), [{"file_url": "/files/_test_hooked_attachment.txt"}]
+			)
+
+	def test_send_only_once(self):
+		config = {
+			"name": "_Test Send Only Once",
+			"subject": "_Test Send Only Once",
+			"document_type": "ToDo",
+			"event": "Save",
+			"channel": "Email",
+			"message": "Test send only once",
+			"send_only_once": 1,
+			"recipients": [{"receiver_by_document_field": "owner"}],
+		}
+		with get_test_notification(config):
+			todo = frappe.get_doc(doctype="ToDo", description="Test send only once").insert()
+			self.assertEqual(len(self.get_email_queue_for("ToDo", todo.name)), 1)
+
+			todo.description = "Test send only once, changed"
+			todo.save()
+			self.assertEqual(len(self.get_email_queue_for("ToDo", todo.name)), 1)
+
+			other_todo = frappe.get_doc(doctype="ToDo", description="Test send only once, other").insert()
+			self.assertEqual(len(self.get_email_queue_for("ToDo", other_todo.name)), 1)
+
+	def test_timeline_field(self):
+		config = {
+			"name": "_Test Notification Timeline",
+			"subject": "_Test Notification Timeline",
+			"document_type": "ToDo",
+			"event": "New",
+			"channel": "Email",
+			"message": "Test timeline",
+			"timeline_field": "assigned_by",
+			"recipients": [{"receiver_by_document_field": "owner"}],
+		}
+		with get_test_notification(config) as notification:
+			todo = frappe.get_doc(
+				doctype="ToDo",
+				description="Test timeline",
+				assigned_by="test@example.com",
+				reference_type="User",
+				reference_name="test1@example.com",
+			).insert()
+
+			communication = self.get_communications_for("ToDo", todo.name)[0]
+			timeline_links = frappe.get_all(
+				"Communication Link",
+				filters={"parent": communication.name},
+				fields=["link_doctype", "link_name"],
+			)
+			self.assertIn({"link_doctype": "User", "link_name": "test@example.com"}, timeline_links)
+
+			notification.timeline_field = "reference_name"
+			self.assertEqual(notification.get_timeline_doctype_and_name(todo), ("User", "test1@example.com"))
+
+			notification.timeline_field = "description"
+			self.assertEqual(notification.get_timeline_doctype_and_name(todo), (None, None))
+
+	def test_recipient_template(self):
+		config = {
+			"name": "_Test Notification Recipient Template",
+			"subject": "_Test Notification Recipient Template",
+			"document_type": "ToDo",
+			"event": "New",
+			"channel": "Email",
+			"message": "Test recipient template",
+			"recipients": [{"recipient": "{{ doc.assigned_by }},test2@example.com"}],
+		}
+		with get_test_notification(config) as notification:
+			todo = frappe.new_doc(
+				"ToDo", description="Test recipient template", assigned_by="test1@example.com"
+			)
+			context = {"doc": todo}
+
+			recipients, _cc, _bcc = notification.get_list_of_recipients(todo, context)
+			self.assertCountEqual(recipients, ["test1@example.com", "test2@example.com"])
+
+			notification.recipients[0].recipient = "{{ doc.description }}"
+			todo.description = "+971 50-123 4567"
+			self.assertEqual(notification.get_receiver_list(todo, context), ["+971501234567"])
+
+	def test_context_reaches_condition_and_message(self):
+		from frappe.email.doctype.notification.notification import evaluate_alert
+
+		config = {
+			"name": "_Test Notification Context",
+			"subject": "_Test Notification Context",
+			"document_type": "ToDo",
+			"event": "Method",
+			"method": "_test_never_called",
+			"channel": "Email",
+			# the context isn't there when the condition is validated on save
+			"condition": "not doc.name or extra == 'Send'",
+			"message": "Extra: {{ extra }}",
+			"recipients": [{"receiver_by_document_field": "owner"}],
+		}
+		with get_test_notification(config) as notification:
+			todo = frappe.get_doc(doctype="ToDo", description="Test context").insert()
+
+			evaluate_alert(todo, notification.name, notification.event, context={"extra": "Skip"})
+			self.assertFalse(self.get_communications_for("ToDo", todo.name))
+
+			evaluate_alert(todo, notification.name, notification.event, context={"extra": "Send"})
+			self.assertIn("Extra: Send", self.get_communications_for("ToDo", todo.name)[0].content)
+
+	@patch("frappe.are_sms_muted", return_value=False)
+	def test_sms_channel(self, are_sms_muted):
+		from frappe.core.doctype.notification_count.notification_count import (
+			get_notification_last_scheduled,
+		)
+
+		config = {
+			"name": "_Test SMS Notification",
+			"document_type": "ToDo",
+			"event": "New",
+			"channel": "SMS",
+			"message": "SMS for {{ doc.description }}",
+			"notification_key": "_Test SMS Key",
+			"timeline_field": "assigned_by",
+			"recipients": [{"recipient": "+971501234567"}],
+		}
+
+		def delete_queued_sms():
+			# get_test_notification commits, and a queued SMS blocks deleting its Communication
+			for name in frappe.get_all("SMS Queue", {"notification_key": "_Test SMS Key"}, pluck="name"):
+				frappe.delete_doc("SMS Queue", name, force=True)
+			frappe.db.commit()  # nosemgrep
+
+		self.addCleanup(delete_queued_sms)
+
+		with get_test_notification(config):
+			todo = frappe.get_doc(
+				doctype="ToDo", description="Test SMS notification", assigned_by="test@example.com"
+			).insert()
+
+			sms_queue = frappe.get_all(
+				"SMS Queue",
+				filters={"reference_doctype": "ToDo", "reference_name": todo.name},
+				fields=["name", "message", "notification_key", "party_doctype", "party", "communication"],
+			)
+			self.assertEqual(len(sms_queue), 1)
+			self.assertEqual(sms_queue[0].message, "SMS for Test SMS notification")
+			self.assertEqual(sms_queue[0].notification_key, "_Test SMS Key")
+			self.assertEqual((sms_queue[0].party_doctype, sms_queue[0].party), ("User", "test@example.com"))
+			self.assertEqual(
+				frappe.get_all("SMS Queue Recipient", {"parent": sms_queue[0].name}, pluck="recipient"),
+				["+971501234567"],
+			)
+
+			communication = frappe.get_doc("Communication", sms_queue[0].communication)
+			self.assertEqual(communication.communication_medium, "SMS")
+			self.assertEqual(communication.communication_type, "Automated Message")
+			self.assertEqual(communication.subject, "_Test SMS Key SMS")
+
+			self.assertTrue(get_notification_last_scheduled("ToDo", todo.name, "_Test SMS Key", "SMS"))
+
+			# muted SMS: nothing is queued
+			are_sms_muted.return_value = True
+			muted_todo = frappe.get_doc(doctype="ToDo", description="Test muted SMS").insert()
+			self.assertFalse(
+				frappe.get_all("SMS Queue", {"reference_doctype": "ToDo", "reference_name": muted_todo.name})
+			)
+
+	def test_has_notification_with_trigger_method(self):
+		from frappe.email.doctype.notification.notification import has_notification
+
+		self.assertTrue(has_notification("ToDo", "_Test No Such Key", trigger_method="validate"))
+		self.assertFalse(has_notification("ToDo", "_Test No Such Key", trigger_method="_test_no_such_method"))
+
 	@classmethod
 	def tearDownClass(cls):
 		frappe.db.rollback()
@@ -764,6 +1090,8 @@ class TestNotification(IntegrationTestCase):
 				"recipients": [{"receiver_by_document_field": "allocated_to"}],
 			}
 		).insert()
+		# fork: later tests commit, which would leave this notification emailing every ToDo
+		self.addCleanup(notification.delete)
 
 		todo = frappe.new_doc("ToDo")
 		todo.description = "Checking email notification with jinja template"
@@ -794,6 +1122,7 @@ class TestNotification(IntegrationTestCase):
 		notification.channel = "Email"
 		notification.append("recipients", {"receiver_by_document_field": "allocated_to"})
 		notification.save()
+		self.addCleanup(notification.delete)  # fork: as above
 
 		todo = frappe.new_doc("ToDo")
 		todo.description = "Checking email notification with filters condition"

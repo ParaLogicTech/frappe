@@ -7,6 +7,18 @@ test.describe("Grid Pagination", () => {
 
 	test.beforeEach(async ({ page }) => {
 		await page.goto("/desk/contact/Test Contact");
+		// fork: grids page at 500 rows, so this pages at upstream's 50
+		await page.waitForFunction(
+			() =>
+				window.cur_frm?.doc.name === "Test Contact" &&
+				cur_frm.get_field("phone_nos")?.grid?.grid_pagination
+		);
+		await page.evaluate(() => {
+			const grid = cur_frm.get_field("phone_nos").grid;
+			grid.meta.grid_page_length = 50;
+			grid.grid_pagination.setup_pagination();
+			grid.refresh();
+		});
 	});
 
 	const get_table = (page) => page.locator('.frappe-control[data-fieldname="phone_nos"]');

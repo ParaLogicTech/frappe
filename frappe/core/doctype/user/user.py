@@ -28,6 +28,7 @@ from frappe.sessions import clear_sessions, hash_sid
 from frappe.twofactor import should_run_2fa
 from frappe.utils import (
 	cint,
+	clean_whitespace,
 	escape_html,
 	flt,
 	format_datetime,
@@ -241,6 +242,7 @@ class User(Document):
 		if self.name not in STANDARD_USERS and not self.flags.skip_email_from_name:
 			self.email = self.name
 			self.validate_email_type(self.name)
+			self.validate_mobile_no()
 
 		if self.email:
 			self.email = self.email.strip().lower()
@@ -330,9 +332,16 @@ class User(Document):
 	def validate_allowed_modules(self):
 		if self.module_profile:
 			module_profile = frappe.get_doc("Module Profile", self.module_profile)
-			self.set("block_modules", [])
-			for d in module_profile.get("block_modules"):
-				self.append("block_modules", {"module": d.module})
+			self.set_block_module_list(*[d.module for d in module_profile.get("block_modules")])
+
+	def set_block_module_list(self, *block_module_list):
+		to_remove = [m for m in self.block_modules if m.module not in block_module_list]
+		for m in to_remove:
+			self.remove(m)
+
+		for module in block_module_list:
+			if module not in [m.module for m in self.block_modules]:
+				self.append("block_modules", {"module": module})
 
 	def validate_user_image(self):
 		if self.user_image and len(self.user_image) > 2000:
@@ -386,7 +395,10 @@ class User(Document):
 	def clean_name(self):
 		for field in ("first_name", "middle_name", "last_name"):
 			if field_value := self.get(field):
-				self.set(field, sanitize_html(field_value, always_sanitize=True, disallowed_tags="*"))
+				self.set(
+					field,
+					sanitize_html(clean_whitespace(field_value), always_sanitize=True, disallowed_tags="*"),
+				)
 
 	def set_full_name(self):
 		self.full_name = " ".join(p for p in [self.first_name, self.middle_name, self.last_name] if p)
@@ -526,6 +538,8 @@ class User(Document):
 		pass
 
 	def _reset_password(self, send_email=False, password_expired=False):
+		from urllib.parse import quote
+
 		from frappe.utils import get_url
 
 		key = frappe.generate_hash()
@@ -533,9 +547,9 @@ class User(Document):
 		self.db_set("reset_password_key", hashed_key)
 		self.db_set("last_reset_password_key_generated_on", now_datetime())
 
-		url = "/update-password?key=" + key
+		url = "/update-password?key=" + quote(key)
 		if password_expired:
-			url = "/update-password?key=" + key + "&password_expired=true"
+			url = "/update-password?key=" + quote(key) + "&password_expired=true"
 
 		link = get_url(url, allow_header_override=False)
 		if send_email:
@@ -663,6 +677,9 @@ class User(Document):
 
 		# delete shares
 		frappe.db.delete("DocShare", {"user": self.name})
+
+		# route history
+		frappe.db.sql("""delete from `tabRoute History` where user=%s""", self.name)
 		# unlink contact
 		table = DocType("Contact")
 		frappe.qb.update(table).where(table.user == self.name).set(table.user, None).run()
@@ -680,6 +697,7 @@ class User(Document):
 
 		# Delete OAuth data
 		frappe.db.delete("OAuth Authorization Code", {"user": self.name})
+		frappe.db.delete("OAuth Bearer Token", {"user": self.name})
 		frappe.db.delete("Token Cache", {"user": self.name})
 
 		# Remove user link from Workflow Action
@@ -773,6 +791,12 @@ class User(Document):
 				frappe.InvalidEmailAddressError,
 			)
 
+	def validate_mobile_no(self):
+		from frappe.regional.regional import validate_mobile_no
+
+		if self.mobile_no:
+			validate_mobile_no(self.mobile_no, throw=True)
+
 	def after_rename(self, old_name, new_name, merge=False):
 		if not frappe.flags.in_personal_data_deletion:
 			frappe.enqueue(
@@ -815,6 +839,13 @@ class User(Document):
 		clear_sessions(user=old_name, force=True)
 		clear_sessions(user=new_name, force=True)
 
+	def set_role_list(self, *role_list):
+		roles_to_remove = [r for r in self.roles if r.role not in role_list]
+		for r in roles_to_remove:
+			self.remove(r)
+
+		self.append_roles(*role_list)
+
 	def append_roles(self, *roles):
 		"""Add roles to user"""
 		current_roles = {d.role for d in self.get("roles")}
@@ -822,6 +853,7 @@ class User(Document):
 			if role in current_roles:
 				continue
 			self.append("roles", {"role": role})
+			current_roles.add(role)
 
 	def add_roles(self, *roles):
 		"""Add roles to user and save"""
@@ -1656,38 +1688,38 @@ def create_contact(user, ignore_links=False, ignore_mandatory=False):
 			)
 		except frappe.DuplicateEntryError:
 			pass
-	else:
-		try:
-			contact = frappe.get_doc("Contact", contact_name)
-			contact.first_name = user.first_name
-			contact.last_name = user.last_name
-			contact.gender = user.gender
-
-			# Add mobile number if phone does not exists in contact
-			if user.phone and not any(new_contact.phone == user.phone for new_contact in contact.phone_nos):
-				# Set primary phone if there is no primary phone number
-				contact.add_phone(
-					user.phone,
-					is_primary_phone=not any(
-						new_contact.is_primary_phone == 1 for new_contact in contact.phone_nos
-					),
-				)
-
-			# Add mobile number if mobile does not exists in contact
-			if user.mobile_no and not any(
-				new_contact.phone == user.mobile_no for new_contact in contact.phone_nos
-			):
-				# Set primary mobile if there is no primary mobile number
-				contact.add_phone(
-					user.mobile_no,
-					is_primary_mobile_no=not any(
-						new_contact.is_primary_mobile_no == 1 for new_contact in contact.phone_nos
-					),
-				)
-
-			contact.save(ignore_permissions=True)
-		except frappe.TimestampMismatchError:
-			raise frappe.RetryBackgroundJobError
+	# else:
+	# 	try:
+	# 		contact = frappe.get_doc("Contact", contact_name)
+	# 		contact.first_name = user.first_name
+	# 		contact.last_name = user.last_name
+	# contact.gender = user.gender
+	#
+	# 		# Add mobile number if phone does not exists in contact
+	# 		if user.phone and not any(new_contact.phone == user.phone for new_contact in contact.phone_nos):
+	# 			# Set primary phone if there is no primary phone number
+	# 			contact.add_phone(
+	# 				user.phone,
+	# 				is_primary_phone=not any(
+	# 					new_contact.is_primary_phone == 1 for new_contact in contact.phone_nos
+	# 				),
+	# 			)
+	#
+	# 		# Add mobile number if mobile does not exists in contact
+	# 		if user.mobile_no and not any(
+	# 			new_contact.phone == user.mobile_no for new_contact in contact.phone_nos
+	# 		):
+	# 			# Set primary mobile if there is no primary mobile number
+	# 			contact.add_phone(
+	# 				user.mobile_no,
+	# 				is_primary_mobile_no=not any(
+	# 					new_contact.is_primary_mobile_no == 1 for new_contact in contact.phone_nos
+	# 				),
+	# 			)
+	#
+	# 		contact.save(ignore_permissions=True)
+	# 	except frappe.TimestampMismatchError:
+	# 		raise frappe.RetryBackgroundJobError
 
 
 def get_restricted_ip_list(user):
@@ -1733,9 +1765,16 @@ def get_enabled_users():
 
 @frappe.whitelist(methods=["POST"])
 def impersonate(user: str, reason: str):
-	frappe.has_permission("User", "impersonate", doc=user, throw=True)
+	# fork: the "Impersonation User" role may impersonate, as well as v16's impersonate permission
+	if "Impersonation User" not in frappe.get_roles():
+		frappe.has_permission("User", "impersonate", doc=user, throw=True)
 
 	impersonator = frappe.session.user
+	if impersonator == user:
+		frappe.throw(_("Cannot impersonate yourself"))
+	if user in ("Administrator", "Guest"):
+		frappe.throw(_("Cannot impersonate {0}").format(user))
+
 	frappe.get_doc(
 		{
 			"doctype": "Activity Log",

@@ -1059,17 +1059,39 @@ frappe.ui.Sidebar = class Sidebar {
 		return null;
 	}
 
-	// A workspace row is active only on that workspace, a shell row while its shell shows, a URL
-	// row never.
+	// A workspace row is active on that workspace, a shell row while its shell shows, a URL row
+	// never.
 	is_active_entry(entry) {
 		if (!entry) return false;
 		if (entry.link_type === "URL") return false;
 		if (entry.link_type === "Workspace") {
-			const route = frappe.get_route();
-			return route[0] === "Workspaces" && route[route.length - 1] === entry.link_to;
+			return this.is_open_workspace(entry) || this.stands_for_shell(entry);
 		}
 		return !!entry.module && entry.module === this.current_module;
 	}
+
+	is_open_workspace(entry) {
+		const route = frappe.get_route();
+		return (
+			entry.link_type === "Workspace" &&
+			route[0] === "Workspaces" &&
+			route[route.length - 1] === entry.link_to
+		);
+	}
+
+	// fork: on a list or form, the shell's first workspace row stays active, unless another row is
+	stands_for_shell(entry) {
+		if (!entry.module || entry.module !== this.current_module) return false;
+
+		const rows = this.collect_dock_entries(this.get_sidebar_app()).filter(
+			(row) => row.link_type !== "URL" && row.module === entry.module
+		);
+		if (rows.some((row) => row.link_type !== "Workspace" || this.is_open_workspace(row))) {
+			return false;
+		}
+		return !!rows.length && this.dock_entry_key(rows[0]) === this.dock_entry_key(entry);
+	}
+
 	// Debug helper: call `frappe.app.sidebar.explain()` from the console.
 	explain(route = frappe.get_route()) {
 		const info = {

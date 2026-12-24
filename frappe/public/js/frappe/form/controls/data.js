@@ -94,7 +94,11 @@ frappe.ui.form.ControlData = class ControlData extends frappe.ui.form.ControlInp
 			setTimeout(() => {
 				let inputValue = this.get_input_value();
 
-				if (inputValue && validate_url(inputValue)) {
+				if (
+					inputValue &&
+					validate_url(inputValue) &&
+					!frappe.utils.has_unsafe_url_scheme(inputValue)
+				) {
 					this.$link.toggle(true);
 					this.$link_open.attr("href", this.get_input_value());
 				}
@@ -104,7 +108,11 @@ frappe.ui.form.ControlData = class ControlData extends frappe.ui.form.ControlInp
 		this.$input.bind("input", () => {
 			let inputValue = this.get_input_value();
 
-			if (inputValue && validate_url(inputValue)) {
+			if (
+				inputValue &&
+				validate_url(inputValue) &&
+				!frappe.utils.has_unsafe_url_scheme(inputValue)
+			) {
 				this.$link.toggle(true);
 				this.$link_open.attr("href", this.get_input_value());
 			} else {
@@ -240,11 +248,10 @@ frappe.ui.form.ControlData = class ControlData extends frappe.ui.form.ControlInp
 				this.df.fieldtype
 			)
 		) {
-			if (this.frm?.meta?.issingle) {
+			if (!this.frm?.meta?.issingle) {
 				// singles dont have any "real" length requirements
-				return;
+				this.$input.attr("maxlength", this.df.length || 140);
 			}
-			this.$input.attr("maxlength", this.df.length || 140);
 		}
 
 		this.$input
@@ -321,7 +328,7 @@ frappe.ui.form.ControlData = class ControlData extends frappe.ui.form.ControlInp
 				return v;
 			}
 		} else if (this.df.options == "URL") {
-			this.df.invalid = !validate_url(v);
+			this.df.invalid = !validate_url(v) || frappe.utils.has_unsafe_url_scheme(v);
 			return v;
 		} else {
 			return v;

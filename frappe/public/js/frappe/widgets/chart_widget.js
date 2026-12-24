@@ -635,9 +635,18 @@ export default class ChartWidget extends Widget {
 		});
 
 		this.filters &&
-			frappe.model.with_doctype(this.chart_doc.document_type, () => {
+			this.with_chart_doctype(() => {
 				this.filter_group.add_filters_to_filter_group(this.filters);
 			});
+	}
+
+	// fork: a child-table chart's filters can be on the parent
+	with_chart_doctype(callback) {
+		const { parent_document_type, document_type } = this.chart_doc;
+		const with_child = () => frappe.model.with_doctype(document_type, callback);
+		return parent_document_type
+			? frappe.model.with_doctype(parent_document_type, with_child)
+			: with_child();
 	}
 
 	set_chart_actions(actions) {
@@ -778,7 +787,7 @@ export default class ChartWidget extends Widget {
 			this.chart_doc.document_type = await this.get_source_doctype();
 
 			if (this.chart_doc.document_type) {
-				frappe.model.with_doctype(this.chart_doc.document_type, setup_dashboard_chart);
+				this.with_chart_doctype(setup_dashboard_chart);
 			} else {
 				setup_dashboard_chart();
 			}
@@ -864,11 +873,21 @@ export default class ChartWidget extends Widget {
 
 		if (this.chart_doc.document_type) {
 			let doctype_meta = frappe.get_meta(this.chart_doc.document_type);
-			let field = doctype_meta.fields.find(
-				(x) => x.fieldname == this.chart_doc.value_based_on
-			);
-			fieldtype = field?.fieldtype;
-			options = field?.options;
+			let field;
+			if (this.chart_doc.value_based_on) {
+				field = doctype_meta.fields.find(
+					(x) => x.fieldname == this.chart_doc.value_based_on
+				);
+			} else if (this.chart_doc.aggregate_function_based_on) {
+				field = doctype_meta.fields.find(
+					(x) => x.fieldname == this.chart_doc.aggregate_function_based_on
+				);
+			}
+
+			if (field) {
+				fieldtype = field.fieldtype;
+				options = field.options;
+			}
 		}
 
 		if (this.chart_doc.chart_type == "Report" && this.report_result?.chart?.fieldtype) {
@@ -880,6 +899,12 @@ export default class ChartWidget extends Widget {
 			let chart_options = JSON.parse(this.chart_doc.custom_options);
 			fieldtype = chart_options.fieldtype;
 			options = chart_options.options;
+		}
+
+		// fork: a custom chart's source can return the value's fieldtype with its data
+		if (this.chart_doc.chart_type == "Custom" && this.data?.fieldtype) {
+			fieldtype = this.data.fieldtype;
+			options = this.data.options;
 		}
 
 		if (this.chart_doc.currency) {
@@ -957,10 +982,10 @@ export default class ChartWidget extends Widget {
 	}
 
 	render_heatmap_legend() {
-		let legend_colors;
+		let legend_colors = [];
 
 		let set_legend_color = (options) => {
-			legend_colors = JSON.parse(options).colors;
+			legend_colors = JSON.parse(options || {}).colors || [];
 		};
 
 		if (this.custom_options) {

@@ -131,16 +131,38 @@ $.extend(frappe.datetime, {
 	},
 
 	get_user_time_fmt: function () {
-		return (frappe.sys_defaults && frappe.sys_defaults.time_format) || "HH:mm:ss";
+		// moment's "a" is lowercase am/pm; "A" matches the server's AM/PM
+		const time_format = (frappe.sys_defaults && frappe.sys_defaults.time_format) || "HH:mm:ss";
+		return time_format.replace(/ a$/, " A");
+	},
+
+	// the time format in air-datepicker's tokens (ii for minutes, AA for AM/PM)
+	get_datepicker_time_fmt: function () {
+		const time_format = frappe.datetime.get_user_time_fmt();
+		const is_12_hour = time_format.includes("h");
+		return (
+			time_format.toLowerCase().replace("mm", "ii").replace(/ a$/, "") +
+			(is_12_hour ? " AA" : "")
+		);
 	},
 
 	get_user_date_fmt: function () {
 		return (frappe.sys_defaults && frappe.sys_defaults.date_format) || "yyyy-mm-dd";
 	},
 
+	// fork, kept for apps: whether System Settings' time format is a 12-hour one
+	get_time_hour_format: function () {
+		return frappe.datetime.get_user_time_fmt().includes("h") ? "12 Hour" : "24 Hour";
+	},
+
+	get_time_format: function () {
+		// For backwards compatibility only
+		return frappe.datetime.get_user_time_fmt();
+	},
+
 	get_user_fmt: function () {
 		// For backwards compatibility only
-		return (frappe.sys_defaults && frappe.sys_defaults.date_format) || "yyyy-mm-dd";
+		return frappe.datetime.get_user_date_fmt();
 	},
 
 	/**
@@ -181,9 +203,8 @@ $.extend(frappe.datetime, {
 	},
 
 	get_datetime_as_string: function (d) {
-		let time_format = frappe?.boot?.sysdefaults?.time_format || frappe.defaultTimeFormat;
-		let datetime_format = frappe.defaultDateFormat + " " + time_format;
-		return moment(d).format(datetime_format);
+		// fork: always the stored format; upstream uses the site's display time format
+		return moment(d).format(frappe.defaultDatetimeFormat);
 	},
 
 	user_to_str: function (val, only_time = false) {
@@ -208,6 +229,65 @@ $.extend(frappe.datetime, {
 
 	user_to_obj: function (d) {
 		return frappe.datetime.str_to_obj(frappe.datetime.user_to_str(d));
+	},
+
+	guess_to_str: function (val) {
+		if (!val) {
+			return null;
+		}
+
+		let date_format = frappe.datetime.get_user_date_fmt();
+		let user_first_component;
+		let user_second_component;
+		let encountered_separator;
+		let first_separator_index = -1;
+
+		if (date_format.startsWith("dd")) {
+			user_first_component = "dd";
+			user_second_component = "mm";
+		} else if (date_format.startsWith("mm")) {
+			user_first_component = "mm";
+			user_second_component = "dd";
+		}
+
+		if (val && val.includes("/")) {
+			encountered_separator = "/";
+		} else if (val && val.includes(".")) {
+			encountered_separator = ".";
+		} else if (val && val.includes("-")) {
+			encountered_separator = "-";
+		}
+
+		if (encountered_separator) {
+			first_separator_index = val.indexOf(encountered_separator);
+		}
+
+		// if YYYY first
+		if (first_separator_index == 4) {
+			if (encountered_separator != "-") {
+				val = val.replaceAll(encountered_separator, "-");
+			}
+			return val;
+			// if DD or MM first
+		} else if (
+			encountered_separator &&
+			user_first_component &&
+			user_second_component &&
+			first_separator_index != -1
+		) {
+			let format =
+				user_first_component +
+				encountered_separator +
+				user_second_component +
+				encountered_separator +
+				"yyyy";
+			format = format.toUpperCase();
+			return moment(val, [format.replace("YYYY", "YY"), format])
+				.locale("en")
+				.format(frappe.defaultDateFormat);
+		} else {
+			return val;
+		}
 	},
 
 	global_date_format: function (d) {
@@ -295,7 +375,7 @@ $.extend(frappe.datetime, {
 	},
 
 	get_first_day_of_the_week_index() {
-		const first_day_of_the_week = frappe.sys_defaults.first_day_of_the_week || "Sunday";
+		const first_day_of_the_week = frappe.sys_defaults.first_day_of_the_week || "Monday";
 		return moment.weekdays().indexOf(first_day_of_the_week);
 	},
 });

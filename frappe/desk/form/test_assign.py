@@ -105,3 +105,26 @@ class TestAssignedToField(IntegrationTestCase):
 		self.assign(*self.users)
 		remove_multiple(ASSIGNED_TO_DOCTYPE, frappe.as_json([self.args["name"]]))
 		self.assertIsNone(self.assigned_to)
+
+
+class TestAssignedToOtherLink(IntegrationTestCase):
+	def test_assigned_to_linking_elsewhere_is_left_alone(self):
+		doctype = "Test Assigned To Role Holder"
+		if not frappe.db.exists("DocType", doctype):
+			assigned_to = {
+				"label": "Assigned To",
+				"fieldname": "assigned_to",
+				"fieldtype": "Link",
+				"options": "Role",
+			}
+			new_doctype(doctype, fields=[assigned_to]).insert()
+
+		user = self.enterContext(test_user(roles=["System Manager"])).name
+		doc = frappe.new_doc(doctype, assigned_to="System Manager").insert()
+
+		add({"doctype": doctype, "name": doc.name, "assign_to": [user]})
+		self.assertEqual(frappe.db.get_value(doctype, doc.name, "assigned_to"), "System Manager")
+
+		with self.set_user(user):
+			close(doctype, doc.name, user)
+		self.assertEqual(frappe.db.get_value(doctype, doc.name, "assigned_to"), "System Manager")

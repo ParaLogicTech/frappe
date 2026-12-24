@@ -154,7 +154,7 @@ def clear_expired_sessions():
 
 def get():
 	"""get session boot info"""
-	from frappe.boot import get_bootinfo
+	from frappe.boot import get_bootinfo, get_notification_settings
 	from frappe.desk.doctype.note.note import get_unseen_notes
 	from frappe.flow.lib.model import is_enabled as is_flow_enabled
 	from frappe.utils.change_log import get_change_log
@@ -170,6 +170,7 @@ def get():
 		if bootinfo:
 			bootinfo["from_cache"] = 1
 			bootinfo["user"]["recent"] = json.dumps(frappe.cache.hget("user_recent", frappe.session.user))
+			bootinfo["notification_settings"] = get_notification_settings()
 
 	if not bootinfo:
 		# if not create it
@@ -243,6 +244,22 @@ def generate_csrf_token():
 		frappe.local.session_obj.update(force=True)
 
 
+def get_requested_sid() -> str:
+	"""Return the session id this request resumes, from the `sid` cookie only.
+
+	Upstream also accepts a `sid` URL or form value, which leaks into browser history, Referer headers and
+	access logs. `login_via_token` hands over its session in `frappe.local.flags` instead.
+	"""
+	if login_token_sid := frappe.local.flags.login_token_sid:
+		return login_token_sid
+
+	request = getattr(frappe.local, "request", None)
+	if request is None:
+		return "Guest"
+
+	return unquote(request.cookies.get("sid", "Guest"))
+
+
 class Session:
 	__slots__ = ("_update_in_cache", "data", "full_name", "sid", "time_diff", "user", "user_type")
 
@@ -255,11 +272,10 @@ class Session:
 		session_end: str | None = None,
 		audit_user: str | None = None,
 	):
-		request = getattr(frappe.local, "request", None)
-		self.sid = cstr(
-			frappe.form_dict.pop("sid", None)
-			or unquote(request.cookies.get("sid", "Guest") if request is not None else "Guest")
-		)
+		self.sid = cstr(get_requested_sid())
+		# a `sid` request parameter isn't read (see get_requested_sid), and isn't passed on to methods either
+		if frappe.local.form_dict:
+			frappe.local.form_dict.pop("sid", None)
 		self.user = user
 		self.user_type = user_type
 		self.full_name = full_name

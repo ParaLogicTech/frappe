@@ -174,6 +174,7 @@ class Meta(Document):
 		self.sort_fields()
 		self.get_valid_columns()
 		self.set_custom_permissions()
+		self.add_additional_permissions()
 		self.add_custom_links_and_actions()
 		self.check_if_large_table()
 
@@ -298,7 +299,7 @@ class Meta(Document):
 
 		return fieldname in self._fields
 
-	def get_label(self, fieldname):
+	def get_label(self, fieldname, default=None):
 		"""Return label of the given fieldname."""
 		if df := self.get_field(fieldname):
 			return df.get("label")
@@ -306,7 +307,7 @@ class Meta(Document):
 		if fieldname in DEFAULT_FIELD_LABELS:
 			return str(DEFAULT_FIELD_LABELS[fieldname])
 
-		return "No Label"
+		return default or "No Label"
 
 	def get_translated_label(self, fieldname):
 		"""Return the translated label of the given fieldname."""
@@ -650,6 +651,23 @@ class Meta(Document):
 			if custom_perms:
 				self.permissions = [Document(d) for d in custom_perms]
 
+	def add_additional_permissions(self):
+		if frappe.flags.in_patch or frappe.flags.in_install:
+			return
+		if self.name in ("DocType", "DocField", "DocPerm", "Custom DocPerm"):
+			return
+
+		for hook in frappe.get_hooks("additional_doctype_permissions", {}).get(self.name, []):
+			# a row, or the dotted path of a function that gets this meta and returns rows
+			if isinstance(hook, str):
+				rows = frappe.get_attr(hook)(self) or []
+			else:
+				rows = [hook]
+			for d in rows:
+				self.permissions.append(
+					frappe.get_doc({**d, "doctype": "Custom DocPerm", "name": None, "parent": self.name})
+				)
+
 	def get_fieldnames_with_value(self, with_field_meta=False, with_virtual_fields=False):
 		def is_value_field(df):
 			return (df.fieldtype not in NO_VALUE_FIELDS) and (
@@ -748,8 +766,8 @@ class Meta(Document):
 		roles = set(frappe.get_roles(user))
 		for perm in self.get_permissions(parenttype):
 			if perm.role in roles and perm.get(permission_type):
-				if perm.permlevel not in has_access_to:
-					has_access_to.append(perm.permlevel)
+				if cint(perm.permlevel) not in has_access_to:
+					has_access_to.append(cint(perm.permlevel))
 
 		return has_access_to
 
@@ -939,10 +957,10 @@ def get_field_currency(df, doc=None):
 
 def get_field_precision(df, doc=None, currency=None):
 	"""get precision based on DocField options and fieldvalue in doc"""
-	if df.precision:
-		precision = cint(df.precision)
+	if df.get("precision"):
+		precision = cint(df.get("precision"))
 
-	elif df.fieldtype == "Currency":
+	elif df.get("fieldtype") == "Currency":
 		currency_precision = get_currency_precision()
 		if currency_precision is not None:
 			precision = currency_precision

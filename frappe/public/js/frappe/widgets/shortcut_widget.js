@@ -49,10 +49,10 @@ export default class ShortcutWidget extends Widget {
 				report_ref_doctype: this.report_ref_doctype,
 			});
 
-			let filters = frappe.utils.get_filter_from_json(this.stats_filter);
-			if (this.type == "DocType" && filters) {
-				frappe.route_options = filters;
-			}
+			// let filters = frappe.utils.get_filter_from_json(this.stats_filter);
+			// if (this.type == "DocType" && filters) {
+			// 	frappe.route_options = filters;
+			// }
 
 			if (e.ctrlKey || e.metaKey) {
 				frappe.open_in_new_tab = true;

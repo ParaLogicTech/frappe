@@ -336,8 +336,9 @@ class TestEmailQueue(IntegrationTestCase):
 		)
 		for case, kwargs, url_count in (
 			("no URLs", {}, 0),
-			("masthead", {"brand_name": "Example"}, 1),
-			("brand logo", {"brand_logo": "https://example.com/logo.png"}, 2),
+			# fork: the masthead isn't a link to the site, so it adds only the logo's URL
+			("masthead", {"brand_name": "Example"}, 0),
+			("brand logo", {"brand_logo": "https://example.com/logo.png"}, 1),
 			("body links", {"message": body_links}, 2),
 			("unsubscribe link", unsubscribe, 1),
 			("tracker", {"email_read_tracker_url": "/api/method/frappe.ping"}, 1),
@@ -350,7 +351,7 @@ class TestEmailQueue(IntegrationTestCase):
 					"email_read_tracker_url": "/api/method/frappe.ping",
 					**unsubscribe,
 				},
-				6,
+				5,
 			),
 		):
 			with self.subTest(case=case):

@@ -22,6 +22,7 @@ from frappe.utils import (
 	month_diff,
 	split_emails,
 	today,
+	validate_email_address,
 )
 from frappe.utils.background_jobs import get_jobs
 from frappe.utils.jinja import validate_template
@@ -165,7 +166,6 @@ class AutoRepeat(Document):
 		if self.notify_by_email:
 			if self.recipients:
 				email_list = split_emails(self.recipients.replace("\n", ""))
-				from frappe.utils import validate_email_address
 
 				for email in email_list:
 					if not validate_email_address(email):
@@ -490,11 +490,20 @@ class AutoRepeat(Document):
 				self.recipients = ", ".join(email_ids)
 
 	def disable_auto_repeat(self):
-		frappe.db.set_value("Auto Repeat", self.name, "disabled", 1)
+		self.disabled = 1
+		self.update_status()
+		self.db_set(
+			{
+				"disabled": self.disabled,
+				"status": self.status,
+			}
+		)
 
 	def notify_error_to_user(self, error_log):
-		recipients = list(get_system_managers(only_name=True))
-		recipients.append(self.owner)
+		recipients = list(get_system_managers())
+		if validate_email_address(self.owner):
+			recipients.append(self.owner)
+
 		subject = _("Auto Repeat Document Creation Failed")
 
 		form_link = frappe.utils.get_link_to_form(self.reference_doctype, self.reference_document)

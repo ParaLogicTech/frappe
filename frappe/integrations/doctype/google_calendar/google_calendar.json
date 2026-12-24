@@ -101,10 +101,10 @@
    "label": "Pull from Google Calendar"
   },
   {
-    "default": "0",
-    "fieldname": "sync_as_public",
-    "fieldtype": "Check",
-    "label": "Sync events from Google as public"
+   "default": "0",
+   "fieldname": "sync_as_public",
+   "fieldtype": "Check",
+   "label": "Sync events from Google as public"
   },
   {
    "fieldname": "cb_01",
@@ -117,8 +117,9 @@
    "label": "Push to Google Calendar"
   }
  ],
+ "link_display_mode": "Search",
  "links": [],
- "modified": "2025-01-27 13:06:00.000000",
+ "modified": "2026-12-22 02:31:30.336179",
  "modified_by": "Administrator",
  "module": "Integrations",
  "name": "Google Calendar",
@@ -151,6 +152,7 @@
    "write": 1
   }
  ],
+ "row_format": "Dynamic",
  "sort_field": "creation",
  "sort_order": "DESC",
  "states": [],

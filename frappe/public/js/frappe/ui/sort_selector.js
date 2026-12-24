@@ -146,6 +146,9 @@ frappe.ui.SortSelector = class SortSelector {
 			});
 		}
 
+		this.sort_by = this.args.sort_by;
+		this.sort_order = this.args.sort_order = this.args.sort_order?.toLowerCase();
+
 		this.setup_from_doctype();
 		this.sort_by = this.args.sort_by;
 		this.sort_order = this.args.sort_order = this.args.sort_order?.toLowerCase();
@@ -257,14 +260,13 @@ frappe.ui.SortSelector = class SortSelector {
 		}
 	}
 	get_sql_string() {
-		// build string like: `tabSales Invoice`.`subject`, `tabSales Invoice`.`name` desc
-		const table_name = "`tab" + this.doctype + "`";
-		const sort_by = `${table_name}.\`${this.sort_by}\``;
+		// build string like `tabTask`.`subject` desc
+		var sql = "`tab" + this.doctype + "`.`" + this.sort_by + "` " + this.sort_order;
+
 		if (!["name", "creation", "modified"].includes(this.sort_by)) {
-			// add name column for deterministic ordering
-			return `${sort_by} ${this.sort_order}, ${table_name}.\`name\` ${this.sort_order}`;
-		} else {
-			return `${sort_by} ${this.sort_order}`;
+			sql += ", `tab" + this.doctype + "`.`creation` " + this.sort_order;
 		}
+
+		return sql;
 	}
 };

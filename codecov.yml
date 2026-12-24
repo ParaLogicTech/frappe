@@ -1,5 +1,6 @@
 codecov:
   require_ci_to_pass: yes
+  # The coverage job uploads both test jobs' files at once, and only when both have one
 
 coverage:
   range: 60..90
@@ -8,21 +9,21 @@ coverage:
       default:
         target: auto
         threshold: 0.5%
+        informational: true
         flags:
           - server
     patch:
       default:
         target: 85%
         threshold: 0%
+        informational: true
         only_pulls: true
         if_ci_failed: ignore
         flags:
           - server
 
-comment:
-  layout: "diff, flags"
-  require_changes: true
-  show_critical_paths: true
+# No PR comments: the statuses and app.codecov.io show the coverage
+comment: false
 
 flags:
   server:

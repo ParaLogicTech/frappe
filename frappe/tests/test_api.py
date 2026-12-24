@@ -155,6 +155,11 @@ class FrappeAPITestCase(IntegrationTestCase):
 			target=self.TEST_CLIENT.open, args=(path,), kwargs={"method": "QUERY", "json": data, **kwargs}
 		)
 
+	def setUp(self) -> None:
+		super().setUp()
+		# requests authenticate through the session cookie, like a browser; a `sid` param isn't read
+		self.TEST_CLIENT.set_cookie("sid", self.sid)
+
 	def tearDown(self) -> None:
 		frappe.db.rollback()
 		return super().tearDown()
@@ -202,7 +207,7 @@ class TestResourceAPI(FrappeAPITestCase):
 
 	def test_get_list_v1(self):
 		# test 2: fetch documents without params
-		response = self.get(self.resource(self.DOCTYPE), {"sid": self.sid})
+		response = self.get(self.resource(self.DOCTYPE))
 		self.assertEqual(response.status_code, 200)
 		self.assertIsInstance(response.json, dict)
 		self.assertIn("data", response.json)
@@ -211,7 +216,6 @@ class TestResourceAPI(FrappeAPITestCase):
 		response = self.get(
 			self.resource(self.DOCTYPE),
 			{
-				"sid": self.sid,
 				"filters": json.dumps([["name", "=", self.GENERATED_DOCUMENTS[0]]]),
 				"fields": json.dumps(["allocated_to", "name"]),
 				"expand": json.dumps(["allocated_to"]),
@@ -238,19 +242,19 @@ class TestResourceAPI(FrappeAPITestCase):
 
 	def test_get_list_limit_v1(self):
 		# test 3: fetch data with limit
-		response = self.get(self.resource(self.DOCTYPE), {"sid": self.sid, "limit": 2})
+		response = self.get(self.resource(self.DOCTYPE), {"limit": 2})
 		self.assertEqual(response.status_code, 200)
 		self.assertEqual(len(response.json["data"]), 2)
 
 	def test_get_list_dict_v1(self):
 		# test 4: fetch response as (not) dict
-		response = self.get(self.resource(self.DOCTYPE), {"sid": self.sid, "as_dict": True})
+		response = self.get(self.resource(self.DOCTYPE), {"as_dict": True})
 		json = frappe._dict(response.json)
 		self.assertEqual(response.status_code, 200)
 		self.assertIsInstance(json.data, list)
 		self.assertIsInstance(json.data[0], dict)
 
-		response = self.get(self.resource(self.DOCTYPE), {"sid": self.sid, "as_dict": False})
+		response = self.get(self.resource(self.DOCTYPE), {"as_dict": False})
 		json = frappe._dict(response.json)
 		self.assertEqual(response.status_code, 200)
 		self.assertIsInstance(json.data, list)
@@ -258,7 +262,7 @@ class TestResourceAPI(FrappeAPITestCase):
 
 	def test_get_list_debug_v1(self):
 		# test 5: fetch response with debug
-		response = self.get(self.resource(self.DOCTYPE), {"sid": self.sid, "debug": True})
+		response = self.get(self.resource(self.DOCTYPE), {"debug": True})
 		self.assertEqual(response.status_code, 200)
 		self.assertIn("_debug_messages", response.json)
 		self.assertIsInstance(response.json["_debug_messages"], str)
@@ -266,13 +270,13 @@ class TestResourceAPI(FrappeAPITestCase):
 
 	def test_get_list_fields_v1(self):
 		# test 6: fetch response with fields
-		response = self.get(self.resource(self.DOCTYPE), {"sid": self.sid, "fields": '["description"]'})
+		response = self.get(self.resource(self.DOCTYPE), {"fields": '["description"]'})
 		self.assertEqual(response.status_code, 200)
 		json = frappe._dict(response.json)
 		self.assertIn("description", json.data[0])
 
 	def test_create_document_v1(self):
-		data = {"description": frappe.mock("paragraph"), "sid": self.sid}
+		data = {"description": frappe.mock("paragraph")}
 		response = self.post(self.resource(self.DOCTYPE), data)
 		self.assertEqual(response.status_code, 200)
 		docname = response.json["data"]["name"]
@@ -281,7 +285,7 @@ class TestResourceAPI(FrappeAPITestCase):
 
 	def test_update_document_v1(self):
 		generated_desc = frappe.mock("paragraph")
-		data = {"description": generated_desc, "sid": self.sid}
+		data = {"description": generated_desc}
 		random_doc = choice(self.GENERATED_DOCUMENTS)
 
 		response = self.put(self.resource(self.DOCTYPE, random_doc), data=data)
@@ -303,7 +307,6 @@ class TestResourceAPI(FrappeAPITestCase):
 
 	def test_run_doc_method_v1(self):
 		# test 10: Run whitelisted method on doc via /api/resource
-		# status_code is 403 if no other tests are run before this - it's not logged in
 		self.post(self.resource("Website Theme", "Standard"), {"run_method": "get_apps"})
 		response = self.get(self.resource("Website Theme", "Standard"), {"run_method": "get_apps"})
 
@@ -567,9 +570,9 @@ class TestMethodAPI(FrappeAPITestCase):
 		authorization_token = None
 
 	def test_404s_v1(self):
-		response = self.get(self.get_path("rest"), {"sid": self.sid})
+		response = self.get(self.get_path("rest"))
 		self.assertEqual(response.status_code, 404)
-		response = self.get(self.resource("User", "NonExistent@s.com"), {"sid": self.sid})
+		response = self.get(self.resource("User", "NonExistent@s.com"))
 		self.assertEqual(response.status_code, 404)
 
 	def test_logs_v1(self):
@@ -579,14 +582,12 @@ class TestMethodAPI(FrappeAPITestCase):
 			return frappe.parse_json(frappe.parse_json(frappe.parse_json(resp.json)[msg_type])[0])
 
 		expected_message = "Failed"
-		response = self.get(self.method(method), {"sid": self.sid, "message": expected_message})
+		response = self.get(self.method(method), {"message": expected_message})
 		self.assertEqual(get_message(response, "_server_messages").message, expected_message)
 
 		# Cause handled failured
 		with suppress_stdout():
-			response = self.get(
-				self.method(method), {"sid": self.sid, "message": expected_message, "fail": True}
-			)
+			response = self.get(self.method(method), {"message": expected_message, "fail": True})
 		self.assertEqual(get_message(response, "_server_messages").message, expected_message)
 		self.assertEqual(response.json["exc_type"], "ValidationError")
 		self.assertIn("Traceback", response.json["exc"])
@@ -595,7 +596,7 @@ class TestMethodAPI(FrappeAPITestCase):
 		with suppress_stdout():
 			response = self.get(
 				self.method(method),
-				{"sid": self.sid, "message": expected_message, "fail": True, "handled": False},
+				{"message": expected_message, "fail": True, "handled": False},
 			)
 		self.assertNotIn("_server_messages", response.json)
 		self.assertIn("ZeroDivisionError", response.json["exception"])  # WHY?
@@ -747,16 +748,14 @@ class TestReadOnlyMode(FrappeAPITestCase):
 		update_site_config("maintenance_mode", 1)
 
 	def test_reads_v1(self):
-		response = self.get(self.resource("ToDo"), {"sid": self.sid})
+		response = self.get(self.resource("ToDo"))
 		self.assertEqual(response.status_code, 200)
 		self.assertIsInstance(response.json, dict)
 		self.assertIsInstance(response.json["data"], list)
 
 	def test_blocked_writes_v1(self):
 		with suppress_stdout():
-			response = self.post(
-				self.resource("ToDo"), {"description": frappe.mock("paragraph"), "sid": self.sid}
-			)
+			response = self.post(self.resource("ToDo"), {"description": frappe.mock("paragraph")})
 		self.assertEqual(response.status_code, 503)
 		self.assertEqual(response.json["exc_type"], "InReadOnlyMode")
 
@@ -794,7 +793,7 @@ class TestAPIResponse(FrappeAPITestCase):
 	def test_generate_pdf_v1(self):
 		response = self.get(
 			"/api/method/frappe.utils.print_format.download_pdf",
-			{"sid": self.sid, "doctype": "User", "name": "Guest"},
+			{"doctype": "User", "name": "Guest"},
 		)
 		self.assertEqual(response.status_code, 200)
 		self.assertEqual(response.headers["content-type"], "application/pdf")
@@ -809,7 +808,6 @@ class TestAPIResponse(FrappeAPITestCase):
 			return self.post(
 				"/api/method/frappe.core.doctype.data_import.data_import.download_template",
 				{
-					"sid": self.sid,
 					"doctype": "User",
 					"export_fields": fields,
 					"export_filters": filters,
@@ -856,9 +854,11 @@ class TestAPIResponse(FrappeAPITestCase):
 			}
 		)
 		file.insert()
+		# the request reads the file on its own database connection
+		frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
 
-		self.assertEqual(self.get(file.unique_url, {"sid": self.sid}).text, test_content)
-		self.assertEqual(self.get(file.file_url, {"sid": self.sid}).text, test_content)
+		self.assertEqual(self.get(file.unique_url).text, test_content)
+		self.assertEqual(self.get(file.file_url).text, test_content)
 
 	def test_login_redirects_v1(self):
 		expected_redirects = {
@@ -872,7 +872,7 @@ class TestAPIResponse(FrappeAPITestCase):
 		}
 
 		for redirect, expected_redirect in expected_redirects.items():
-			response = self.get(f"/login?{urlencode({'redirect-to': redirect})}", {"sid": self.sid})
+			response = self.get(f"/login?{urlencode({'redirect-to': redirect})}")
 			self.assertEqual(response.location, expected_redirect)
 
 
@@ -912,3 +912,129 @@ def test_array(data: typing.Any):
 @whitelist_for_tests()
 def create_todo_for_testing(description: str):
 	return frappe.get_doc({"doctype": "ToDo", "description": description}).insert().name
+
+
+@whitelist_for_tests()
+def test_unserializable_response():
+	frappe.response["value"] = object()
+
+
+@whitelist_for_tests(desk_only=True)
+def desk_only_method():
+	return "ok"
+
+
+@whitelist_for_tests()
+def plain_method():
+	return "ok"
+
+
+@whitelist_for_tests(allow_website=True)
+def website_method():
+	return "ok"
+
+
+desk_only_query_calls = []
+
+
+@whitelist_for_tests(desk_only=True)
+def desk_only_query(
+	doctype: str,
+	txt: str,
+	searchfield: str | None,
+	start: int,
+	page_len: int,
+	filters: dict | None,
+	**kwargs,
+):
+	desk_only_query_calls.append(txt)
+	return []
+
+
+class TestDeskOnlyWhitelist(FrappeAPITestCase):
+	user = "api.websiteuser@example.com"
+
+	def setUp(self):
+		super().setUp()
+		from frappe.core.doctype.user.user import generate_keys
+
+		frappe.set_user("Administrator")
+		if not frappe.db.exists("User", self.user):
+			frappe.get_doc(
+				doctype="User", email=self.user, first_name="API Website User", send_welcome_email=0
+			).insert()
+		self.assertEqual(frappe.db.get_value("User", self.user, "user_type"), "Website User")
+		keys = generate_keys(self.user)
+		self.headers = {"Authorization": f"token {keys['api_key']}:{keys['api_secret']}"}
+		frappe.db.commit()  # nosemgrep
+
+	def tearDown(self):
+		try:
+			frappe.set_user("Administrator")
+			frappe.db.rollback()
+			frappe.delete_doc_if_exists("User", self.user)
+			frappe.db.commit()  # nosemgrep
+		finally:
+			super().tearDown()
+
+	def assertRefused(self, method):
+		self.assertRaises(frappe.PermissionError, frappe.is_whitelisted, method)
+
+	def test_desk_only_method(self):
+		frappe.set_user(self.user)
+		self.assertRefused(desk_only_method)
+		frappe.is_whitelisted(plain_method)
+
+		frappe.set_user("Administrator")
+		frappe.is_whitelisted(desk_only_method)
+
+	def test_desk_only_app(self):
+		with patch.dict(frappe._desk_only_apps, {"frappe": True}):
+			frappe.set_user(self.user)
+			self.assertRefused(plain_method)
+			frappe.is_whitelisted(website_method)
+			# a method open to guests is open to website users too
+			with patch.object(frappe, "guest_methods", [*frappe.guest_methods, plain_method]):
+				frappe.is_whitelisted(plain_method)
+
+			frappe.set_user("Administrator")
+			frappe.is_whitelisted(plain_method)
+
+			# Python callers aren't checked
+			frappe.set_user(self.user)
+			self.assertEqual(plain_method(), "ok")
+
+	def test_desk_only_app_from_hooks(self):
+		with patch.dict(frappe._desk_only_apps, clear=True):
+			with self.patch_hooks({"desk_only_whitelist": [True]}):
+				self.assertTrue(frappe.is_desk_only(plain_method))
+
+		with patch.dict(frappe._desk_only_apps, clear=True):
+			with self.patch_hooks({"desk_only_whitelist": [False]}):
+				self.assertFalse(frappe.is_desk_only(plain_method))
+
+	def test_desk_only_dropdown_query(self):
+		from frappe.desk.search import search_widget
+
+		desk_only_query_calls.clear()
+		frappe.set_user(self.user)
+		search_widget("ToDo", "x", query="frappe.tests.test_api.desk_only_query")
+		self.assertEqual(desk_only_query_calls, [])
+
+		frappe.set_user("Administrator")
+		search_widget("ToDo", "x", query="frappe.tests.test_api.desk_only_query")
+		self.assertEqual(desk_only_query_calls, ["x"])
+
+	def test_desk_only_request(self):
+		path = "/api/method/frappe.tests.test_api.desk_only_method"
+		response = make_request(
+			get_test_client(use_cookies=False).get, args=(path,), kwargs={"headers": self.headers}
+		)
+		self.assertEqual(response.status_code, 403)
+
+		path = "/api/method/frappe.tests.test_api.plain_method"
+		response = make_request(
+			get_test_client(use_cookies=False).get, args=(path,), kwargs={"headers": self.headers}
+		)
+		self.assertEqual(response.status_code, 200)
+		self.assertEqual(response.json["message"], "ok")

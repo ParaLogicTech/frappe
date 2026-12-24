@@ -234,12 +234,15 @@ def get_rendered_template(
 	letterhead: str | None = None,
 	trigger_print: bool = False,
 	settings: dict | None = None,
+	args=None,
 ) -> str:
 	if not frappe.flags.ignore_print_permissions:
 		validate_print_permission(doc)
 
 	print_settings = frappe.get_cached_doc("Print Settings").as_dict()
 	print_settings.update(settings or {})
+	if print_format:
+		print_settings.print_format = print_format.name
 
 	if isinstance(no_letterhead, str):
 		no_letterhead = cint(no_letterhead)
@@ -343,7 +346,9 @@ def get_rendered_template(
 
 	convert_markdown(doc)
 
-	args = {}
+	if not args:
+		args = {}
+
 	# extract `print_heading_template` from the first field and remove it
 	if format_data and format_data[0].get("fieldname") == "print_heading_template":
 		args["print_heading_template"] = format_data.pop(0).get("options")
@@ -550,9 +555,15 @@ def get_preview_page_css(
 
 @frappe.whitelist()
 def get_rendered_raw_commands(
-	doc: str | dict, name: str | None = None, print_format: str | None = None
+	doc: str | dict,
+	name: str | None = None,
+	print_format: str | None = None,
+	args: str | dict | None = None,
 ) -> dict:
 	"""Return Rendered Raw Commands of print format, used to send directly to printer."""
+
+	if isinstance(args, str):
+		args = json.loads(args)
 
 	if isinstance(doc, str) and isinstance(name, str):
 		document = frappe.get_lazy_doc(doc, name, check_permission=True)
@@ -568,7 +579,9 @@ def get_rendered_raw_commands(
 		)
 
 	return {
-		"raw_commands": get_rendered_template(doc=document, print_format=print_format, meta=document.meta)
+		"raw_commands": get_rendered_template(
+			doc=document, print_format=print_format, meta=document.meta, args=args
+		)
 	}
 
 
@@ -695,25 +708,34 @@ def get_print_format(doctype: str, print_format: "PrintFormat") -> str:
 		frappe.throw(_("Print Format {0} is disabled").format(print_format.name), frappe.DoesNotExistError)
 
 	# server, find template
-	module = print_format.module or frappe.db.get_value("DocType", doctype, "module")
+	path = None
 
-	is_custom_module = frappe.get_cached_value("Module Def", module, "custom")
-
-	if not is_custom_module:
+	module = print_format.module
+	if module:
 		path = os.path.join(
 			get_module_path(module, "Print Format", print_format.name),
 			frappe.scrub(print_format.name) + ".html",
 		)
-		if os.path.exists(path):
-			with open(path) as pffile:
-				return pffile.read()
 
-	if print_format.raw_printing:
-		return print_format.raw_commands
-	if print_format.html:
-		return print_format.html
+	if not path or not os.path.exists(path):
+		module = frappe.db.get_value("DocType", doctype, "module")
+		path = os.path.join(
+			get_module_path(module, "Print Format", print_format.name),
+			frappe.scrub(print_format.name) + ".html",
+		)
 
-	frappe.throw(_("No template found at path: {0}").format(path), frappe.TemplateNotFoundError)
+	is_custom_module = frappe.get_cached_value("Module Def", module, "custom")
+
+	if not is_custom_module and os.path.exists(path):
+		with open(path) as pffile:
+			return pffile.read()
+	else:
+		if print_format.raw_printing:
+			return print_format.raw_commands
+		if print_format.html:
+			return print_format.html
+
+		frappe.throw(_("No template found at path: {0}").format(path), frappe.TemplateNotFoundError)
 
 
 def make_layout(doc: "Document", meta: "Meta", format_data=None) -> list:
@@ -878,9 +900,16 @@ def get_print_style(
 		# prepend css with at_import
 		css = at_import + css
 
+	if print_format and print_format.css_file_path:
+		css += "\n\n" + frappe.get_template(print_format.css_file_path).render(context)
+
 	if print_format and print_format.css:
 		css += "\n\n" + print_format.css
 
+	hooks = frappe.get_hooks()
+	if hooks.get("print_include_css"):
+		for hook_css_file_path in hooks["print_include_css"]:
+			css += "\n" + frappe.get_template(hook_css_file_path).render(context)
 	if overrides.get("pdf_page_size") or overrides.get("page_orientation") == "Landscape":
 		width, height = get_page_size_mm(overrides)
 		css += f"\n.print-format {{ page-size: Custom; page-width: {width}mm; page-height: {height}mm; }}"
@@ -1000,10 +1029,11 @@ def parse_page_size(value: str) -> dict[str, str] | None:
 def get_font(
 	print_settings: "PrintSettings", print_format: "PrintFormat" | None = None, for_legacy=False
 ) -> str:
+	# fork: v15's fonts first, so prints keep their look
 	default = """
-	"InterVariable", "Inter", "-apple-system", "BlinkMacSystemFont",
-		"Segoe UI", "Roboto", "Oxygen", "Ubuntu", "Cantarell", "Fira Sans", "Droid Sans",
-		"Helvetica Neue", sans-serif;
+	"Inter", "Helvetica Neue", "Helvetica", "Arial", "Open Sans",
+		"InterVariable", "-apple-system", "BlinkMacSystemFont",
+		"Segoe UI", "Roboto", "Oxygen", "Ubuntu", "Cantarell", "Fira Sans", "Droid Sans", sans-serif;
 	"""
 	if for_legacy:
 		return default

@@ -2,7 +2,8 @@ import fs from "fs";
 import { test, expect } from "../support";
 import { drop_file } from "../support/drop_file";
 
-const HEADER = "Number (phone),Is Primary Phone (is_primary_phone)";
+// fork: Contact Phone's is_primary_phone is labelled "Is Primary Landline"
+const HEADER = "Number (phone),Is Primary Landline (is_primary_phone)";
 const PARSE_FILE = "/api/method/frappe.desk.form.grid_import.parse_file";
 
 test.describe("Child Table Data Import", () => {
@@ -171,7 +172,7 @@ test.describe("Child Table Data Import", () => {
 
 	test("blocks an insert when a mandatory field has no column", async ({ page }) => {
 		await open_import(page);
-		await upload(page, ["1"], "Is Primary Phone (is_primary_phone)");
+		await upload(page, ["1"], "Is Primary Landline (is_primary_phone)");
 
 		await expect(hint(page)).toContainText(
 			"In Contact Numbers, Number is required in every row."

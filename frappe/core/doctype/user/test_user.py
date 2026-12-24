@@ -1044,9 +1044,11 @@ class TestUserEmailPatch(IntegrationTestCase):
 class TestImpersonation(FrappeAPITestCase):
 	def test_impersonation(self):
 		with test_user(roles=["System Manager"], commit=True) as user:
+			# test_user commits only on exit, and the request reads the user on its own database connection
+			frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
 			response = self.post(
 				self.method("frappe.core.doctype.user.user.impersonate"),
-				{"user": user.name, "reason": "test", "sid": self.sid},
+				{"user": user.name, "reason": "test"},
 			)
 			self.assertEqual(response.status_code, 200)
 			resp = self.get(self.method("frappe.auth.get_logged_user"))
@@ -1099,6 +1101,44 @@ class TestUserEmailHelpers(IntegrationTestCase):
 		with test_user(roles=["System Manager"], generated_id=True) as user:
 			self.assertIn(user.email, get_system_manager_emails())
 			self.assertTrue(any(user.email in manager for manager in get_system_managers()))
+
+
+class TestGetSystemManagers(IntegrationTestCase):
+	def setUp(self):
+		frappe.get_doc("User", "Administrator").add_roles("System Manager")
+		self.admin_email = frappe.db.get_value("User", "Administrator", "email")
+
+	def tearDown(self):
+		frappe.db.set_value("User", "Administrator", "email", self.admin_email)
+
+	def test_returns_emails(self):
+		from email.utils import formataddr
+
+		from frappe.utils.user import get_system_managers
+
+		with test_user(roles=["System Manager"]) as user:
+			self.assertIn(user.email, get_system_managers())
+			self.assertIn(
+				formataddr((user.full_name, user.email)), get_system_managers(formatted_addresses=True)
+			)
+			self.assertIn(user.name, get_system_managers(only_name=True))
+
+			# the address comes from the email field, not the user name
+			frappe.db.set_value("User", user.name, "email", "other-address@example.org")
+			self.assertIn("other-address@example.org", get_system_managers())
+			self.assertNotIn(user.name, get_system_managers())
+
+	def test_administrator_with_real_email(self):
+		from frappe.email import get_system_managers as get_system_managers_from_email
+		from frappe.utils.user import get_system_managers
+
+		frappe.db.set_value("User", "Administrator", "email", "admin@example.com")
+		self.assertNotIn("admin@example.com", get_system_managers())
+
+		frappe.db.set_value("User", "Administrator", "email", "real-admin@example.org")
+		self.assertIn("real-admin@example.org", get_system_managers())
+		self.assertIn("real-admin@example.org", get_system_managers_from_email())
+		self.assertNotIn("Administrator", get_system_managers(only_name=True))
 
 
 @contextmanager

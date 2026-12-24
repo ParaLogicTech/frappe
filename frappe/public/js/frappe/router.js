@@ -25,6 +25,7 @@ window.addEventListener("popstate", (e) => {
 // Capture all clicks so that the target is managed with push-state
 $("body").on("click", "a", function (e) {
 	const target_element = e.currentTarget;
+	const target = target_element.getAttribute("target");
 	const href = target_element.getAttribute("href");
 	const is_on_same_host = target_element.hostname === window.location.hostname;
 
@@ -33,7 +34,8 @@ $("body").on("click", "a", function (e) {
 		return; // warning shown
 	}
 
-	if (target_element.getAttribute("target") === "_blank") {
+	// fork: any named target (not only _blank) is left to the browser
+	if (target && target != "_self") {
 		return;
 	}
 
@@ -436,6 +438,9 @@ frappe.router = {
 				frappe.route_flags.replace_route = true;
 
 				route[2] = _route.toLowerCase();
+				// fork: keep the query string: frappe.route_options holds one value per field, so a
+				// field filtered twice (?status=...&status=...) would lose a filter
+				frappe.route_hash = window.location.search + window.location.hash;
 				this.set_route(route);
 			}
 
@@ -830,7 +835,7 @@ frappe.router = {
 	},
 
 	slug(name) {
-		return name.toLowerCase().replace(/ /g, "-");
+		return cstr(name).toLowerCase().replace(/ /g, "-");
 	},
 
 	// A shell reaches the URL through this rather than through `slug`, because a shell may be

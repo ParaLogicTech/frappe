@@ -158,7 +158,6 @@ class TestClient(IntegrationTestCase):
 		params = {
 			"doctype": "DocType",
 			"fields": ["name", "modified"],
-			"sid": frappe.session.sid,
 		}
 		headers = {
 			"accept": "application/json",
@@ -167,7 +166,7 @@ class TestClient(IntegrationTestCase):
 		url = get_site_url(frappe.local.site)
 		url += "/api/method/frappe.client.get_list"
 
-		res = requests.post(url, json=params, headers=headers)
+		res = requests.post(url, json=params, headers=headers, cookies={"sid": frappe.session.sid})
 		self.assertEqual(res.status_code, 200)
 		data = res.json()
 		first_item = data["message"][0]

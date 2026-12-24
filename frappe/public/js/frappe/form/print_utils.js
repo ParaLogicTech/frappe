@@ -6,7 +6,8 @@ frappe.ui.get_print_settings = function (
 	is_query_report = false,
 	title = null,
 	default_print_format = null,
-	can_include_filters = is_query_report
+	can_include_filters = is_query_report,
+	orientation = null
 ) {
 	var print_settings = locals[":Print Settings"]["Print Settings"];
 
@@ -26,12 +27,7 @@ frappe.ui.get_print_settings = function (
 				{ value: "Landscape", label: __("Landscape") },
 				{ value: "Portrait", label: __("Portrait") },
 			],
-			default: "Landscape",
-		},
-		{
-			fieldtype: "Check",
-			fieldname: "with_letter_head",
-			label: __("With Letter head"),
+			default: orientation || "Landscape",
 		},
 		{
 			fieldtype: "Link",
@@ -40,6 +36,19 @@ frappe.ui.get_print_settings = function (
 			depends_on: "with_letter_head",
 			options: "Letter Head",
 			default: letter_head || default_letter_head,
+		},
+		{
+			fieldtype: "Check",
+			fieldname: "with_letter_head",
+			label: __("With Letter head"),
+			default: letter_head === "no_letterhead" ? 0 : 1,
+			hidden: letter_head === "no_letterhead" ? 1 : 0,
+		},
+		{
+			fieldtype: "Check",
+			fieldname: "page_break_groups",
+			label: __("Insert Page Breaks Between Groups"),
+			default: 0,
 		},
 	];
 
@@ -66,7 +75,7 @@ frappe.ui.get_print_settings = function (
 
 	if (can_include_filters) {
 		columns.push({
-			label: __("Include filters"),
+			label: __("Include Filters"),
 			fieldtype: "Check",
 			fieldname: "include_filters",
 			default: 1,
@@ -312,4 +321,14 @@ frappe.printing.convert_to_builder = function (doc) {
 			});
 		}
 	);
+};
+
+frappe.ui.get_print_format_printer_map = function () {
+	// returns the whole object "print_format_printer_map" stored in the localStorage.
+	try {
+		let print_format_printer_map = JSON.parse(localStorage.print_format_printer_map);
+		return print_format_printer_map;
+	} catch (e) {
+		return {};
+	}
 };

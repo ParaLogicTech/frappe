@@ -113,7 +113,8 @@
    "no_copy": 1,
    "oldfieldname": "fieldname",
    "oldfieldtype": "Data",
-   "read_only": 1
+   "read_only": 1,
+   "read_only_depends_on": "eval:!doc.__islocal"
   },
   {
    "description": "Select the label after which you want to insert new field.",
@@ -369,8 +370,7 @@
    "default": "0",
    "fieldname": "search_index",
    "fieldtype": "Check",
-   "hidden": 1,
-   "label": "Index",
+   "label": "Search Index",
    "no_copy": 1,
    "print_hide": 1
   },
@@ -528,12 +528,12 @@
    "label": "Include in Import Template"
   }
  ],
- "grid_page_length": 50,
  "icon": "fa fa-glass",
  "idx": 1,
  "index_web_pages_for_search": 1,
+ "link_display_mode": "Search",
  "links": [],
- "modified": "2026-10-28 10:46:40.512837",
+ "modified": "2026-12-22 02:31:28.898297",
  "modified_by": "Administrator",
  "module": "Custom",
  "name": "Custom Field",

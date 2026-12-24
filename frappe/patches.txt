@@ -1,4 +1,5 @@
 [pre_model_sync]
+frappe.patches.v16_0.fork_check_offsite_backups
 frappe.patches.v16_0.sync_mcp_access_role
 frappe.patches.v16_0.enable_setup_complete #01-07-2025 re-run-patch
 frappe.patches.v15_0.remove_implicit_primary_key
@@ -145,6 +146,12 @@ frappe.patches.v13_0.add_standard_navbar_items # 2020-12-15
 frappe.patches.v13_0.generate_theme_files_in_public_folder
 frappe.patches.v13_0.increase_password_length
 frappe.patches.v12_0.fix_email_id_formatting
+frappe.patches.v12_0.enable_auto_value_setter_for_existing
+frappe.patches.v12_0.set_todo_title
+frappe.patches.v12_0.delete_useless_versions
+frappe.patches.v12_0.set_time_format_12_hour
+frappe.patches.v12_0.rename_notification_type_field
+frappe.patches.v12_0.move_notification_count_parent_to_reference_fields
 frappe.patches.v13_0.add_toggle_width_in_navbar_settings
 frappe.patches.v13_0.rename_notification_fields
 frappe.patches.v13_0.remove_duplicate_navbar_items
@@ -192,9 +199,17 @@ frappe.patches.v14_0.setup_likes_from_feedback
 frappe.patches.v14_0.update_webforms
 frappe.patches.v14_0.delete_payment_gateways
 frappe.patches.v15_0.remove_event_streaming
+frappe.patches.v14_0.clean_contact_names
+frappe.patches.v14_0.clean_address_and_contact
 execute:frappe.reload_doc("desk", "doctype", "Form Tour")
+frappe.patches.v14_0.set_contact_query_options_table
+execute:frappe.db.sql("delete from `tabProperty Setter` where property = 'field_order' and doctype_or_field = 'DocType'")
+frappe.patches.v14_0.fix_null_in_series
 execute:frappe.delete_doc('Page', 'recorder', ignore_missing=True, force=True)
 frappe.patches.v14_0.modify_value_column_size_for_singles
+execute:frappe.db.sql('update `tabDocType` set grid_page_length = 500')
+frappe.patches.v15_0.remove_integration_request_from_log_settings
+frappe.patches.v15_0.rename_notification_type_to_notification_key
 frappe.integrations.doctype.oauth_bearer_token.patches.clear_old_tokens
 execute:frappe.db.truncate("Desktop Icon")
 frappe.patches.v16_0.merge_studio_into_frappe
@@ -220,9 +235,10 @@ frappe.patches.v14_0.different_encryption_key
 frappe.patches.v14_0.update_multistep_webforms
 execute:frappe.delete_doc('Page', 'background_jobs', ignore_missing=True, force=True)
 frappe.patches.v14_0.drop_unused_indexes
+frappe.patches.v14_0.set_homepage_from_desk_to_app
 frappe.patches.v15_0.drop_modified_index
 frappe.patches.v14_0.update_attachment_comment
-frappe.patches.v15_0.set_contact_full_name
+# frappe.patches.v15_0.set_contact_full_name
 execute:frappe.delete_doc("Page", "activity", force=1)
 frappe.patches.v14_0.disable_email_accounts_with_oauth
 execute:frappe.delete_doc("Page", "translation-tool", force=1)
@@ -232,6 +248,8 @@ frappe.patches.v14_0.remove_manage_subscriptions_from_navbar
 frappe.patches.v15_0.remove_background_jobs_from_dropdown
 frappe.desk.doctype.form_tour.patches.introduce_ui_tours
 execute:frappe.delete_doc_if_exists("Workspace", "Customization")
+# frappe.patches.v12_0.delete_orphaned_child_table_rows
+frappe.patches.v14_0.set_reset_password_link_expiry_duration
 execute:frappe.db.set_single_value("Document Naming Settings", "default_amend_naming", "Amend Counter")
 frappe.patches.v15_0.move_event_cancelled_to_status
 frappe.patches.v15_0.set_file_type
@@ -244,7 +262,7 @@ frappe.patches.v15_0.skip_gravatar_deletion_prompt_if_no_urls
 frappe.custom.doctype.property_setter.patches.remove_invalid_fetch_from_expressions
 frappe.patches.v16_0.switch_default_sort_order
 frappe.integrations.doctype.oauth_client.patches.set_default_allowed_role_in_oauth_client
-frappe.patches.v16_0.add_app_launcher_in_navbar_settings
+# frappe.patches.v16_0.add_app_launcher_in_navbar_settings
 frappe.patches.v16_0.move_role_desk_settings_to_user
 frappe.printing.doctype.print_format.patches.sets_wkhtmltopdf_as_default_for_pdf_generator_field
 frappe.patches.v14_0.fix_user_settings_collation
@@ -254,6 +272,7 @@ frappe.patches.v16_0.add_module_deprecation_warning
 frappe.core.doctype.communication_link.patches.copy_communication_date_to_link
 frappe.core.doctype.communication.patches.drop_ref_dt_dn_index
 execute:from frappe.desk.doctype.notification_type.notification_type import install_notification_types; install_notification_types()
+frappe.patches.v15_0.copy_system_notification_subject_and_message
 execute:from frappe.email.doctype.notification.notification import install_notification_templates; install_notification_templates()
 execute:frappe.db.set_value("Email Account", {}, "add_x_original_from", 1)
 execute:frappe.db.set_value("Email Account", {}, "add_reply_to_header", 1)
@@ -282,7 +301,6 @@ frappe.patches.v16_0.backfill_print_settings_bulk_export_limits
 frappe.patches.v16_0.set_weasyprint_generator_for_beta_formats
 frappe.patches.v16_0.wrap_string_zones_in_beta_layouts
 frappe.patches.v16_0.set_print_format_for_doctype
-execute:frappe.db.set_single_value("System Settings", "enable_mcp", 1)
 frappe.patches.v16_0.add_core_pdf_generators_to_option_overrides
 frappe.patches.v16_0.set_classic_dashboards
 frappe.patches.v15_0.set_snapshot_report_frequency_to_weekly
@@ -327,3 +345,7 @@ frappe.patches.v17_0.clear_factory_user_time_zone
 frappe.patches.v16_0.delete_studio_settings_values
 frappe.patches.v17_0.strip_display_names_from_email_unsubscribe
 frappe.patches.v16_0.unsubscribe_placeholder_emails
+frappe.patches.v16_0.fork_time_format_strings
+frappe.patches.v16_0.fork_restrict_public_uploads
+frappe.patches.v16_0.fork_set_homepage_from_app_to_desk
+frappe.patches.v16_0.fork_hide_welcome_workspace

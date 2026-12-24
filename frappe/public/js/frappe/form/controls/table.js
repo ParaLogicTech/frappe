@@ -21,8 +21,12 @@ frappe.ui.form.ControlTable = class ControlTable extends frappe.ui.form.Control 
 			const doctype = grid.doctype;
 			const row_docname = $(e.target).closest(".grid-row").data("name");
 			const in_grid_form = $(e.target).closest(".form-in-grid").length;
+			// fork: also into dialog tables (df.data, or df.get_data() where given)
+			const in_dialog = !this.frm;
+			const get_rows = () => (in_dialog ? grid.get_data() : this.frm.doc[table_field]);
 			const value_formatter_map = {
-				Date: (val) => (val ? frappe.datetime.user_to_str(val) : val),
+				// fork: dates in the user's order with any separator, or ISO
+				Date: (val) => (val ? frappe.datetime.guess_to_str(val) : val),
 				Int: (val) => cint(val),
 				Check: (val) => cint(val),
 				Float: (val) => flt(val),
@@ -31,7 +35,7 @@ frappe.ui.form.ControlTable = class ControlTable extends frappe.ui.form.Control 
 
 			let pasted_data = frappe.utils.get_clipboard_data(e);
 
-			if (!pasted_data || in_grid_form || !this.frm || !row_docname) return;
+			if (!pasted_data || in_grid_form || !row_docname) return;
 
 			let data = frappe.utils.csv_to_array(pasted_data, "\t");
 			// Excel adds a trailing newline to every copy
@@ -49,7 +53,7 @@ frappe.ui.form.ControlTable = class ControlTable extends frappe.ui.form.Control 
 			if (data[0][0] && this.get_field(data[0][0])) {
 				data[0].forEach((column) => {
 					fieldnames.push(this.get_field(column));
-					const df = frappe.meta.get_docfield(doctype, this.get_field(column));
+					const df = this.get_docfield(this.get_field(column));
 					fieldtypes.push(df ? df.fieldtype : "");
 				});
 				data.shift();
@@ -65,20 +69,23 @@ frappe.ui.form.ControlTable = class ControlTable extends frappe.ui.form.Control 
 						column.fieldname === $(e.target).data("fieldname")
 					) {
 						fieldnames.push(column.fieldname);
-						const df = frappe.meta.get_docfield(doctype, column.fieldname);
+						const df = this.get_docfield(column.fieldname);
 						fieldtypes.push(df ? df.fieldtype : "");
 						target_column_matched = true;
 					}
 				});
 			}
 
-			let row_idx = locals[doctype][row_docname].idx;
+			let row_idx = in_dialog
+				? get_rows().find((d) => d.name == row_docname)?.idx
+				: locals[doctype][row_docname].idx;
+			if (!row_idx) return;
 			let data_length = data.length;
 			const total_rows_needed = row_idx - 1 + data.length;
-			while (this.frm.doc[table_field].length < total_rows_needed) {
-				const before = this.frm.doc[table_field].length;
+			while (get_rows().length < total_rows_needed) {
+				const before = get_rows().length;
 				this.grid.add_new_row();
-				if (this.frm.doc[table_field].length === before) break; // cannot_add_rows
+				if (get_rows().length === before) break; // cannot_add_rows
 			}
 			for (let i = 0; i < data_length; i++) {
 				const row = data[i];
@@ -87,7 +94,7 @@ frappe.ui.form.ControlTable = class ControlTable extends frappe.ui.form.Control 
 					continue;
 				}
 
-				const doc = this.frm.doc[table_field][row_idx - 1];
+				const doc = get_rows()[row_idx - 1];
 				if (doc) {
 					let row_values = {};
 					row.forEach((value, data_index) => {
@@ -100,7 +107,11 @@ frappe.ui.form.ControlTable = class ControlTable extends frappe.ui.form.Control 
 						}
 					});
 
-					await frappe.model.set_value(doctype, doc.name, row_values);
+					if (in_dialog) {
+						Object.assign(doc, row_values);
+					} else {
+						await frappe.model.set_value(doctype, doc.name, row_values);
+					}
 
 					if (data_length >= 10) {
 						frappe.show_progress(__("Processing"), i + 1, data_length, null, true);
@@ -112,10 +123,19 @@ frappe.ui.form.ControlTable = class ControlTable extends frappe.ui.form.Control 
 			this.grid.refresh();
 		});
 	}
+	// dialog tables have no meta, only their own fields
+	get_docfields() {
+		return this.grid?.meta?.fields?.length
+			? this.grid.meta.fields
+			: this.grid?.docfields || [];
+	}
+	get_docfield(fieldname) {
+		return this.get_docfields().find((df) => df.fieldname === fieldname);
+	}
 	get_field(field_name) {
 		let fieldname;
 		field_name = field_name.toLowerCase();
-		this.grid?.meta?.fields?.some((field) => {
+		this.get_docfields().some((field) => {
 			if (frappe.model.no_value_type.includes(field.fieldtype)) {
 				return false;
 			}

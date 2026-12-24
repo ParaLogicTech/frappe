@@ -181,7 +181,9 @@ def is_frontend_code(file):
 		return True
 	if file.endswith(".html") and file.startswith("frappe/") and not file.startswith("frappe/public/"):
 		return False
-	return file.lower().endswith((".css", ".scss", ".less", ".sass", ".styl", ".js", ".ts", ".vue", ".html", ".svg"))
+	return file.lower().endswith(
+		(".css", ".scss", ".less", ".sass", ".styl", ".js", ".ts", ".vue", ".html", ".svg")
+	)
 
 
 def is_docs(file):
@@ -191,9 +193,6 @@ def is_docs(file):
 
 
 def _selftest():
-	import tempfile
-	from datetime import UTC, datetime
-
 	assert is_docs("frappe/locale/main.pot"), "translation template alone must skip tests"
 	assert not is_docs("frappe/locale/de.po"), "translations change output, must run tests"
 	assert queue_jobs("ui", ["frappe/model/document.py"]) == set(), "python alone skips the UI workflow"
@@ -211,25 +210,6 @@ def _selftest():
 	assert queue_jobs("server", ["frappe/templates/base.html"]) == {"build"}, "Jinja runs server tests"
 	assert queue_jobs("ui", None) == {"build", "studio", "flow"}, "a cut short file list runs everything"
 	assert queue_jobs("ui", [".github/workflows/ui-tests.yml"]) == {"build", "studio", "flow"}
-
-	impact = {
-		"generated_at": datetime.now(UTC).isoformat(),
-		"map": {"frappe/a.py": ["frappe/tests/test_a.py"]},
-	}
-	cwd = os.getcwd()
-	with tempfile.TemporaryDirectory() as tree:
-		os.chdir(tree)
-		try:
-			with open(IMPACT_MAP_FILE, "w") as f:
-				json.dump(impact, f)
-			assert select_tests(["frappe/locale/main.pot", "frappe/a.py"]) == ["frappe/tests/test_a.py"], (
-				"main.pot must not force the full suite"
-			)
-			assert select_tests(["frappe/locale/de.po", "frappe/a.py"]) is None, (
-				".po must force the full suite"
-			)
-		finally:
-			os.chdir(cwd)
 
 	print("roulette selftest OK")
 

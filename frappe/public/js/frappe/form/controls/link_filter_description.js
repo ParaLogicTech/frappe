@@ -166,6 +166,10 @@ export async function describe_link_filters(doctype, filters) {
 				return __("{0} is not a descendant of {1}", [labelDisplay, valueDisplay]);
 			case "not ancestors of":
 				return __("{0} is not an ancestor of {1}", [labelDisplay, valueDisplay]);
+			case "subtree of":
+				return __("{0} is {1} or under it", [labelDisplay, valueDisplay]);
+			case "not subtree of":
+				return __("{0} is not {1} or under it", [labelDisplay, valueDisplay]);
 			case "timespan":
 				return __("{0} is within {1}", [labelDisplay, valueDisplay]);
 			default:

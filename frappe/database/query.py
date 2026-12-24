@@ -5,7 +5,7 @@ import warnings
 from functools import lru_cache
 from typing import TYPE_CHECKING, Any, Literal
 
-from pypika.enums import Arithmetic
+from pypika.enums import Arithmetic, DatePart
 from pypika.queries import QueryBuilder, Table
 from pypika.terms import AggregateFunction, ArithmeticExpression, Star, Term, ValueWrapper
 
@@ -237,6 +237,8 @@ FUNCTION_MAPPING = {
 # Functions that accept '*' as an argument (e.g., COUNT(*))
 STAR_ALLOWED_FUNCTIONS = frozenset(("COUNT",))
 
+EXTRACT_DATE_PARTS = frozenset(part.value for part in DatePart)
+
 # Mapping from operator names to pypika Arithmetic enum values
 # Operators use dict format: {"ADD": [left, right], "as": "alias"}
 # Supported: ADD (+), SUB (-), MUL (*), DIV (/)
@@ -275,6 +277,7 @@ class Engine:
 		reference_doctype: str | None = None,
 		or_filters: dict[str, FilterValue] | FilterValue | list[list | FilterValue] | None = None,
 		db_query_compat: bool = False,
+		require_read: bool = True,
 	) -> QueryBuilder:
 		"""Build a query with optional compatibility mode for legacy db_query behavior.
 
@@ -284,6 +287,9 @@ class Engine:
 			ignore_user_permissions: Ignore user permissions for the query.
 				Useful for link search queries when the link field has `ignore_user_permissions` set.
 			validate_filters: DEPRECATED. Will be removed in future versions.
+			require_read: When False, permission conditions (user permissions, owner-only roles, shares,
+				permission query conditions) still apply to users whose roles can't read the doctype,
+				for a report's own queries on it.
 		"""
 
 		qb = frappe.local.qb
@@ -296,6 +302,7 @@ class Engine:
 		self.reference_doctype = reference_doctype
 		self.apply_permissions = not ignore_permissions
 		self.ignore_user_permissions = ignore_user_permissions
+		self.require_read = require_read
 		self.function_aliases = set()
 		self.field_aliases = set()
 		self.db_query_compat = db_query_compat
@@ -401,13 +408,13 @@ class Engine:
 	def apply_fields(self, fields):
 		self.fields = self.parse_fields(fields)
 
+		if self.apply_permissions:
+			self.fields = self.apply_field_permissions()
+
 		# Track field aliases for use in group_by/order_by
 		for field in self.fields:
 			if isinstance(field, Field | DynamicTableField) and field.alias:
 				self.field_aliases.add(field.alias)
-
-		if self.apply_permissions:
-			self.fields = self.apply_field_permissions()
 
 		if not self.fields:
 			self.fields = [self.table.name]
@@ -746,7 +753,7 @@ class Engine:
 			nodes = get_nested_set_hierarchy_result(ref_doctype, docname, hierarchy)
 			operator_fn = (
 				OPERATOR_MAP["not in"]
-				if hierarchy in ("not ancestors of", "not descendants of")
+				if hierarchy in ("not ancestors of", "not descendants of", "not subtree of")
 				else OPERATOR_MAP["in"]
 			)
 			return operator_fn(_field, nodes or ("",))
@@ -778,6 +785,12 @@ class Engine:
 						fallback_value = fallback_sql
 
 				return operator_fn(comparison_field, ValueWrapper(fallback_value))
+			elif self.db_query_compat and operator_fn == builtin_operator.eq:
+				# fork: None also matches blank text and 0, as in db_query
+				fallback_sql = self._get_ifnull_fallback(doctype or self.doctype, filter_field_name)
+				if fallback_sql in ("''", "0"):
+					return _field.isnull() | comparison_field.eq("" if fallback_sql == "''" else 0)
+				return _field.isnull()
 			else:
 				return _field.isnull()
 		else:
@@ -1078,8 +1091,11 @@ class Engine:
 		if fieldname in OPTIONAL_FIELDS:
 			return
 
-		# Skip field permission check if doctype has no permissions defined
 		meta = frappe.get_meta(doctype)
+		if not parent_doctype and meta.istable:
+			parent_doctype = self.parent_doctype or self.doctype
+
+		# Skip field permission check if doctype has no permissions defined
 		if not meta.get_permissions(parenttype=parent_doctype):
 			return
 
@@ -1717,7 +1733,7 @@ class Engine:
 		role_permissions = frappe.permissions.get_role_permissions(doctype, user=self.user)
 		has_role_permission = role_permissions.get("read") or role_permissions.get("select")
 
-		if not has_role_permission:
+		if not has_role_permission and getattr(self, "require_read", True):
 			# no role permissions, apply only share permissions
 			shared_docs = frappe.share.get_shared(doctype, self.user)
 			if not shared_docs:
@@ -1844,7 +1860,8 @@ class Engine:
 		"""Build permission-based conditions for the doctype."""
 		if as_condition:
 			condition = self.get_permission_conditions(self.doctype, self.table)
-			return render_criterion(condition) if condition else ""
+			# fork: in brackets, as in db_query: callers join it to their own conditions with "and"
+			return f"({render_criterion(condition)})" if condition else ""
 
 		if not self.ignore_user_permissions:
 			match_filters = []
@@ -1909,7 +1926,8 @@ class Engine:
 					for node in c.nodes_():
 						if isinstance(node, ValueWrapper) and isinstance(node.value, str):
 							node.value = node.value.replace("\\", "\\\\")
-				conditions.append(c.get_sql(with_namespace=True, quote_char=quote_char))
+				# fork: in brackets, as the caller joins the conditions with "and"
+				conditions.append(f"({c.get_sql(with_namespace=True, quote_char=quote_char)})")
 		finally:
 			self.apply_permissions = original_apply_permissions
 
@@ -2324,7 +2342,17 @@ def get_nested_set_hierarchy_result(doctype: str, name: str, hierarchy: str) -> 
 	except IndexError:
 		lft, rgt = None, None
 
-	if hierarchy in ("descendants of", "not descendants of", "descendants of (inclusive)"):
+	if hierarchy in ("subtree of", "not subtree of"):
+		# the node itself and its descendants
+		result = (
+			frappe.qb.from_(table)
+			.select(table.name)
+			.where(table.lft >= lft)
+			.where(table.rgt <= rgt)
+			.orderby(table.lft, order=Order.asc)
+			.run(pluck=True)
+		)
+	elif hierarchy in ("descendants of", "not descendants of", "descendants of (inclusive)"):
 		result = (
 			frappe.qb.from_(table)
 			.select(table.name)
@@ -2479,6 +2507,8 @@ class SQLFunctionParser:
 			for arg in function_args:
 				parsed_arg = self._parse_and_validate_argument(arg, function_name=function_name)
 				parsed_args.append(parsed_arg)
+			if function_name == "EXTRACT" and parsed_args:
+				parsed_args[0] = self._validate_date_part(parsed_args[0])
 			function_call = func_class(*parsed_args)
 		elif isinstance(function_args, (int | float)):
 			function_call = func_class(function_args)
@@ -2604,7 +2634,8 @@ class SQLFunctionParser:
 		elif "`" in arg:
 			if parsed := self.engine._parse_backtick_field_notation(arg):
 				table_name, field_name = parsed
-				self.engine.check_select_field_permission(table_name, field_name)
+				parent_doctype = self.engine.parent_doctype if table_name == self.engine.doctype else None
+				self.engine.check_select_field_permission(table_name, field_name, parent_doctype)
 				return Table(f"tab{table_name}")[field_name]
 			else:
 				frappe.throw(
@@ -2630,6 +2661,16 @@ class SQLFunctionParser:
 				frappe.ValidationError,
 			)
 
+	def _validate_date_part(self, date_part) -> DatePart:
+		"""EXTRACT renders its date part as raw SQL, so only known units are allowed."""
+		if isinstance(date_part, str) and date_part.upper() in EXTRACT_DATE_PARTS:
+			return DatePart(date_part.upper())
+
+		frappe.throw(
+			_("Invalid date part for EXTRACT: {0}").format(date_part),
+			frappe.ValidationError,
+		)
+
 	def _is_valid_field_name(self, name: str) -> bool:
 		"""Check if a string is a valid field name."""
 		# Field names should only contain alphanumeric characters and underscores
@@ -2654,4 +2695,6 @@ class SQLFunctionParser:
 
 	def _check_function_field_permission(self, field_name: str):
 		if self.engine.apply_permissions and self.engine.doctype:
-			self.engine.check_select_field_permission(self.engine.doctype, field_name)
+			self.engine.check_select_field_permission(
+				self.engine.doctype, field_name, self.engine.parent_doctype
+			)

@@ -90,27 +90,60 @@ frappe.ui.form.PrintView = class {
 	}
 
 	setup_toolbar() {
-		this.page.set_primary_action(__("Print"), () => this.printit(), "printer");
+		// the fork's Print Settings pick the primary button: PDF, unless "Print as Primary Button" is set
+		const print_is_primary = this.print_is_primary();
+		if (print_is_primary) {
+			this.page.set_primary_action(__("Print"), () => this.printit(), "printer");
+		} else {
+			this.page.set_primary_action(__("PDF"), () => this.render_pdf(), "download");
+		}
+
+		this.sign_button = this.page.add_button(__("Sign"), () => this.show_signature_dialog(), {
+			icon: "pen",
+		});
+		this.sign_button.toggle(false);
 
 		if (frappe.is_mobile()) {
-			this.page.add_button(__("PDF"), () => this.render_pdf(), {
-				icon: "download",
-				btn_class: "btn-download-pdf",
-			});
+			if (print_is_primary) {
+				this.page.add_button(__("PDF"), () => this.render_pdf(), {
+					icon: "download",
+					btn_class: "btn-download-pdf",
+				});
+			} else {
+				this.print_button = this.page.add_button(__("Print"), () => this.printit(), {
+					icon: "printer",
+				});
+			}
 			this.page.add_button(__("Email"), () => this.email_doc(), { icon: "mail" });
 			this.page.add_button(__("Form"), () => this.go_to_form_view(), {
 				icon: "file-spreadsheet",
 			});
 		} else {
-			this.page.add_action_icon(
-				"download",
-				() => this.render_pdf(),
-				"btn-download-pdf",
-				__("Download PDF")
-			);
+			if (print_is_primary) {
+				this.page.add_action_icon(
+					"download",
+					() => this.render_pdf(),
+					"btn-download-pdf",
+					__("Download PDF")
+				);
+			} else {
+				this.print_button = this.page.add_action_icon(
+					"printer",
+					() => this.printit(),
+					"btn-print",
+					__("Print")
+				);
+			}
 			this.page.add_action_icon("mail", () => this.email_doc(), "", __("Email"));
 			this.page.add_action_icon("file-pen", () => this.go_to_form_view(), "", __("Form"));
 		}
+
+		// with PDF primary, browser printing is offered only for a print server or raw printing
+		this.print_button?.toggle(false);
+	}
+
+	print_is_primary() {
+		return Boolean(cint(this.print_settings.print_as_primary_button));
 	}
 
 	setup_sidebar() {
@@ -178,6 +211,12 @@ frappe.ui.form.PrintView = class {
 		this.letterhead_selector = this.letterhead_field.$input;
 		this.setup_style_picker();
 		this.setup_page_settings();
+
+		this.signed_documents_wrapper = this.add_sidebar_item({
+			fieldtype: "HTML",
+			fieldname: "signed_documents_html",
+		}).$wrapper;
+
 		this.sidebar_dynamic_section = $(`<div class="dynamic-settings"></div>`).appendTo(
 			this.sidebar
 		);
@@ -407,10 +446,14 @@ frappe.ui.form.PrintView = class {
 			this.set_default_print_format,
 			this.set_default_print_language,
 			this.update_letterhead_for_print_format,
+			this.toggle_raw_printing,
+			this.toggle_sign_button,
 			this.preview,
 		].map((fn) => fn.bind(this));
 
 		this.setup_additional_settings();
+		this.refresh_signed_documents();
+
 		return frappe.run_serially(tasks);
 	}
 
@@ -433,6 +476,45 @@ frappe.ui.form.PrintView = class {
 				docname: this.frm.doc.name,
 			})
 			.then((settings) => this.add_settings_to_sidebar(settings));
+	}
+
+	refresh_signed_documents() {
+		this.signed_documents_wrapper.empty();
+		return frappe.db
+			.get_list("Signed Document", {
+				filters: {
+					document_type: this.frm.doc.doctype,
+					document_name: this.frm.doc.name,
+				},
+				fields: ["name", "signed_pdf", "user", "signature_timestamp"],
+				order_by: "creation",
+			})
+			.then((data) => {
+				if ((data || []).length) {
+					$(`<div class="control-label">Signed Documents</div>`).appendTo(
+						this.signed_documents_wrapper
+					);
+					this.signed_documents_list = $(
+						`<div class="signed-document-list"></div>`
+					).appendTo(this.signed_documents_wrapper);
+
+					for (let d of data || []) {
+						let $card = $(
+							`<a class="btn btn-default signed-document-item" href="${encodeURI(
+								d.signed_pdf
+							)}" target="_blank"></a>`
+						).appendTo(this.signed_documents_list);
+						$(`<div class="control-label">Signed On</div>`).appendTo($card);
+						$(
+							`<div class="control-value">${frappe.datetime.str_to_user(
+								d.signature_timestamp
+							)}</div>`
+						).appendTo($card);
+						$(`<div class="control-label">Signed By</div>`).appendTo($card);
+						$(`<div class="control-value">${d.user}</div>`).appendTo($card);
+					}
+				}
+			});
 	}
 
 	add_settings_to_sidebar(settings) {
@@ -531,6 +613,8 @@ frappe.ui.form.PrintView = class {
 	refresh_print_format() {
 		this.toggle_style_picker();
 		this.set_default_print_language();
+		this.toggle_raw_printing();
+		this.toggle_sign_button();
 		this.preview();
 	}
 
@@ -675,8 +759,16 @@ frappe.ui.form.PrintView = class {
 		});
 
 		[
-			["ctrl+p", () => this.printit(), __("Print")],
-			["shift+ctrl+p", () => this.render_pdf(), __("Download PDF")],
+			// Ctrl+P runs the primary button
+			...(this.print_is_primary()
+				? [
+						["ctrl+p", () => this.printit(), __("Print")],
+						["shift+ctrl+p", () => this.render_pdf(), __("Download PDF")],
+				  ]
+				: [
+						["ctrl+p", () => this.render_pdf(), __("Download PDF")],
+						["shift+ctrl+p", () => this.printit(), __("Print")],
+				  ]),
 			["shift+ctrl+e", () => this.email_doc(), __("Email")],
 		].forEach(([shortcut, action, description]) => {
 			frappe.ui.keys.add_shortcut({
@@ -725,8 +817,18 @@ frappe.ui.form.PrintView = class {
 
 	toggle_raw_printing() {
 		const is_raw_printing = this.is_raw_printing();
-		this.wrapper.find(".btn-print-preview").toggle(!is_raw_printing);
-		this.wrapper.find(".btn-download-pdf").toggle(!is_raw_printing);
+		// this.wrapper.find(".btn-print-preview").toggle(!is_raw_printing);
+		// this.wrapper.find(".btn-download-pdf").toggle(!is_raw_printing);
+		this.print_button?.toggle(
+			Boolean(cint(this.print_settings.enable_print_server) || is_raw_printing)
+		);
+	}
+
+	toggle_sign_button() {
+		let print_format = this.get_print_format();
+		let requires_submission = this.frm.meta.is_submittable && this.frm.doc.docstatus != 1;
+		let can_sign = !!print_format.signatories?.length && !requires_submission;
+		this.sign_button?.toggle(can_sign);
 	}
 
 	renders_via_generator(print_format) {
@@ -920,9 +1022,9 @@ frappe.ui.form.PrintView = class {
 	}
 
 	go_to_form_view() {
-		frappe.route_options = {
-			frm: this,
-		};
+		// frappe.route_options = {
+		// 	frm: this,
+		// };
 		frappe.set_route("Form", this.frm.doctype, this.frm.docname);
 	}
 
@@ -1271,12 +1373,7 @@ frappe.ui.form.PrintView = class {
 	}
 
 	get_print_format_printer_map() {
-		// returns the whole object "print_format_printer_map" stored in the localStorage.
-		try {
-			return JSON.parse(localStorage.print_format_printer_map);
-		} catch (e) {
-			return {};
-		}
+		return frappe.ui.get_print_format_printer_map();
 	}
 
 	set_default_print_format() {
@@ -1350,6 +1447,47 @@ frappe.ui.form.PrintView = class {
 
 	set_style(style) {
 		frappe.dom.set_style(style || frappe.boot.print_css, "print-style");
+	}
+
+	show_signature_dialog() {
+		let print_format = this.get_print_format();
+		if (!print_format.signatories?.length) {
+			frappe.msgprint(__("Selected print format does not support signing."));
+			return;
+		}
+
+		frappe.ui.signature_pad.show_signature_dialog({
+			signatories: print_format.signatories,
+			doc: this.frm.doc,
+			callback: (signature_data) => {
+				return this.sign_pdf(signature_data);
+			},
+		});
+	}
+
+	sign_pdf(signature_data) {
+		if (!signature_data?.length) {
+			return;
+		}
+		return frappe.call({
+			method: "frappe.printing.doctype.signed_document.signed_document.sign_pdf",
+			args: {
+				doctype: this.frm.doc.doctype,
+				name: this.frm.doc.name,
+				format: this.selected_format(),
+				no_letterhead: !this.with_letterhead() ? 1 : 0,
+				letterhead: this.get_letterhead(),
+				settings: this.additional_settings,
+				_lang: this.lang_code,
+				signature_data: signature_data,
+			},
+			freeze: 1,
+			freeze_message: __("Signing PDF..."),
+			callback: (r) => {
+				window.open(r.message, "_blank");
+				this.refresh_signed_documents();
+			},
+		});
 	}
 
 	printer_setting_dialog() {

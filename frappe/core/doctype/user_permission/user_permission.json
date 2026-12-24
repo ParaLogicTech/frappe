@@ -9,8 +9,8 @@
  "field_order": [
   "user",
   "allow",
-  "for_value",
   "column_break_3",
+  "for_value",
   "is_default",
   "advanced_control_section",
   "apply_to_all_doctypes",
@@ -90,8 +90,9 @@
   }
  ],
  "grid_page_length": 50,
+ "link_display_mode": "Search",
  "links": [],
- "modified": "2025-12-01 06:55:21.174845",
+ "modified": "2026-12-22 02:31:28.810508",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "User Permission",

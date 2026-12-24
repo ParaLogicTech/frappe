@@ -13,6 +13,7 @@ test.describe("Control Markdown Editor", () => {
 			"image/jpeg"
 		);
 		await desk.click_modal_primary_button("Upload");
-		await expect(editor).toContainText("![](/private/files/sample_image");
+		// fork: uploads start public where attachments may be public, as on Web Page
+		await expect(editor).toContainText("![](/files/sample_image");
 	});
 });

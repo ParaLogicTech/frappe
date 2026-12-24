@@ -5,6 +5,7 @@ import contextlib
 import io
 import mimetypes
 import os
+import re
 import subprocess
 from typing import TYPE_CHECKING
 from urllib.parse import parse_qs, unquote, urlparse
@@ -295,10 +296,10 @@ def prepare_options(html, options):
 	)
 
 	if not options.get("margin-right"):
-		options["margin-right"] = "15mm"
+		options["margin-right"] = "8mm"
 
 	if not options.get("margin-left"):
-		options["margin-left"] = "15mm"
+		options["margin-left"] = "8mm"
 
 	html, html_options = read_options_from_html(html)
 	options.update(html_options or {})
@@ -313,6 +314,7 @@ def prepare_options(html, options):
 	)
 
 	if pdf_page_size == "Custom":
+		# wkhtmltopdf has no "Custom" page size, it only needs the width and height
 		options.pop("page-size", None)
 		options["page-height"] = options.get("page-height") or frappe.db.get_single_value(
 			"Print Settings", "pdf_page_height"
@@ -362,6 +364,7 @@ def read_options_from_html(html):
 		"margin-right",
 		"page-size",
 		"header-spacing",
+		"footer-spacing",
 		"orientation",
 		"page-width",
 		"page-height",
@@ -398,9 +401,16 @@ def get_print_format_styles(soup: "BeautifulSoup") -> list["cssutils.css.Propert
 	# Use css parser to tokenize the classes and their styles
 	parsed_sheet = cssutils.CSSParser(fetcher=lambda url: (None, "")).parseString(stylesheet)
 
+	# Rules inside CSS comments are read too, so a print format can pass options to wkhtmltopdf
+	# without the browser applying them. Each comment is parsed separately as it may contain prose.
+	parsed_rules = list(parsed_sheet)
+	for comment in re.findall(r"/\*(.*?)\*/", stylesheet, re.S):
+		if ".print-format" in comment:
+			parsed_rules.extend(cssutils.CSSParser(fetcher=lambda url: (None, "")).parseString(comment))
+
 	# Get all styles that are only for .print-format
 	valid_styles = []
-	for rule in parsed_sheet:
+	for rule in parsed_rules:
 		if not isinstance(rule, cssutils.css.CSSStyleRule):
 			continue
 
@@ -483,9 +493,9 @@ def prepare_header_footer(soup: "BeautifulSoup"):
 			options[html_id] = fname
 		else:
 			if html_id == "header-html":
-				options["margin-top"] = "15mm"
+				options["margin-top"] = "8mm"
 			elif html_id == "footer-html":
-				options["margin-bottom"] = "15mm"
+				options["margin-bottom"] = "8mm"
 
 	return options
 

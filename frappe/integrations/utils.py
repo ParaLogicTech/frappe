@@ -193,15 +193,18 @@ def create_request_log(
 		{
 			"doctype": "Integration Request",
 			"integration_request_service": service_name,
-			"request_headers": get_json(request_headers),
-			"data": get_json(data),
-			"output": get_json(output),
-			"error": get_json(error),
+			"request_headers": get_json(request_headers) if request_headers else None,
+			"data": get_json(data) if data else None,
+			"output": get_json(output) if output else None,
+			"error": get_json(error) if error else None,
 			"reference_doctype": reference_doctype,
 			"reference_docname": reference_docname,
 			**kwargs,
 		}
 	)
+
+	if integration_request.get("is_remote_request") and not integration_request.get("ip_address"):
+		integration_request.ip_address = frappe.local.request_ip
 
 	if name:
 		integration_request.flags._name = name

@@ -50,6 +50,8 @@ from frappe.utils import (
 	validate_url,
 )
 from frappe.utils.change_log import (
+	check_for_update,
+	get_fork_release,
 	get_source_url,
 	parse_github_url,
 	parse_latest_non_beta_release,
@@ -908,24 +910,22 @@ class TestDateUtils(IntegrationTestCase):
 			)
 
 		# Sunday as start of the week
-		self.assertEqual(
-			frappe.utils.get_first_day_of_week("2020-12-25"),
-			frappe.utils.getdate("2020-12-20"),
-		)
-		self.assertEqual(
-			frappe.utils.get_first_day_of_week("2020-12-21"),
-			frappe.utils.getdate("2020-12-20"),
-		)
+		with patch.object(frappe.utils.data, "get_first_day_of_the_week", return_value="Sunday"):
+			self.assertEqual(
+				frappe.utils.get_first_day_of_week("2020-12-25"), frappe.utils.getdate("2020-12-20")
+			)
+			self.assertEqual(
+				frappe.utils.get_first_day_of_week("2020-12-21"), frappe.utils.getdate("2020-12-20")
+			)
 
 	def test_last_day_of_week(self):
-		self.assertEqual(
-			frappe.utils.get_last_day_of_week("2020-12-24"),
-			frappe.utils.getdate("2020-12-26"),
-		)
-		self.assertEqual(
-			frappe.utils.get_last_day_of_week("2020-12-28"),
-			frappe.utils.getdate("2021-01-02"),
-		)
+		with patch.object(frappe.utils.data, "get_first_day_of_the_week", return_value="Sunday"):
+			self.assertEqual(
+				frappe.utils.get_last_day_of_week("2020-12-24"), frappe.utils.getdate("2020-12-26")
+			)
+			self.assertEqual(
+				frappe.utils.get_last_day_of_week("2020-12-28"), frappe.utils.getdate("2021-01-02")
+			)
 
 	def test_is_last_day_of_the_month(self):
 		self.assertEqual(frappe.utils.is_last_day_of_the_month("2020-12-24"), False)
@@ -1136,6 +1136,33 @@ class TestResponse(IntegrationTestCase):
 		self.assertIsInstance(processed_object["string"], str)
 		with self.assertRaises(TypeError):
 			json.dumps(BAD_OBJECT, default=json_handler)
+
+	def test_report_error_with_unserialisable_response(self):
+		from frappe.api import ApiVersion
+		from frappe.utils.response import report_error
+
+		def as_dict(*args, **kwargs):
+			raise SyntaxError("invalid syntax")
+
+		doc = frappe.get_doc("System Settings")
+		doc.as_dict = as_dict
+
+		original_response = frappe.local.response
+		frappe.local.response = frappe._dict(docs=[doc])
+		try:
+			with patch("frappe.api.get_api_version", return_value=ApiVersion.V1):
+				try:
+					raise frappe.ValidationError
+				except frappe.ValidationError:
+					response = report_error(417)
+		finally:
+			frappe.local.response = original_response
+
+		self.assertEqual(response.status_code, 417)
+		self.assertEqual(response.mimetype, "application/json")
+		data = json.loads(response.data)
+		self.assertEqual(data["exc_type"], "ValidationError")
+		self.assertNotIn("docs", data)
 
 
 class TestTimeDeltaUtils(IntegrationTestCase):
@@ -2006,6 +2033,88 @@ class TestRounding(IntegrationTestCase):
 		self.assertEqual(cint(str(floating_point)), int(floating_point))
 
 
+class TestDataHelpers(IntegrationTestCase):
+	def test_original_name(self):
+		from frappe.utils import original_name
+
+		self.assertEqual(
+			original_name(frappe._dict(name="SINV-0001-2", amended_from="SINV-0001-1")), "SINV-0001"
+		)
+		self.assertEqual(original_name(frappe._dict(name="SINV-0001", amended_from=None)), "SINV-0001")
+		self.assertEqual(original_name(None), "")
+
+	def test_combine_datetime(self):
+		from frappe.utils.data import combine_datetime
+
+		self.assertEqual(combine_datetime("2026-01-02", "10:30:00"), datetime(2026, 1, 2, 10, 30))
+
+	def test_clean_whitespace(self):
+		from frappe.utils.data import clean_whitespace, sanitize_whitespace
+
+		self.assertEqual(sanitize_whitespace("a\xa0b\u200bc\u2003d"), "a b c d")
+		self.assertEqual(sanitize_whitespace(None), None)
+		self.assertEqual(clean_whitespace("  John\xa0\xa0 Doe\n\n\nStreet 1  "), "John Doe\nStreet 1")
+		self.assertEqual(clean_whitespace(None), "")
+
+	def test_rounding_helpers(self):
+		from frappe.utils.data import (
+			round_down,
+			round_half_away_from_zero,
+			round_half_down,
+			round_half_up,
+			round_up,
+		)
+
+		self.assertEqual((round_half_up(2.5), round_half_up(-2.5)), (3, -2))
+		self.assertEqual((round_half_down(2.5), round_half_down(-2.5)), (2, -3))
+		self.assertEqual((round_half_away_from_zero(2.5), round_half_away_from_zero(-2.5)), (3, -3))
+		self.assertEqual(round_half_away_from_zero(-0.125, 2), -0.13)
+
+		self.assertEqual(round_up(1.231, 2), 1.24)
+		self.assertEqual(round_up(1.23, 2), 1.23)
+		self.assertEqual(round_down(1.239, 2), 1.23)
+		self.assertEqual(round_down(-1.231, 2), -1.24)
+
+	def test_smallest_currency_fraction(self):
+		from frappe.utils.data import round_based_on_smallest_currency_fraction
+
+		self.assertEqual(
+			round_based_on_smallest_currency_fraction(10.07, "USD", smallest_currency_fraction_value=0.05),
+			10.05,
+		)
+		self.assertEqual(
+			round_based_on_smallest_currency_fraction(10.08, "USD", smallest_currency_fraction_value=0.05),
+			10.1,
+		)
+		self.assertEqual(
+			round_based_on_smallest_currency_fraction(10.4, "USD", smallest_currency_fraction_value=0), 10
+		)
+
+	def test_strip_html_and_link(self):
+		from frappe.utils import get_link_to_form, strip_html
+
+		self.assertEqual(strip_html("<b>a</b><i>b</i>", repl=" "), " a  b ")
+		self.assertEqual(strip_html(None), "")
+		self.assertIn(' target="_blank">', get_link_to_form("ToDo", "_Test", target="_blank"))
+		self.assertNotIn("target", get_link_to_form("ToDo", "_Test"))
+
+	def test_user_time_format(self):
+		from frappe.utils.data import get_user_time_format
+
+		previous = getattr(frappe.local, "user_time_format", None)
+		self.addCleanup(setattr, frappe.local, "user_time_format", previous)
+
+		frappe.local.user_time_format = "hh:mm:ss a"
+		self.assertEqual(get_user_time_format(), "hh:mm:ss a")
+		frappe.local.user_time_format = "HH:mm"
+		self.assertEqual(get_user_time_format(), "HH:mm")
+
+		from frappe.locale import TIME_FORMAT_CHOICES
+
+		# a site not migrated yet may still store the fork's v15 choices
+		self.assertEqual(TIME_FORMAT_CHOICES["12 Hour"], "hh:mm:ss a")
+
+
 class TestArgumentTypingValidations(IntegrationTestCase):
 	def test_validate_argument_types(self):
 		from unittest.mock import AsyncMock, MagicMock, Mock
@@ -2058,6 +2167,62 @@ class TestArgumentTypingValidations(IntegrationTestCase):
 		with self.assertRaises(FrappeTypeError):
 			test_mocks(1)
 
+	def test_containers_keep_caller_object(self):
+		from frappe.utils.typing_validations import validate_argument_types
+
+		@validate_argument_types
+		def add_key(values: dict, items: list | None = None):
+			values["added"] = 1
+			if items is not None:
+				items.append(2)
+			return values
+
+		values = frappe._dict(a=1)
+		result = add_key(values)
+		self.assertIs(result, values)
+		self.assertEqual(values.added, 1)
+
+		plain, items = {"a": 1}, [1]
+		add_key(plain, items)
+		self.assertEqual(plain, {"a": 1, "added": 1})
+		self.assertEqual(items, [1, 2])
+
+		@validate_argument_types
+		def convert(values: dict[str, int], items: tuple):
+			return values, items
+
+		# converted containers are still passed on as converted
+		self.assertEqual(convert({"a": "1"}, [1]), ({"a": 1}, (1,)))
+
+	def test_empty_string_as_none(self):
+		import datetime
+
+		from frappe.utils.typing_validations import FrappeTypeError, validate_argument_types
+
+		@validate_argument_types
+		def optional_types(
+			amount: float | None,
+			flag: bool | None = True,
+			date: datetime.date | None = None,
+			text: str | None = None,
+			amount_or_text: float | str | None = None,
+		):
+			return amount, flag, date, text, amount_or_text
+
+		# "" becomes None only where the type takes None but not ""
+		self.assertEqual(optional_types("", "", "", "", ""), (None, None, None, "", ""))
+		# values that validate are kept
+		self.assertEqual(optional_types("1.5", "0"), (1.5, False, None, None, None))
+
+		@validate_argument_types
+		def required_types(amount: float, qty: float = 1):
+			return amount, qty
+
+		with self.assertRaises(FrappeTypeError):
+			required_types("")
+		with self.assertRaises(FrappeTypeError):
+			required_types(1, "")
+
 
 class TestChangeLog(IntegrationTestCase):
 	def test_parse_latest_non_beta_release_skips_invalid_tags(self):
@@ -2084,6 +2249,61 @@ class TestChangeLog(IntegrationTestCase):
 
 	def test_get_remote_url(self):
 		self.assertIsInstance(get_source_url("frappe"), str)
+
+	def test_get_fork_release(self):
+		from semantic_version import Version
+
+		self.assertEqual(get_fork_release(Version("15.128.0+pl.8")), 8)
+		self.assertEqual(get_fork_release(Version("15.128.0")), 0)
+		self.assertEqual(get_fork_release(Version("15.128.0+build.5")), 0)
+
+	def test_parse_latest_fork_release(self):
+		from semantic_version import Version
+
+		# semantic_version doesn't order build metadata, so the fork release number decides
+		releases = [{"tag_name": f"v15.128.0+pl.{n}"} for n in (7, 9, 8)]
+		self.assertEqual(parse_latest_non_beta_release(releases, Version("15.128.0+pl.7")), "15.128.0+pl.9")
+		releases.append({"tag_name": "v15.129.0+pl.1"})
+		self.assertEqual(parse_latest_non_beta_release(releases, Version("15.128.0+pl.7")), "15.129.0+pl.1")
+
+	def test_check_for_update_with_fork_releases(self):
+		def get_updates(installed, latest):
+			versions = {"frappe": {"title": "Frappe Framework", "version": installed}}
+			with (
+				# the site may have turned the update popup off
+				patch("frappe.get_system_settings", return_value=0),
+				patch("frappe.utils.change_log.get_versions", return_value=versions),
+				patch(
+					"frappe.utils.change_log.get_source_url",
+					return_value="https://github.com/ParaLogicTech/frappe",
+				),
+				patch(
+					"frappe.utils.change_log._get_latest_releases",
+					return_value=[{"tag_name": f"v{v}"} for v in latest],
+				),
+				patch("frappe.utils.change_log._get_security_issues", return_value=[]),
+				patch("frappe.utils.change_log.add_message_to_redis"),
+			):
+				updates = check_for_update()
+
+			return {
+				update_type: [u.available_version for u in updates[update_type]]
+				for update_type in updates
+				if updates[update_type]
+			}
+
+		# a newer fork release of the same upstream version is a patch update
+		self.assertEqual(
+			get_updates("15.128.0+pl.7", ["15.128.0+pl.8", "15.128.0+pl.7"]), {"patch": ["15.128.0+pl.8"]}
+		)
+		self.assertEqual(get_updates("15.128.0+pl.8", ["15.128.0+pl.8", "15.128.0+pl.7"]), {})
+		# the installed version is newer than the latest release
+		self.assertEqual(get_updates("15.128.0+pl.9", ["15.128.0+pl.8"]), {})
+		# a newer upstream version goes by its own update type
+		self.assertEqual(get_updates("15.128.0+pl.8", ["15.129.0+pl.1"]), {"minor": ["15.129.0+pl.1"]})
+		# apps with their own plain versions (crm, erpnext)
+		self.assertEqual(get_updates("15.0.1", ["15.1.0", "15.0.1"]), {"minor": ["15.1.0"]})
+		self.assertEqual(get_updates("15.1.0", ["15.1.0"]), {})
 
 	def test_parse_github_url(self):
 		# using erpnext as repo in order to be different from the owner

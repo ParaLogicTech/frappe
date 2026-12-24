@@ -105,6 +105,11 @@ frappe.ui.form.ControlAttach = class ControlAttach extends frappe.ui.form.Contro
 			options.make_attachments_public = this.df.make_attachment_public
 				? 1
 				: this.frm.meta.make_attachments_public;
+
+			// set here, not by passing frm: the uploader would then also apply the form's attachment limit
+			if (this.frm.disable_image_optimization) {
+				options.allow_toggle_optimize = false;
+			}
 		}
 
 		if (this.df.options) {
@@ -125,13 +130,15 @@ frappe.ui.form.ControlAttach = class ControlAttach extends frappe.ui.form.Contro
 				filename = file_url_parts[1];
 				dataurl = file_url_parts[2] + ":" + file_url_parts[3];
 			}
+			let href = dataurl || this.value;
+			if (frappe.utils.has_unsafe_url_scheme(href)) href = null;
 			if (this.$input && this.$value) {
 				this.$input.toggle(false);
 				this.$value
 					.toggle(true)
 					.find(".attached-file-link")
 					.text(filename || this.value)
-					.attr("href", dataurl || this.value);
+					.attr("href", href);
 			} else {
 				this.$wrapper.html(`
 					<div class="attached-file flex justify-between align-center">
@@ -143,7 +150,7 @@ frappe.ui.form.ControlAttach = class ControlAttach extends frappe.ui.form.Contro
 				this.$wrapper
 					.find("a")
 					.text(filename || this.value)
-					.attr("href", dataurl || this.value);
+					.attr("href", href);
 			}
 		} else {
 			this.$input?.toggle(true);

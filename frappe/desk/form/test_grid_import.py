@@ -19,7 +19,7 @@ from frappe.desk.form.grid_import import (
 	validate_rows,
 )
 from frappe.tests import IntegrationTestCase
-from frappe.utils import format_datetime
+from frappe.utils import format_datetime, get_user_time_format
 from frappe.utils.xlsxutils import make_xlsx
 
 USER = "grid-import@example.com"
@@ -36,6 +36,11 @@ class TestGridImport(IntegrationTestCase):
 		super().setUpClass()
 		create_user(USER, "Translator")
 		cls.other_contact = frappe.get_doc({"doctype": "Contact", "first_name": "Not Yours"}).insert().name
+		# fork: Contact has no "All: create and edit own" rule (v16 has), so the test's role gets one
+		cls.addClassCleanup(frappe.permissions.reset_perms, "Contact")
+		frappe.permissions.add_permission("Contact", "Translator", ptype="create")
+		for ptype in ("read", "write", "if_owner"):
+			frappe.permissions.update_permission_property("Contact", "Translator", 0, ptype, 1)
 		frappe.set_user(USER)
 		cls.contact = frappe.get_doc({"doctype": "Contact", "first_name": "Grid Import"}).insert().name
 		cls.library_file = cls.attach_file(cls.contact, content=b"phone\n123\n")
@@ -146,7 +151,7 @@ class TestGridImport(IntegrationTestCase):
 		self.assertEqual(parsed[2][0], "09:30:00")
 
 	def test_column_map_matches_label_fieldname_and_template_header(self):
-		headers = ["Number (phone)", "Is Primary Phone", "is_primary_mobile_no", "ID", "Nonsense", ""]
+		headers = ["Number (phone)", "Is Primary Landline", "is_primary_mobile_no", "ID", "Nonsense", ""]
 		column_map = get_column_map("Contact", "phone_nos", json.dumps(headers), docname=self.contact)
 
 		self.assertEqual(
@@ -245,7 +250,8 @@ class TestGridImport(IntegrationTestCase):
 		self.assertEqual(row.get_date("08/25/2026", date_col), "08/25/2026")
 
 		when = datetime.datetime(2026, 8, 25, 14, 5, 9)
-		for value in (format_datetime(when, "dd-MM-yyyy HH:mm:ss"), "2026-08-25 14:05:09"):
+		user_format = f"dd-MM-yyyy {get_user_time_format()}"
+		for value in (format_datetime(when, user_format), "2026-08-25 14:05:09"):
 			self.assertEqual(row.get_datetime(value, date_col), when)
 		self.assertEqual(row.get_datetime("tomorrow", date_col), "tomorrow")
 

@@ -67,3 +67,5 @@ e9bbe03354079cfcef65a77b0c33f57b047a7c93
 
 # some more ruff
 8723a2b6ee9dbec800077f18202ba53b0ef553e7
+# pre-commit formatting
+3d6ce09f8304d5f55888736f45076d1bacb796c5

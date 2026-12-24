@@ -1,0 +1,106 @@
+from unittest.mock import patch
+
+import frappe
+from frappe.patches.v16_0 import (
+	fork_check_offsite_backups,
+	fork_hide_welcome_workspace,
+	fork_set_homepage_from_app_to_desk,
+	fork_time_format_strings,
+)
+from frappe.tests import IntegrationTestCase
+
+
+class TestOffsiteBackupsCheck(IntegrationTestCase):
+	def setUp(self):
+		frappe.db.delete("Singles", {"doctype": ("in", list(fork_check_offsite_backups.BACKUP_SETTINGS))})
+
+	def set_single(self, doctype, field, value):
+		# straight into the table: these DocTypes aren't in frappe any more
+		frappe.db.sql(
+			"insert into `tabSingles` (doctype, field, value) values (%s, %s, %s)", (doctype, field, value)
+		)
+
+	def run_patch(self, installed=False, on_bench=False):
+		app = fork_check_offsite_backups.APP
+		apps = [a for a in frappe.get_installed_apps() if a != app]
+		with (
+			patch.object(frappe, "get_installed_apps", return_value=apps + [app] * installed),
+			patch.object(frappe, "get_all_apps", return_value=apps + [app] * on_bench),
+			patch.object(fork_check_offsite_backups, "add_module_defs") as add_module_defs,
+			patch.object(frappe.db, "set_global") as set_global,
+			patch.object(frappe, "clear_cache"),
+			patch.object(frappe, "setup_module_map"),
+		):
+			fork_check_offsite_backups.execute()
+		if not add_module_defs.called:
+			set_global.assert_not_called()
+			return None
+		return frappe.parse_json(set_global.call_args.args[1])
+
+	def test_stops_when_backups_are_enabled_without_the_app(self):
+		self.set_single("Google Drive", "enable", "1")
+		self.set_single("Dropbox Settings", "enabled", "0")
+		with self.assertRaisesRegex(frappe.ValidationError, r"\(Google Drive\)"):
+			self.run_patch()
+
+	def test_installs_the_app_when_it_is_on_the_bench(self):
+		self.set_single("Google Drive", "enable", "1")
+		installed_apps = self.run_patch(on_bench=True)
+		self.assertEqual(installed_apps[0], "frappe")
+		self.assertEqual(installed_apps[-1], "offsite_backups")
+
+	def test_does_nothing_when_backups_are_off_or_the_app_is_installed(self):
+		self.set_single("S3 Backup Settings", "enabled", "0")
+		self.set_single("Google Drive", "file_backup", "1")
+		self.assertIsNone(self.run_patch(on_bench=True))
+
+		self.set_single("Google Drive", "enable", "1")
+		self.assertIsNone(self.run_patch(installed=True, on_bench=True))
+
+	def test_migrate_never_skips_it(self):
+		self.assertIn(
+			"frappe.patches.v16_0.fork_check_offsite_backups", frappe.get_hooks("never_skip_patches")
+		)
+
+
+class TestTimeFormatStrings(IntegrationTestCase):
+	def test_countries_get_format_strings(self):
+		frappe.db.set_value("Country", "Pakistan", "time_format", "12 Hour")
+		frappe.db.set_value("Country", "India", "time_format", "24 Hour")
+		fork_time_format_strings.execute()
+		self.assertEqual(frappe.db.get_value("Country", "Pakistan", "time_format"), "hh:mm:ss a")
+		self.assertEqual(frappe.db.get_value("Country", "India", "time_format"), "HH:mm:ss")
+
+	def test_new_country_has_a_time_format_system_settings_takes(self):
+		options = frappe.get_meta("System Settings").get_field("time_format").options.split("\n")
+		self.assertIn(frappe.new_doc("Country").time_format, options)
+
+
+class TestHomePage(IntegrationTestCase):
+	def migrated(self, home_page):
+		frappe.db.set_single_value("Website Settings", "home_page", home_page)
+		fork_set_homepage_from_app_to_desk.execute()
+		return frappe.db.get_single_value("Website Settings", "home_page")
+
+	def test_app_becomes_desk(self):
+		self.assertEqual(self.migrated("app"), "/desk")
+		self.assertEqual(self.migrated("/app"), "/desk")
+		self.assertEqual(self.migrated("/app/item"), "/desk/item")
+
+	def test_other_home_pages_stay(self):
+		for home_page in ("", "login", "/apply", "about/app"):
+			self.assertEqual(self.migrated(home_page), home_page)
+
+
+class TestWelcomeWorkspace(IntegrationTestCase):
+	def test_v15_leftover_is_hidden(self):
+		frappe.get_doc(
+			doctype="Workspace",
+			label="Welcome Workspace",
+			title="Welcome Workspace",
+			module="Core",
+			public=1,
+			content="[]",
+		).insert()
+		fork_hide_welcome_workspace.execute()
+		self.assertTrue(frappe.db.get_value("Workspace", "Welcome Workspace", "is_hidden"))

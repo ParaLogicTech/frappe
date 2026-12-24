@@ -21,7 +21,7 @@ frappe.ui.form.ControlMultiCheck = class ControlMultiCheck extends frappe.ui.for
 		const columns = this.df.columns;
 		this.$checkbox_area = $('<div class="checkbox-options"></div>').appendTo(this.wrapper);
 		this.$checkbox_area.get(0).style.setProperty("--checkbox-options-columns", columns);
-		this.$checkbox_area.get(0).style.setProperty("padding", "1em");
+		// this.$checkbox_area.get(0).style.setProperty("padding", "1em");
 	}
 
 	refresh() {

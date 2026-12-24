@@ -104,6 +104,7 @@ frappe.ui.form.on("Auto Email Report", {
 			var filters = {};
 			var dialog;
 			let report_filters;
+			let report_name;
 
 			if (
 				frm.doc.report_type === "Custom Report" &&
@@ -121,15 +122,15 @@ frappe.ui.form.on("Auto Email Report", {
 				}
 
 				report_filters = frappe.query_reports[frm.doc.reference_report].filters;
+				report_name = frm.doc.reference_report;
 			} else {
 				filters = JSON.parse(frm.doc.filters || "{}");
 				report_filters = reference_report.filters;
 			}
 
-			frm.set_value(
-				"filter_meta",
-				report_filters && report_filters.length > 0 ? JSON.stringify(report_filters) : ""
-			);
+			frm.doc.filter_meta =
+				report_filters && report_filters.length > 0 ? JSON.stringify(report_filters) : "";
+			frm.refresh_field("filter_meta");
 
 			var report_filters_list = [];
 			$.each(report_filters, function (key, val) {
@@ -176,6 +177,7 @@ frappe.ui.form.on("Auto Email Report", {
 			);
 			table.on("click", function () {
 				dialog = new frappe.ui.Dialog({
+					title: __("Edit Filters"),
 					fields: dialog_filter_fields,
 					primary_action: function (values) {
 						this.hide();
@@ -187,10 +189,14 @@ frappe.ui.form.on("Auto Email Report", {
 
 				// add filters defined in onload event of report
 				if (reference_report.onload) {
-					frappe.query_report = new frappe.views.QueryReport({
-						filters: dialog.fields_list,
-					});
-					reference_report.onload(frappe.query_report);
+					try {
+						frappe.query_report = new frappe.views.QueryReport({
+							filters: dialog.fields_list,
+						});
+						reference_report.onload(frappe.query_report);
+					} catch (e) {
+						// the filters dialog still works if the report's onload fails here
+					}
 				}
 
 				dialog.doc = dialog.doc || {};

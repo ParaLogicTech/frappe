@@ -59,6 +59,7 @@ from frappe.utils import (
 	get_table_name,
 	is_a_property,
 	now,
+	round_half_away_from_zero,
 	sanitize_html,
 	strip_html,
 )
@@ -129,7 +130,9 @@ def import_controller(doctype):
 
 	module_name = "Core"
 	if doctype not in DOCTYPES_FOR_DOCTYPE:
-		doctype_info = frappe.db.get_value("DocType", doctype, ("module", "custom", "is_tree"), as_dict=True)
+		doctype_info = frappe.db.get_value(
+			"DocType", doctype, ("module", "custom", "is_tree"), as_dict=True, cache=True
+		)
 		if doctype_info:
 			if doctype_info.custom:
 				return NestedSet if doctype_info.is_tree else Document
@@ -717,6 +720,7 @@ class Document(_DocumentBase):
 		self.check_if_latest()
 		self._validate_links()
 		self.run_method("before_insert")
+		self.apply_auto_value_setters()
 		self.set_new_name(set_name=set_name, set_child_names=set_child_names)
 		self.set_parent_in_children()
 		self.validate_higher_perm_levels()
@@ -830,6 +834,10 @@ class Document(_DocumentBase):
 
 		self.validate_higher_perm_levels()
 		self._validate_links()
+
+		if self._action != "cancel":
+			self.apply_auto_value_setters()
+
 		self.run_before_save_methods()
 
 		if self._action != "cancel":
@@ -884,7 +892,12 @@ class Document(_DocumentBase):
 					"is_private": attach_item.is_private,
 				}
 			)
-			_file.save()
+			_file.flags.is_amended = True
+
+			try:
+				_file.save()
+			except Exception:
+				self.log_error("Error Attaching File")
 
 	def update_children(self):
 		"""update child tables"""
@@ -1366,7 +1379,7 @@ class Document(_DocumentBase):
 					if d.is_new():
 						d.update_if_missing(new_doc)
 
-	def check_if_latest(self):
+	def check_if_latest(self, check_docstatus_transition=True):
 		"""Checks if `modified` timestamp provided by document being updated is same as the
 		`modified` timestamp in the database. If there is a different, the document has been
 		updated in the database after the current copy was read. Will throw an error if
@@ -1383,7 +1396,8 @@ class Document(_DocumentBase):
 		previous = self._doc_before_save
 		# previous is None for new document insert
 		if not previous and self._action != "discard":
-			self.check_docstatus_transition(0)
+			if check_docstatus_transition:
+				self.check_docstatus_transition(0)
 			return
 
 		previous_modified = get_datetime(previous.modified) if previous.modified else None
@@ -1396,7 +1410,7 @@ class Document(_DocumentBase):
 				raise_exception=frappe.TimestampMismatchError,
 			)
 
-		if not self.meta.issingle and self._action != "discard":
+		if not self.meta.issingle and self._action != "discard" and check_docstatus_transition:
 			self.check_docstatus_transition(previous.docstatus)
 
 	def check_docstatus_transition(self, to_docstatus):
@@ -1462,13 +1476,30 @@ class Document(_DocumentBase):
 
 		self._validate_update_after_submit()
 		for d in self.get_all_children():
-			if d.is_new() and self.meta.get_field(d.parentfield).allow_on_submit:
+			disallowed = self.is_disallowed_on_submit(d.parentfield)
+			if d.is_new() and self.meta.get_field(d.parentfield).allow_on_submit and not disallowed:
 				# in case of a new row, don't validate allow on submit, if table is allow on submit
 				continue
 
 			d._validate_update_after_submit()
 
 		# TODO check only allowed values are updated
+
+	def apply_auto_value_setters(self):
+		if self.doctype in ("Auto Value Setter", "DocType"):
+			return
+		if (
+			not self.meta.get("allow_auto_value_setter")
+			or frappe.flags.ignore_auto_value_setters
+			or self.flags.ignore_auto_value_setters
+		):
+			return
+
+		from frappe.core.doctype.auto_value_setter.auto_value_setter import apply_auto_value_setters
+
+		apply_auto_value_setters(self)
+		for d in self.get_all_children():
+			apply_auto_value_setters(d, self)
 
 	def _validate_mandatory(self):
 		if self.flags.ignore_mandatory:
@@ -1496,6 +1527,9 @@ class Document(_DocumentBase):
 	def _validate_links(self):
 		if self.flags.ignore_links or self._action == "cancel":
 			return
+
+		if self._action != "submit":
+			self.run_method("before_validate_links")
 
 		children = self.get_all_children()
 		prefetched = self._prefetch_link_values([self, *children])
@@ -1567,6 +1601,20 @@ class Document(_DocumentBase):
 
 		return children
 
+	@staticmethod
+	def has_method(doctype: str, method: str):
+		try:
+			controller = get_controller(doctype)
+			if hasattr(controller, method):
+				return True
+		except Exception:
+			pass
+
+		if frappe.get_doc_hooks().get(doctype, {}).get(method):
+			return True
+
+		return False
+
 	def run_method(self, method: str, *args, **kwargs):
 		"""run standard triggers, plus those in hooks"""
 
@@ -1584,7 +1632,7 @@ class Document(_DocumentBase):
 		fn.__name__ = str(method)
 		out = Document.hook(fn)(self, *args, **kwargs)
 
-		self.run_notifications(method)
+		self.run_notifications(method, context=kwargs.get("context"))
 		run_webhooks(self, method)
 		run_server_script_for_doc_event(self, method)
 		run_automations(self, method)
@@ -1594,7 +1642,7 @@ class Document(_DocumentBase):
 	def run_trigger(self, method, *args, **kwargs):
 		return self.run_method(method, *args, **kwargs)
 
-	def run_notifications(self, method):
+	def run_notifications(self, method, context=None):
 		"""Run notifications for this method"""
 		if (
 			method == "onload"
@@ -1629,7 +1677,7 @@ class Document(_DocumentBase):
 			if alert.name in self.flags.notifications_executed:
 				return
 
-			evaluate_alert(self, alert.name, alert.event)
+			evaluate_alert(self, alert.name, alert.event, context=context)
 			self.flags.notifications_executed.append(alert.name)
 
 		event_map = {
@@ -1699,12 +1747,14 @@ class Document(_DocumentBase):
 		delattr(self, "_action")
 		self.run_method("on_discard")
 
-	@frappe.whitelist()
-	def rename(self, name: str | int, merge: bool = False, force: bool = False, validate_rename: bool = True):
-		"""Rename the document to `name`. This transforms the current object."""
+	@frappe.whitelist(methods=["POST"])
+	def rename(self, name: str | int, merge: bool = False):
+		"""Rename the document to `name`. This transforms the current object.
+
+		Takes no `force`, since requests call it; server code uses `_rename(force=True)`."""
 		if not self.flags.ignore_permissions:
 			frappe.has_permission(self.doctype, "write", self.name, throw=True)
-		return self._rename(name=name, merge=merge, force=force)
+		return self._rename(name=name, merge=merge)
 
 	def delete(self, ignore_permissions=False, force=False, *, delete_permanently=False):
 		"""Delete document."""
@@ -1822,26 +1872,7 @@ class Document(_DocumentBase):
 			)
 
 	def notify_update(self):
-		"""Publish realtime that the current document is modified"""
-		if (
-			frappe.flags.in_import
-			or frappe.flags.in_patch
-			or frappe.flags.in_migrate
-			or frappe.flags.in_install
-		):
-			return
-
-		frappe.publish_realtime(
-			"doc_update",
-			{"modified": self.modified, "doctype": self.doctype, "name": self.name},
-			doctype=self.doctype,
-			docname=self.name,
-			after_commit=True,
-		)
-
-		if not self.meta.get("read_only") and not self.meta.get("issingle") and not self.meta.get("istable"):
-			data = {"doctype": self.doctype, "name": self.name, "user": frappe.session.user}
-			frappe.publish_realtime("list_update", data, after_commit=True)
+		notify_doc_update(self.doctype, self.name, self.modified)
 
 	def db_set(self, fieldname, value=None, update_modified=True, notify=False, commit=False):
 		"""Set a value in the document object, update the timestamp and update the database.
@@ -1950,19 +1981,18 @@ class Document(_DocumentBase):
 		methods, set properties in the document."""
 
 		def add_to_return_value(self, new_return_value):
-			if new_return_value is None:
-				self._return_value = self.get("_return_value")
-				return
-
 			if isinstance(new_return_value, dict):
 				if not self.get("_return_value"):
 					self._return_value = {}
 				self._return_value.update(new_return_value)
 			else:
-				self._return_value = new_return_value
+				self._return_value = (
+					new_return_value if new_return_value is not None else self.get("_return_value")
+				)
 
 		def compose(fn, *hooks):
 			def runner(self, method, *args, **kwargs):
+				self._return_value = None
 				add_to_return_value(self, fn(self, *args, **kwargs))
 				for f in hooks:
 					try:
@@ -2012,22 +2042,22 @@ class Document(_DocumentBase):
 		val2 = doc.cast(val2, df)
 
 		if not compare(val1, condition, val2):
-			label = doc.meta.get_label(fieldname)
+			label = _(doc.meta.get_label(fieldname))
 			if doc.get("parentfield"):
-				msg = _("Incorrect value in row {0}:").format(doc.idx)
+				msg = _("Incorrect value in row {0}:").format(doc.idx) + " "
 			else:
-				msg = _("Incorrect value:")
+				msg = _("Incorrect value:") + " "
 
 			if condition == "in":
-				msg += _("{0} must be one of {1}").format(label, val2)
+				msg += _("{0} must be one of {1}").format(frappe.bold(label), frappe.bold(val2))
 			elif condition == "not in":
-				msg += _("{0} must be none of {1}").format(label, val2)
+				msg += _("{0} must be none of {1}").format(frappe.bold(label), frappe.bold(val2))
 			elif condition == "^":
-				msg += _("{0} must be beginning with '{1}'").format(label, val2)
+				msg += _("{0} must be beginning with '{1}'").format(frappe.bold(label), frappe.bold(val2))
 			elif condition == "=":
-				msg += _("{0} must be equal to '{1}'").format(label, val2)
+				msg += _("{0} must be equal to '{1}'").format(frappe.bold(label), frappe.bold(val2))
 			else:
-				msg += _("{0} must be {1} {2}").format(label, condition, val2)
+				msg += _("{0} must be {1} {2}").format(frappe.bold(label), condition, frappe.bold(val2))
 
 			# raise passed exception or True
 			msgprint(msg, raise_exception=raise_exception or True)
@@ -2040,7 +2070,7 @@ class Document(_DocumentBase):
 				_("Table {0} cannot be empty").format(label), raise_exception or frappe.EmptyTableError
 			)
 
-	def round_floats_in(self, doc, fieldnames=None, do_not_round_fields=None):
+	def round_floats_in(self, doc, fieldnames=None, do_not_round_fields=None, excluding=None):
 		"""Round floats for all `Currency`, `Float`, `Percent` fields for the given doc.
 
 		:param doc: Document whose numeric properties are to be rounded.
@@ -2051,20 +2081,23 @@ class Document(_DocumentBase):
 				for df in doc.meta.get("fields", {"fieldtype": ["in", ["Currency", "Float", "Percent"]]})
 			)
 
+		# backwards compatibility
+		do_not_round_fields = do_not_round_fields or excluding
+
 		# PERF: flt internally has to resolve this if we don't specify it.
 		rounding_method = frappe.get_system_settings("rounding_method")
 		for fieldname in fieldnames:
 			if do_not_round_fields and fieldname in do_not_round_fields:
-				continue
-
-			doc.set(
-				fieldname,
-				flt(
-					doc.get(fieldname),
-					self.precision(fieldname, doc.get("parentfield")),
-					rounding_method=rounding_method,
-				),
-			)
+				doc.set(fieldname, flt(doc.get(fieldname)))
+			else:
+				doc.set(
+					fieldname,
+					flt(
+						doc.get(fieldname),
+						self.precision(fieldname, doc.get("parentfield")),
+						rounding_method=rounding_method,
+					),
+				)
 
 	def get_url(self):
 		"""Return Desk URL for this document."""
@@ -2407,13 +2440,13 @@ class Document(_DocumentBase):
 
 		return self
 
-	def update_if_missing(self, d):
+	def update_if_missing(self, d, force_fields=None):
 		"""Set default values for fields without existing values"""
 		if isinstance(d, Document):
 			d = d.get_valid_dict()
 
 		for key, value in d.items():
-			if (
+			if (force_fields and key in force_fields) or (
 				value is not None
 				and self.get(key) is None
 				# dont_update_if_missing is a list of fieldnames
@@ -2444,7 +2477,8 @@ class Document(_DocumentBase):
 		return value
 
 	def getone(self, key, filters=None):
-		return self.get(key, filters=filters, limit=1)[0]
+		rows = self.get(key, filters=filters, limit=1)
+		return rows[0] if rows else None
 
 	def set(self, key, value, as_value=False):
 		if key in RESERVED_KEYWORDS:
@@ -3261,6 +3295,7 @@ class Document(_DocumentBase):
 
 	def _validate_data_fields(self):
 		from frappe.utils import (
+			has_unsafe_url_scheme,
 			split_emails,
 			validate_email_address,
 			validate_iban,
@@ -3273,6 +3308,13 @@ class Document(_DocumentBase):
 		for phone_field in self.meta.get_phone_fields():
 			phone = self.get(phone_field.fieldname)
 			validate_phone_number_with_country_code(phone, phone_field.fieldname, _(phone_field.label))
+
+		for attach_field in self.meta.get("fields", {"fieldtype": ["in", ["Attach", "Attach Image"]]}):
+			file_url = self.get(attach_field.fieldname)
+			if isinstance(file_url, str) and has_unsafe_url_scheme(file_url):
+				frappe.throw(
+					_("'{0}' is not a valid URL").format(frappe.bold(file_url)), title=_("Invalid URL")
+				)
 
 		# data_field options defined in frappe.model.data_field_options
 		for data_field in self.meta.get_data_fields():
@@ -3301,6 +3343,10 @@ class Document(_DocumentBase):
 
 			if data_field_options == "URL":
 				validate_url(data, throw=True)
+				if has_unsafe_url_scheme(data):
+					frappe.throw(
+						_("'{0}' is not a valid URL").format(frappe.bold(data)), title=_("Invalid URL")
+					)
 
 			if data_field_options == "IBAN":
 				validate_iban(data, throw=True)
@@ -3409,7 +3455,12 @@ class Document(_DocumentBase):
 			df = self.meta.get_field(key)
 			db_value = db_values.get(key)
 
-			if df and not df.allow_on_submit and not df.is_virtual and (self.get(key) or db_value):
+			if (
+				df
+				and (not df.allow_on_submit or self.is_disallowed_on_submit(df.fieldname))
+				and not df.is_virtual
+				and (self.get(key) or db_value)
+			):
 				if df.fieldtype in table_fields:
 					# just check if the table size has changed
 					# individual fields will be checked in the loop for children
@@ -3418,6 +3469,10 @@ class Document(_DocumentBase):
 
 				else:
 					self_value = self.get_value(key)
+
+				if df.fieldtype in ("Currency", "Float", "Percent"):
+					self_value = round_half_away_from_zero(self_value, 9)
+
 				# Postgres stores values as `datetime.time`, MariaDB as `timedelta`
 				if isinstance(self_value, datetime.timedelta) and isinstance(db_value, datetime.time):
 					db_value = datetime.timedelta(
@@ -3431,12 +3486,36 @@ class Document(_DocumentBase):
 						_("{0} Not allowed to change {1} after submission from {2} to {3}").format(
 							f"Row #{self.idx}:" if self.get("parent") else "",
 							frappe.bold(_(df.label, context=df.parent)),
-							frappe.bold(db_value),
-							frappe.bold(self_value),
+							frappe.bold(frappe.format(db_value, df=df, doc=db_values)),
+							frappe.bold(frappe.format(self_value, df=df, doc=self)),
 						),
 						frappe.UpdateAfterSubmitError,
 						title=_("Cannot Update After Submit"),
 					)
+
+	def is_disallowed_on_submit(self, fieldname):
+		doc = getattr(self, "parent_doc", None) or self
+		disallowed_fields = doc.flags.disallow_on_submit or []
+		return (fieldname, self.get("parentfield") or None) in disallowed_fields
+
+	def get_fields_for_disallow_on_submit(self, excluding_fields=None):
+		if not excluding_fields:
+			excluding_fields = []
+
+		disallowed_fields = [
+			(df.fieldname, None)
+			for df in self.meta.fields
+			if df.allow_on_submit and df.fieldname not in excluding_fields
+		]
+
+		table_fields = self.meta.get_table_fields()
+		for table_df in table_fields:
+			table_meta = frappe.get_meta(table_df.options)
+			disallowed_fields += [
+				(df.fieldname, table_df.fieldname) for df in table_meta.fields if df.get("allow_on_submit")
+			]
+
+		return disallowed_fields
 
 	def _sanitize_content(self, action=None):
 		"""Sanitize HTML and Email in field values. Used to prevent XSS.
@@ -3546,7 +3625,15 @@ class Document(_DocumentBase):
 		return self._precision[cache_key][fieldname]
 
 	def get_formatted(
-		self, fieldname, doc=None, currency=None, absolute_value=False, translated=False, format=None
+		self,
+		fieldname,
+		doc=None,
+		currency=None,
+		absolute_value=False,
+		translated=False,
+		format=None,
+		precision=None,
+		negative_value=False,
 	):
 		from frappe.utils.formatters import format_value
 
@@ -3576,7 +3663,10 @@ class Document(_DocumentBase):
 		if (absolute_value or doc.get("absolute_value")) and isinstance(val, int | float):
 			val = abs(self.get(fieldname))
 
-		return format_value(val, df=df, doc=doc, currency=currency, format=format)
+		if negative_value and isinstance(val, int | float):
+			val = -1 * self.get(fieldname)
+
+		return format_value(val, df=df, doc=doc, currency=currency, format=format, precision=precision)
 
 	def is_print_hide(self, fieldname, df=None, for_print=True):
 		"""Return True if fieldname is to be hidden for print.
@@ -3760,13 +3850,29 @@ def execute_action(__doctype, __name, __action, **kwargs):
 		frappe.db.rollback()
 
 		# add a comment (?)
-		if frappe.message_log:
-			msg = frappe.message_log[-1].get("message")
-		else:
-			msg = "<pre><code>" + frappe.get_traceback() + "</pre></code>"
-
+		msg = "<pre><code>" + frappe.get_traceback() + "</pre></code>"
 		doc.add_comment("Comment", _("Action Failed") + "<br><br>" + msg)
 	doc.notify_update()
+
+
+def notify_doc_update(doctype, name, modified):
+	"""Publish realtime that the document is modified"""
+	if frappe.flags.in_import or frappe.flags.in_patch or frappe.flags.in_migrate or frappe.flags.in_install:
+		return
+
+	meta = frappe.get_meta(doctype)
+
+	frappe.publish_realtime(
+		"doc_update",
+		{"modified": modified, "doctype": doctype, "name": name},
+		doctype=doctype,
+		docname=name,
+		after_commit=True,
+	)
+
+	if not meta.get("read_only") and not meta.get("issingle") and not meta.get("istable"):
+		data = {"doctype": doctype, "name": name, "user": frappe.session.user}
+		frappe.publish_realtime("list_update", data, after_commit=True)
 
 
 def bulk_insert(

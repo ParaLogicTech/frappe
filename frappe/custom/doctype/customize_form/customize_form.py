@@ -44,6 +44,7 @@ class CustomizeForm(Document):
 		actions: DF.Table[DocTypeAction]
 		allow_auto_repeat: DF.Check
 		allow_bulk_edit: DF.Check
+		allow_auto_value_setter: DF.Check
 		allow_copy: DF.Check
 		allow_import: DF.Check
 		autoname: DF.Data | None
@@ -127,10 +128,10 @@ class CustomizeForm(Document):
 		"""
 		Check if the doctype is allowed to be customized.
 		"""
-		if self.doc_type in core_doctypes_list:
+		if self.doc_type in core_doctypes_list and not frappe.conf.get("developer_mode"):
 			frappe.throw(_("Core DocTypes cannot be customized."))
 
-		if meta.issingle:
+		if meta.issingle and not frappe.conf.get("developer_mode"):
 			frappe.throw(_("Single DocTypes cannot be customized."))
 
 		if meta.custom:
@@ -284,7 +285,11 @@ class CustomizeForm(Document):
 		# docfield
 		for df in self.get("fields"):
 			meta_df = meta.get("fields", {"fieldname": df.fieldname})
-			if not meta_df or not is_standard_or_system_generated_field(meta_df[0]):
+			if not meta_df:
+				continue
+			if meta_df[0].get("is_custom_field") and (
+				not meta_df[0].get("is_system_generated") or frappe.conf.get("developer_mode")
+			):
 				continue
 
 			self.set_property_setters_for_docfield(meta, df, meta_df)
@@ -296,6 +301,9 @@ class CustomizeForm(Document):
 		self.set_property_setter_for_field_order(frappe.get_meta(self.doc_type, cached=False))
 
 	def set_property_setter_for_field_order(self, meta):
+		if frappe.conf.get("developer_mode"):
+			return
+
 		new_order = [df.fieldname for df in self.fields]
 		existing_order = getattr(meta, "field_order", None)
 		default_order = [
@@ -307,6 +315,16 @@ class CustomizeForm(Document):
 				delete_property_setter(self.doc_type, "field_order")
 
 			return
+
+		# fork: moved custom fields are placed by their insert_after, so field_order is only saved when that isn't enough
+		if [fieldname for fieldname in new_order if fieldname in default_order] == default_order:
+			if existing_order:
+				delete_property_setter(self.doc_type, "field_order")
+				meta = frappe.get_meta(self.doc_type, cached=False)
+				existing_order = None
+
+			if new_order == [df.fieldname for df in meta.fields]:
+				return
 
 		if existing_order and new_order == json.loads(existing_order):
 			return
@@ -484,14 +502,14 @@ class CustomizeForm(Document):
 
 	def update_custom_fields(self):
 		for i, df in enumerate(self.get("fields")):
-			if is_standard_or_system_generated_field(df):
-				continue
-
-			if not frappe.db.exists("Custom Field", {"dt": self.doc_type, "fieldname": df.fieldname}):
-				self.add_custom_field(df, i)
-				self.flags.update_db = True
-			else:
-				self.update_in_custom_field(df, i)
+			if df.get("is_custom_field") and (
+				frappe.conf.get("developer_mode") or not df.get("is_system_generated")
+			):
+				if not frappe.db.exists("Custom Field", {"dt": self.doc_type, "fieldname": df.fieldname}):
+					self.add_custom_field(df, i)
+					self.flags.update_db = True
+				else:
+					self.update_in_custom_field(df, i)
 
 		self.delete_custom_fields()
 
@@ -510,6 +528,9 @@ class CustomizeForm(Document):
 			d.insert_after = self.fields[i - 1].fieldname
 		d.idx = i
 
+		if df.fieldname:
+			d.fieldname = df.fieldname
+
 		d.insert()
 		df.fieldname = d.fieldname
 
@@ -519,7 +540,7 @@ class CustomizeForm(Document):
 	def update_in_custom_field(self, df, i):
 		meta = frappe.get_meta(self.doc_type)
 		meta_df = meta.get("fields", {"fieldname": df.fieldname})
-		if not meta_df or is_standard_or_system_generated_field(meta_df[0]):
+		if not (meta_df and meta_df[0].get("is_custom_field")):
 			# not a custom field
 			return
 
@@ -527,7 +548,7 @@ class CustomizeForm(Document):
 		validate_decimal_length(df, custom_field)
 		changed = False
 		for prop in docfield_properties:
-			if df.get(prop) != custom_field.get(prop):
+			if custom_field.meta.has_field(prop) and df.get(prop) != custom_field.get(prop):
 				if prop == "fieldtype":
 					self.validate_fieldtype_change(df, meta_df[0].get(prop), df.get(prop))
 				if prop == "in_global_search":
@@ -545,6 +566,7 @@ class CustomizeForm(Document):
 				changed = True
 
 		if changed:
+			custom_field.set_user_and_timestamp()
 			custom_field.db_update()
 			self.flags.update_db = True
 			# custom_field.save()
@@ -556,7 +578,7 @@ class CustomizeForm(Document):
 		}
 		for fieldname in fields_to_remove:
 			df = meta.get("fields", {"fieldname": fieldname})[0]
-			if not is_standard_or_system_generated_field(df):
+			if df.get("is_custom_field"):
 				frappe.delete_doc("Custom Field", df.name)
 
 	def make_property_setter(self, prop, value, property_type, fieldname=None, apply_on=None, row_name=None):
@@ -582,6 +604,7 @@ class CustomizeForm(Document):
 				"property_type": property_type,
 			},
 			is_system_generated=False,
+			validate_fields_for_doctype=False,
 		)
 
 	def get_existing_property_value(self, property_name, fieldname=None):
@@ -615,7 +638,7 @@ class CustomizeForm(Document):
 			else:
 				self.flags.update_db = True
 
-		else:
+		elif not frappe.conf.get("developer_mode"):
 			frappe.throw(
 				_("Fieldtype cannot be changed from {0} to {1} in row {2}").format(
 					old_value, new_value, df.idx
@@ -767,6 +790,7 @@ doctype_properties = {
 	"track_changes": "Check",
 	"track_views": "Check",
 	"allow_auto_repeat": "Check",
+	"allow_auto_value_setter": "Check",
 	"allow_import": "Check",
 	"allow_bulk_edit": "Check",
 	"show_name_in_global_search": "Check",
@@ -803,6 +827,7 @@ docfield_properties = {
 	"alignment": "Select",
 	"non_negative": "Check",
 	"reqd": "Check",
+	"search_index": "Check",
 	"unique": "Check",
 	"ignore_user_permissions": "Check",
 	"in_list_view": "Check",
@@ -875,4 +900,4 @@ ALLOWED_FIELDTYPE_CHANGE = (
 	("Table", "Table MultiSelect"),
 )
 
-ALLOWED_OPTIONS_CHANGE = ("Read Only", "HTML", "Data")
+ALLOWED_OPTIONS_CHANGE = ("Read Only", "HTML", "Data", "Rating")

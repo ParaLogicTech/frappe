@@ -2,13 +2,17 @@
 # License: MIT. See LICENSE
 
 import json
+import re
 
 import frappe
 from frappe.model.document import Document
 from frappe.permissions import AUTOMATIC_ROLES
-from frappe.utils import get_fullname, parse_addr
+from frappe.utils import get_fullname, parse_addr, strip_html_tags
 
 exclude_from_linked_with = True
+
+# tags that end a line of text: paragraphs, list items, headings, line breaks, table cells
+LINE_BREAKING_TAGS = re.compile(r"</?(?:p|div|li|h[1-6]|blockquote|pre|tr|td|th|br)\b[^>]*>", re.IGNORECASE)
 
 
 class ToDo(Document):
@@ -33,6 +37,7 @@ class ToDo(Document):
 		role: DF.Link | None
 		sender: DF.Data | None
 		status: DF.Literal["Open", "Closed", "Cancelled"]
+		title: DF.Data | None
 	# end: auto-generated types
 
 	DocType = "ToDo"
@@ -65,6 +70,8 @@ class ToDo(Document):
 
 				self._assignment = {"text": removal_message, "comment_type": "Assignment Completed"}
 
+		self.set_title()
+
 	def on_update(self):
 		if self._assignment:
 			self.add_assign_comment(**self._assignment)
@@ -80,6 +87,10 @@ class ToDo(Document):
 			return
 
 		frappe.get_doc(self.reference_type, self.reference_name).add_comment(comment_type, text)
+
+	def set_title(self):
+		if not self.title:
+			self.title = get_title_from_description(self.description)[: frappe.db.VARCHAR_LEN]
 
 	def delete_communication_links(self):
 		# unlink todo from linked comments
@@ -175,3 +186,9 @@ def has_permission(doc, ptype="read", user=None):
 @frappe.whitelist()
 def new_todo(description: str):
 	frappe.get_doc({"doctype": "ToDo", "description": description}).insert()
+
+
+def get_title_from_description(description: str | None) -> str:
+	"""Return the description as one line of plain text, keeping words on separate lines apart."""
+	text = strip_html_tags(LINE_BREAKING_TAGS.sub(" ", description or ""))
+	return " ".join(text.split())

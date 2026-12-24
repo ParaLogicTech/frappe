@@ -76,6 +76,11 @@ web_include_icons = [
 
 email_css = ["email.bundle.css"]
 
+# fork: Contact Us Settings on every website page (the contact form can be placed anywhere)
+update_website_context = [
+	"frappe.website.doctype.contact_us_settings.contact_us_settings.update_website_context"
+]
+
 website_route_rules = [
 	{"from_route": "/kb/<category>", "to_route": "Help Article"},
 	{"from_route": "/profile", "to_route": "me"},
@@ -169,6 +174,7 @@ permission_query_conditions = {
 	"Flow Agent": "frappe.flow.permissions.role_query_conditions",
 	"Flow Model": "frappe.flow.permissions.role_query_conditions",
 	"Flow Skill": "frappe.flow.permissions.skill_query_conditions",
+	"Signed Document": "frappe.printing.doctype.signed_document.signed_document.get_permission_query_conditions",
 }
 
 has_permission = {
@@ -201,6 +207,7 @@ has_permission = {
 	"Flow Agent": "frappe.flow.permissions.has_role_permission",
 	"Flow Model": "frappe.flow.permissions.has_role_permission",
 	"Flow Skill": "frappe.flow.permissions.has_skill_permission",
+	"Signed Document": "frappe.printing.doctype.signed_document.signed_document.has_permission",
 }
 
 has_website_permission = {"Address": "frappe.contacts.doctype.address.address.has_website_permission"}
@@ -223,6 +230,7 @@ doc_events = {
 		"after_insert": "frappe.flow.triggers.dispatch",
 		"on_update": [
 			"frappe.desk.notifications.clear_doctype_notifications",
+			"frappe.core.doctype.activity_log.feed.update_feed",
 			"frappe.workflow.doctype.workflow_action.workflow_action.process_workflow_actions",
 			"frappe.core.doctype.file.utils.attach_files_to_document",
 			"frappe.automation.doctype.assignment_rule.assignment_rule.apply",
@@ -313,6 +321,7 @@ scheduler_events = {
 	"all": [
 		"frappe.email.queue.flush",
 		"frappe.email.queue.retry_sending_emails",
+		"frappe.core.doctype.sms_queue.sms_queue.flush",
 		"frappe.monitor.flush",
 		"frappe.integrations.doctype.google_calendar.google_calendar.sync",
 	],
@@ -335,6 +344,7 @@ scheduler_events = {
 		"frappe.desk.utils.delete_old_exported_report_files",
 	],
 	"daily": [
+		"frappe.core.doctype.sms_queue.sms_queue.clear_queue",
 		"frappe.desk.doctype.event.event.send_event_digest",
 		"frappe.email.doctype.notification.notification.trigger_daily_alerts",
 		"frappe.desk.form.document_follow.send_daily_updates",
@@ -367,7 +377,7 @@ sounds = [
 	{"name": "delete", "src": "/assets/frappe/sounds/delete.mp3", "volume": 0.05},
 	{"name": "click", "src": "/assets/frappe/sounds/click.mp3", "volume": 0.05},
 	{"name": "error", "src": "/assets/frappe/sounds/error.mp3", "volume": 0.1},
-	{"name": "alert", "src": "/assets/frappe/sounds/alert.mp3", "volume": 0.2},
+	{"name": "alert", "src": "/assets/frappe/sounds/alert.mp3", "volume": 0.5},
 	# {"name": "chime", "src": "/assets/frappe/sounds/chime.mp3"},
 ]
 
@@ -377,6 +387,7 @@ setup_wizard_exception = [
 ]
 
 before_migrate = ["frappe.core.doctype.patch_log.patch_log.before_migrate"]
+never_skip_patches = ["frappe.patches.v16_0.fork_check_offsite_backups"]
 after_migrate = [
 	"frappe.website.doctype.website_theme.website_theme.after_migrate",
 	"frappe.search.sqlite_search.build_index_in_background",
@@ -476,6 +487,8 @@ global_search_doctypes = {
 }
 
 override_whitelisted_methods = {
+	# requests can't send `force`, which skips the DocType's Allow Rename setting
+	"frappe.rename_doc": "frappe.model.rename_doc.rename_doc_from_request",
 	# Legacy File APIs
 	"frappe.utils.file_manager.download_file": "download_file",
 	"frappe.core.doctype.file.file.download_file": "download_file",
@@ -515,6 +528,7 @@ ignore_links_on_delete = [
 	"Document Share Key",
 	"Integration Request",
 	"Unhandled Email",
+	"Notification Count",
 	"Webhook Request Log",
 	"Workspace",
 	"Route History",
@@ -607,7 +621,8 @@ default_log_clearing_doctypes = {
 	"Webhook Request Log": 30,
 	"Unhandled Email": 30,
 	"Reminder": 30,
-	"Integration Request": 90,
+	# fork: Integration Request logs are kept
+	# "Integration Request": 90,
 	"Activity Log": 90,
 	"Route History": 90,
 	"OAuth Bearer Token": 30,
@@ -629,6 +644,8 @@ persistent_cache_keys = [
 	"rl:*",
 	"concurrency:*",
 	"pulse-client:*",
+	"one_time_login_key:*",
+	"login_token:*",
 ]
 
 user_invitation = {
