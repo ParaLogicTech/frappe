@@ -9,7 +9,7 @@ from frappe.app import make_form_dict
 from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.desk.doctype.note.note import Note
 from frappe.model.base_document import BaseDocument
-from frappe.model.document import Document
+from frappe.model.document import Document, execute_action
 from frappe.model.naming import make_autoname, parse_naming_series, revert_series_if_last
 from frappe.tests.utils import FrappeTestCase, timeout
 from frappe.utils import cint, fmt_money, get_datetime, now_datetime, set_request
@@ -875,6 +875,28 @@ class TestDocumentValues(FrappeTestCase):
 		stale._original_modified = stale.modified
 		self.assertRaises(frappe.ValidationError, stale.check_if_latest)
 		stale.check_if_latest(check_docstatus_transition=False)
+
+	def test_failed_background_action(self):
+		def fail(error):
+			todo = frappe.get_doc(doctype="ToDo", description="Test").insert()
+			# execute_action rolls back
+			with (
+				patch.object(frappe.db, "rollback"),
+				patch.object(type(todo), "_test_action", side_effect=error, create=True),
+			):
+				execute_action("ToDo", todo.name, "_test_action")
+
+			reference = {"reference_doctype": "ToDo", "reference_name": todo.name}
+			comment = frappe.get_last_doc("Comment", {**reference, "comment_type": "Comment"}).content
+			self.assertNotIn("Traceback", comment)
+			self.assertIn("Traceback", frappe.get_last_doc("Error Log", reference).error)
+			return comment
+
+		comment = fail(frappe.ValidationError("Not enough <b>stock</b>"))
+		self.assertIn("Not enough <b>stock</b>", comment)
+		self.assertNotIn("ValidationError", comment)
+
+		self.assertIn("KeyError: ", fail(KeyError("item_code")))
 
 	def test_has_method(self):
 		self.assertTrue(Document.has_method("ToDo", "validate"))
