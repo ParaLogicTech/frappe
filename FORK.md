@@ -149,6 +149,9 @@ Read this first: these differences are the most likely to surprise someone who k
 - **Deleting a document with attachments** keeps the messages added earlier in the request. Upstream clears them all
   along with the deleted document's own "not found" messages; the fork clears only those.
   (`core/doctype/file/file.py`, `validate_protected_file`, `add_comment_in_reference_doc`)
+- **Failed background actions** (`Document.queue_action`) add an Error Log linked to the document, and the comment on
+  the document has only the error message. Upstream puts the full traceback in the comment and logs nothing.
+  (`model/document.py`, `execute_action`)
 - **Email template** (`templates/emails/standard.html`, `public/scss/email.bundle.scss`): the brand logo is 60 px
   high and isn't a link (upstream: 40 px, linked to the site URL). The email container is always full width (upstream:
   600 px with a header) with less padding, and paragraphs in it keep their normal margins (upstream: 5 px).

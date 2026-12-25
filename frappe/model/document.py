@@ -3202,11 +3202,14 @@ def execute_action(__doctype, __name, __action, **kwargs):
 	doc.unlock()
 	try:
 		getattr(doc, __action)(**kwargs)
-	except Exception:
+	except Exception as e:
 		frappe.db.rollback()
+		doc.log_error(title=f"{__doctype}: {__action} failed")
 
-		# add a comment (?)
-		msg = "<pre><code>" + frappe.get_traceback() + "</pre></code>"
+		if isinstance(e, frappe.ValidationError) and str(e):
+			msg = str(e)
+		else:
+			msg = frappe.utils.escape_html(f"{type(e).__name__}: {e}")
 		doc.add_comment("Comment", _("Action Failed") + "<br><br>" + msg)
 	doc.notify_update()
 
