@@ -20,8 +20,7 @@ def make_mapped_doc(
 	resolved_method_path = frappe.override_whitelisted_method(method)
 	method = frappe.get_attr(resolved_method_path)
 
-	if method not in frappe.whitelisted:
-		raise frappe.PermissionError
+	frappe.is_whitelisted(method)
 
 	if selected_children:
 		selected_children = json.loads(selected_children)
@@ -49,8 +48,7 @@ def map_docs(
 	E.g. args: "{ 'supplier': 'XYZ' }"'''
 	resolved_method_path = frappe.override_whitelisted_method(method)
 	method = frappe.get_attr(resolved_method_path)
-	if method not in frappe.whitelisted:
-		raise frappe.PermissionError
+	frappe.is_whitelisted(method)
 
 	if args:
 		frappe.flags.args = frappe._dict(json.loads(args))
