@@ -116,6 +116,10 @@ def get_phone_no_formats(number: str) -> list[str]:
 	for international_number in [d for d in formats if d.startswith("+")]:
 		formats.update([international_number[1:], f"00{international_number[1:]}"])
 
+	# Pakistani mobile numbers are stored with a dash
+	if frappe.db.get_default("country") == "Pakistan":
+		formats.update([f"{d[:4]}-{d[4:]}" for d in formats if d.startswith("03") and len(d) == 11])
+
 	return list(formats)
 
 
@@ -126,7 +130,7 @@ def add_blocked_recipients_comment(
 	if not (recipients and reference_doctype and reference_name):
 		return
 
-	numbers = ", ".join(frappe.utils.escape_html(r) for r in recipients[:10])
+	numbers = ", ".join(frappe.utils.escape_html(r) for r in sorted(recipients)[:10])
 	if len(recipients) > 10:
 		numbers = _("{0} and {1} more").format(numbers, len(recipients) - 10)
 

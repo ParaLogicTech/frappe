@@ -51,6 +51,7 @@ class TestBlockedPhoneNumber(FrappeTestCase):
 
 		self.assertRaises(frappe.DuplicateEntryError, self.block, "+971501234567")
 		self.assertRaises(frappe.ValidationError, self.block, "not a number")
+		self.assertRaises(frappe.ValidationError, self.block, "509999999")
 
 	def test_apps_cannot_block_desk_users(self):
 		email = f"{frappe.generate_hash()}@example.com"
@@ -70,6 +71,10 @@ class TestBlockedPhoneNumber(FrappeTestCase):
 				["blocked@example.com"],
 			)
 			self.assertEqual(get_blocked_recipients(["+971509999999", OTHER], "SMS"), [OTHER])
+
+			frappe.db.set_default("country", "Pakistan")
+			frappe.db.set_value("User", email, "mobile_no", "0300-1234567")
+			self.assertFalse(get_blocked_recipients(["+923001234567"], "SMS"))
 
 	@patch("frappe.core.doctype.sms_settings.sms_settings.process_and_send")
 	def test_send_sms(self, process_and_send):
@@ -125,3 +130,23 @@ class TestBlockedPhoneNumber(FrappeTestCase):
 			self.assertFalse(get_builder(["blocked@example.com"]).process())
 
 		self.assertEqual(len(self.get_comments()), 2)
+
+	def test_email_notification(self):
+		notification = frappe.get_doc(
+			doctype="Notification",
+			subject="Test",
+			message="Test",
+			document_type="User",
+			event="Custom",
+			channel="Email",
+			recipients=[{"recipient": "blocked@example.com"}],
+		)
+		doc = frappe.get_doc("User", "test@example.com")
+		filters = {"reference_doctype": "User", "reference_name": doc.name}
+
+		communications = frappe.db.count("Communication", filters)
+		with patch_hooks({"get_blocked_recipients": [f"{__name__}.block_example_email"]}):
+			notification.send_an_email(doc, {"doc": doc})
+
+		self.assertEqual(frappe.db.count("Communication", filters), communications)
+		self.assertEqual(len(self.get_comments()), 1)
