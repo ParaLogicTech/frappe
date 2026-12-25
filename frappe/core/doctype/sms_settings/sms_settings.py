@@ -9,6 +9,7 @@ from frappe import _
 from frappe.core.doctype.notification_count.notification_count import add_notification_count
 from frappe.model.document import Document
 from frappe.utils import cint, cstr, nowdate
+from frappe.utils.blocked_recipients import add_blocked_recipients_comment, get_blocked_recipients
 
 
 class SMSSettings(Document):
@@ -102,6 +103,24 @@ def queue_or_send_sms(
 	notification_key = cstr(notification_key)
 
 	receiver_list = clean_receiver_nos(receiver_list, format_sms=True)
+
+	blocked = get_blocked_recipients(
+		receiver_list, "SMS", reference_doctype, reference_name, party_doctype=party_doctype, party=party
+	)
+	if blocked:
+		receiver_list = [r for r in receiver_list if r not in blocked]
+		if automated:
+			add_blocked_recipients_comment(blocked, "SMS", reference_doctype, reference_name)
+			if not receiver_list:
+				return
+		else:
+			frappe.msgprint(
+				_("SMS not sent to the following numbers (do not contact):<br>{0}").format(
+					"<br>".join(blocked)
+				),
+				raise_exception=not receiver_list,
+				indicator="orange",
+			)
 
 	args = frappe._dict(
 		{
