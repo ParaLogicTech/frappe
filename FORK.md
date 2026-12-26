@@ -268,8 +268,8 @@ Read this first: these differences are the most likely to surprise someone who k
 - **Desk-only methods:** `@frappe.whitelist(desk_only=True)` refuses website users (logged-in users who aren't
   System Users). An app whose `hooks.py` sets `desk_only_whitelist = True` makes all its whitelisted methods
   desk-only, except those marked `allow_website=True` or `allow_guest=True`. Checked in `is_whitelisted`, so it covers
-  every request route (method calls, doc methods, dropdown queries, tree methods) but not Python calls.
-  `whitelist_for_tests` passes these options on. (`__init__.py`, `is_desk_only`)
+  every request route (method calls, doc methods, dropdown queries, tree methods, document mappers) but not Python
+  calls. `whitelist_for_tests` passes these options on. (`__init__.py`, `is_desk_only`)
 - Integration Request: `ip_address`, `url` index, empty JSON stored as NULL.
 - Role `bypass_two_factor_auth`. Role "Impersonation User" may `impersonate` (not yourself, Administrator or Guest).
 - Site config `allowed_embedding_domains` (CSP `frame-ancestors`), `default_cookie_samesite`; `get_url` honours
@@ -350,6 +350,10 @@ how under **Differs from upstream**.
   an SSL certificate (upstream v15 fails every PDF on such a site with a TypeError), from version-16 `2bdd126d25`
   (#44483), and its test from `48d0f5bfbe` as version-16 has it now (calling `_pdf_bypass_proxy_hosts`).
   (`utils/pdf.py`, `tests/test_printview.py`)
+- Methods called through dropdown queries, tree views and document mappers run only for the HTTP methods they allow, as
+  direct calls do, from develop `cd2126089d` and its version-15 backport (`056892caaa`, `bbfa681ce0`). As on develop,
+  mappers are checked with `is_whitelisted`, which upstream v15 doesn't do. (`handler.py`, `desk/search.py`,
+  `desk/treeview.py`, `model/mapper.py`)
 - Page menu items carry `data-label`, so adding a label that's already in the menu returns the existing item instead
   of adding it again (upstream v15 repeats "New <DocType>" in the list view menu on every refresh), from develop
   `4ce5a5bf93` (#41369; only its `data-label` lines, the rest is a dropdown redesign). It also lets
