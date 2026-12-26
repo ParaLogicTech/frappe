@@ -8,6 +8,7 @@ frappe.listview_settings["SMS Queue"] = {
 			Error: "red",
 			"Partially Errored": "orange",
 			Expired: "grey",
+			Blocked: "grey",
 		};
 		return [__(doc.status), colour[doc.status], "status,=," + doc.status];
 	},

@@ -851,9 +851,10 @@ frappe.views.CommunicationComposer = class {
 
 					if (r.message["emails_not_sent_to"]) {
 						frappe.msgprint(
-							__("Email not sent to {0} (unsubscribed / disabled)", [
-								frappe.utils.escape_html(r.message["emails_not_sent_to"]),
-							])
+							__(
+								"Email not sent to {0} (unsubscribed / disabled / do not contact)",
+								[frappe.utils.escape_html(r.message["emails_not_sent_to"])]
+							)
 						);
 					}
 
