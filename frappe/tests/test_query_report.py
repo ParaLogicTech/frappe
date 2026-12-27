@@ -3,6 +3,7 @@
 
 import datetime
 import json
+from unittest.mock import patch
 
 import frappe
 from frappe.desk.link_title import get_report_link_titles
@@ -11,9 +12,11 @@ from frappe.desk.query_report import (
 	build_xlsx_data,
 	export_query,
 	format_fields,
+	generate_report_result,
 	get_script,
 	run,
 )
+from frappe.permissions import add_user_permission
 from frappe.tests import IntegrationTestCase
 from frappe.utils.xlsxutils import XLSXMetadata, XLSXStyleBuilder, make_xlsx
 
@@ -803,6 +806,107 @@ data = columns, result
 			indent = builder.styles[builder.cell_styles[(row_idx, 0)][0]]["indent"]
 			self.assertEqual(indent, expected)
 			self.assertIsInstance(indent, int)
+
+	def test_link_columns_ignoring_user_permissions(self):
+		"""Users who can't read a column's DocType can run the report only if the report allows it"""
+
+		user = frappe.get_doc(
+			{
+				"doctype": "User",
+				"email": "test_link_columns@example.com",
+				"first_name": "Rhea",
+				"send_welcome_email": 0,
+				"roles": [{"role": "Report Manager"}],
+			}
+		).insert()
+
+		def get_column(fieldname, **kwargs):
+			return {
+				"fieldname": fieldname,
+				"fieldtype": "Link",
+				"options": "Role Profile",
+				"label": fieldname,
+				**kwargs,
+			}
+
+		def run_report(columns, saved_columns=None, custom_columns=None):
+			row = {"profile": "Test Profile", "other_profile": "Test Profile"}
+			report = frappe._dict(name="Test Report", ref_doctype="Report", custom_columns=saved_columns)
+			with patch("frappe.desk.query_report.get_report_result", return_value=[columns, [row]]):
+				return generate_report_result(report, custom_columns=custom_columns)["result"]
+
+		self.addCleanup(frappe.set_user, frappe.session.user)
+		frappe.set_user(user.name)
+		self.assertFalse(frappe.has_permission("Role Profile", "read"))
+
+		checked = get_column("profile")
+		unchecked = get_column("profile", ignore_user_permissions=1)
+		self.assertEqual(len(run_report([unchecked])), 1)
+		self.assertRaises(frappe.PermissionError, run_report, [checked])
+
+		# in either order
+		for columns in (
+			[get_column("other_profile"), unchecked],
+			[unchecked, get_column("other_profile")],
+		):
+			self.assertRaises(frappe.PermissionError, run_report, columns)
+
+		# saved and custom columns follow the report
+		self.assertEqual(len(run_report([unchecked], saved_columns=[get_column("profile")])), 1)
+		self.assertRaises(
+			frappe.PermissionError,
+			run_report,
+			[checked],
+			saved_columns=[get_column("profile", ignore_user_permissions=1)],
+		)
+		self.assertRaises(
+			frappe.PermissionError,
+			run_report,
+			[checked],
+			custom_columns=[get_column("other_profile", ignore_user_permissions=1, insert_after_index=0)],
+		)
+
+		# a custom column renamed to an unchecked one
+		self.assertRaises(
+			frappe.PermissionError,
+			run_report,
+			[checked, get_column("other_profile", options="Module Profile", ignore_user_permissions=1)],
+			custom_columns=[get_column("other_profile-report", insert_after_index=0)],
+		)
+
+	def test_user_permissions_with_ignored_link_column(self):
+		for profile in ("Test Allowed Profile", "Test Other Profile"):
+			frappe.get_doc(doctype="Role Profile", role_profile=profile).insert()
+
+		user = frappe.get_doc(
+			doctype="User",
+			email="test_ignored_link_column@example.com",
+			first_name="Rhea",
+			send_welcome_email=0,
+			roles=[{"role": "System Manager"}],
+		).insert()
+		add_user_permission("Role Profile", "Test Allowed Profile", user.name)
+
+		def run_report(ignored_fieldname):
+			columns = [
+				{
+					"fieldname": fieldname,
+					"fieldtype": "Link",
+					"options": "Role Profile",
+					"label": fieldname,
+					"ignore_user_permissions": fieldname == ignored_fieldname,
+				}
+				for fieldname in ("source", "target")
+			]
+			row = {"source": "Test Allowed Profile", "target": "Test Other Profile"}
+			report = frappe._dict(name="Test Report", ref_doctype="Report")
+			with patch("frappe.desk.query_report.get_report_result", return_value=[columns, [row]]):
+				return generate_report_result(report)["result"]
+
+		self.addCleanup(frappe.set_user, frappe.session.user)
+		frappe.set_user(user.name)
+		self.assertEqual(len(run_report("target")), 1)
+		self.assertEqual(run_report("source"), [])
 
 	def test_export_report_via_email(self):
 		REPORT_NAME = "Test CSV Report"

@@ -177,6 +177,9 @@ exports write ` a` as `AM/PM`.
 - **Deleting a document with attachments** keeps the messages added earlier in the request. Upstream clears them all
   along with the deleted document's own "not found" messages; the fork clears only those.
   (`core/doctype/file/file.py`, `validate_protected_file`, `add_comment_in_reference_doc`)
+- **Failed background actions** (`Document.queue_action`) add an Error Log linked to the document, and the comment on
+  the document has only the error message. Upstream puts the full traceback in the comment and logs nothing.
+  (`model/document.py`, `execute_action`)
 - **Email template** (`templates/emails/standard.html`, `public/scss/email.bundle.scss`): the brand logo is 60 px
   high and isn't a link (upstream: 28 px, linked to the site URL). The email container is always full width
   (upstream: a 600 px card when there's a header).
@@ -288,7 +291,11 @@ exports write ` a` as `AM/PM`.
 
 - **Grouped reports**: `group_report_data`, `flatten_grouped_report_data`, `hide_columns_if_filtered`,
   `group_report_data_in_printable_format`, `print_report_groups`; `with_total_row`, `_excludeFromTotal` rows, `_bold`
-  rows, columns with `ignore_user_permissions`.
+  rows.
+- **Link columns with `ignore_user_permissions`**: the report's rows aren't filtered by the user's User Permissions on
+  that column, and users who can't read its DocType can still run the report. Another column of the same DocType
+  without it is still checked. Only the report itself can set it, for that fieldname and DocType: in saved and custom
+  columns it's ignored. (`desk/query_report.py`)
 - **Export** sends the rows on screen (`report_data` / `visible_columns` / `add_total_row`) instead of re-running the
   report, except for background exports and 1M+ rows; a re-run flattens grouped results. Excel keeps upstream's
   formats and adds a frozen header (`make_xlsx(freeze_rows=)`); columns are a little wider (width / 8).
@@ -355,8 +362,8 @@ exports write ` a` as `AM/PM`.
 - **Desk-only methods:** `@frappe.whitelist(desk_only=True)` refuses website users (logged-in users who aren't
   System Users). An app whose `hooks.py` sets `desk_only_whitelist = True` makes all its whitelisted methods
   desk-only, except those marked `allow_website=True` or `allow_guest=True`. Checked in `is_whitelisted`, so it covers
-  every request route (method calls, doc methods, dropdown queries, tree methods) but not Python calls.
-  (`__init__.py`, `is_desk_only`)
+  every request route (method calls, doc methods, dropdown queries, tree methods, document mappers) but not Python
+  calls. (`__init__.py`, `is_desk_only`)
 - Integration Request: `ip_address`, `url` index, empty JSON stored as NULL.
 - Role `bypass_two_factor_auth`. Role "Impersonation User" may impersonate (not yourself, Administrator or Guest),
   as may users with upstream's `impersonate` permission.
@@ -431,6 +438,8 @@ says how under **Differs from upstream**.
 - Auto Email Report checks who may base a report on another user's permissions, on save, download and send now:
   only the user themself, or a System Manager choosing a user other than Guest or Administrator, from develop
   `b639f0336d` and `7e0b1b7901`. (`email/doctype/auto_email_report/auto_email_report.py`)
+- Methods called through dropdown queries, tree views and document mappers run only for the HTTP methods they allow, as
+  direct calls do, from develop `cd2126089d`. (`handler.py`, `desk/search.py`, `desk/treeview.py`, `model/mapper.py`)
 
 "(backport #…)" commits in older history are from v14 and v15 and already upstream.
 
