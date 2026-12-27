@@ -130,6 +130,7 @@ def generate_report_result(
 	columns, result, message, chart, report_summary, skip_total_row = ljust_list(res, 6)
 	columns = [get_column_as_dict(col) for col in (columns or [])]
 	report_column_names = [col["fieldname"] for col in columns]
+	unrestricted_columns = {col["fieldname"] for col in columns if col.get("ignore_user_permissions")}
 	# convert to list of dicts
 
 	result = normalize_result(result, columns)
@@ -142,6 +143,12 @@ def generate_report_result(
 	if custom_columns:
 		for custom_column in custom_columns:
 			columns.insert(custom_column["insert_after_index"] + 1, custom_column)
+
+	# set by the report only, users can edit saved and custom columns
+	for column in columns:
+		column.pop("ignore_user_permissions", None)
+		if column["fieldname"] in unrestricted_columns:
+			column["ignore_user_permissions"] = 1
 
 	# all columns which are not in original report
 	report_custom_columns = [column for column in columns if column["fieldname"] not in report_column_names]
@@ -857,9 +864,9 @@ def save_report(reference_report: str, report_name: str, columns: str, filters: 
 def get_filtered_data(ref_doctype, columns, data, user):
 	result = []
 	linked_doctypes = get_linked_doctypes(columns, data)
-	match_filters_per_doctype = get_user_match_filters(linked_doctypes, user=user)
-	shared = frappe.share.get_shared(ref_doctype, user)
 	columns_dict = get_columns_dict(columns)
+	match_filters_per_doctype = get_user_match_filters(linked_doctypes, user=user, columns_dict=columns_dict)
+	shared = frappe.share.get_shared(ref_doctype, user)
 
 	role_permissions = get_role_permissions(frappe.get_meta(ref_doctype), user)
 	if_owner = role_permissions.get("if_owner", {}).get("report")
@@ -1002,6 +1009,10 @@ def get_linked_doctypes(columns, data):
 	for idx in range(len(columns)):
 		df = columns_dict[idx]
 		if df.get("fieldtype") == "Link":
+			# another column of the DocType is still checked
+			if df.get("ignore_user_permissions") and df["options"] in linked_doctypes:
+				continue
+
 			if data and isinstance(data[0], list | tuple):
 				linked_doctypes[df["options"]] = idx
 			else:
@@ -1071,11 +1082,14 @@ def get_column_as_dict(col):
 	return col_dict
 
 
-def get_user_match_filters(doctypes, user):
+def get_user_match_filters(doctypes, user, columns_dict):
 	match_filters = {}
 
-	for dt in doctypes:
-		filter_list = frappe.desk.reportview.build_match_conditions(dt, user, False)
+	for dt, idx in doctypes.items():
+		require_read = not columns_dict[idx].get("ignore_user_permissions")
+		filter_list = frappe.desk.reportview.build_match_conditions(
+			dt, user, False, require_read=require_read
+		)
 		if filter_list:
 			match_filters[dt] = filter_list
 
