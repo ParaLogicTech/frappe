@@ -3,7 +3,7 @@ from unittest.mock import patch
 import frappe
 from frappe.patches.v16_0 import (
 	fork_check_offsite_backups,
-	fork_hide_welcome_workspace,
+	fork_delete_welcome_workspace,
 	fork_set_homepage_from_app_to_desk,
 	fork_time_format_strings,
 )
@@ -93,7 +93,7 @@ class TestHomePage(IntegrationTestCase):
 
 
 class TestWelcomeWorkspace(IntegrationTestCase):
-	def test_v15_leftover_is_hidden(self):
+	def test_v15_leftover_is_deleted(self):
 		frappe.get_doc(
 			doctype="Workspace",
 			label="Welcome Workspace",
@@ -102,5 +102,6 @@ class TestWelcomeWorkspace(IntegrationTestCase):
 			public=1,
 			content="[]",
 		).insert()
-		fork_hide_welcome_workspace.execute()
-		self.assertTrue(frappe.db.get_value("Workspace", "Welcome Workspace", "is_hidden"))
+		fork_delete_welcome_workspace.execute()
+		self.assertFalse(frappe.db.exists("Workspace", "Welcome Workspace"))
+		fork_delete_welcome_workspace.execute()

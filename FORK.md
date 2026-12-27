@@ -395,8 +395,8 @@ exports write ` a` as `AM/PM`.
   upstream packages (same bases as upstream v16); `frappe-quill-image-resize` is dropped (see Backports).
 - Fork patches in `patches.txt`, including the `notification_type` → `notification_key` rename, plus
   `v16_0.fork_restrict_public_uploads`, `v16_0.fork_time_format_strings`,
-  `v16_0.fork_set_homepage_from_app_to_desk` and `v16_0.fork_hide_welcome_workspace`, which hides the workspace v15
-  leaves behind.
+  `v16_0.fork_set_homepage_from_app_to_desk` and `v16_0.fork_delete_welcome_workspace`, which deletes the workspace
+  v15 leaves behind.
 - **Offsite backups**: v16 moved Google Drive, S3 and Dropbox backups to the `offsite_backups` app. The first patch,
   `v16_0.fork_check_offsite_backups`, marks the app as installed when a site has one of them enabled, so the settings
   stay and migrate creates the app's DocTypes. It stops migrate, even with `--skip-failing`, when the app isn't on the
