@@ -232,8 +232,9 @@ Read this first: these differences are the most likely to surprise someone who k
 - **Grouped reports**: `group_report_data`, `flatten_grouped_report_data`, `hide_columns_if_filtered`,
   `group_report_data_in_printable_format`; `with_total_row`, `_excludeFromTotal` rows.
 - **Link columns with `ignore_user_permissions`**: the report's rows aren't filtered by the user's User Permissions on
-  that column, and users who can't read its DocType can still run the report. Only the report itself can set it: in
-  saved and custom columns it's ignored. (`desk/query_report.py`)
+  that column, and users who can't read its DocType can still run the report. Another column of the same DocType
+  without it is still checked. Only the report itself can set it: in saved and custom columns it's ignored.
+  (`desk/query_report.py`)
 - **Export** sends the data on screen (`report_data` / `visible_columns`) instead of re-running the report; Excel gets
   number and date formats and a frozen header. Report view cells can be edited inline.
 - **Dashboard Chart**: child-table charts (`parent_document_type`), group-by limit.

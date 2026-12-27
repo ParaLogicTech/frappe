@@ -865,7 +865,8 @@ def get_filtered_data(ref_doctype, columns, data, user):
 	result = []
 	linked_doctypes = get_linked_doctypes(columns, data)
 	columns_dict = get_columns_dict(columns)
-	match_filters_per_doctype = get_user_match_filters(linked_doctypes, user=user, columns_dict=columns_dict)
+	checked_doctypes = get_checked_doctypes(columns)
+	match_filters_per_doctype = get_user_match_filters(linked_doctypes, user, checked_doctypes)
 	shared = frappe.share.get_shared(ref_doctype, user)
 
 	role_permissions = get_role_permissions(frappe.get_meta(ref_doctype), user)
@@ -889,6 +890,7 @@ def get_filtered_data(ref_doctype, columns, data, user):
 				if_owner,
 				columns_dict,
 				user,
+				checked_doctypes,
 			):
 				result.append(row)
 	else:
@@ -905,6 +907,7 @@ def has_match(
 	if_owner,
 	columns_dict,
 	user,
+	checked_doctypes,
 ):
 	"""Returns True if after evaluating permissions for each linked doctype
 	- There is an owner match for the ref_doctype
@@ -939,7 +942,7 @@ def has_match(
 					# case handled above
 					if dt == "User" and columns_dict[idx] == columns_dict.get("owner"):
 						continue
-					if columns_dict[idx].get("ignore_user_permissions"):
+					if dt not in checked_doctypes:
 						continue
 
 					cell_value = None
@@ -1042,6 +1045,15 @@ def get_linked_doctypes(columns, data):
 	return linked_doctypes
 
 
+def get_checked_doctypes(columns):
+	"""DocTypes with a Link column that doesn't ignore user permissions"""
+	return {
+		df["options"]
+		for df in map(get_column_as_dict, columns)
+		if df.get("fieldtype") == "Link" and not df.get("ignore_user_permissions")
+	}
+
+
 def get_columns_dict(columns):
 	"""Returns a dict with column docfield values as dict
 	The keys for the dict are both idx and fieldname,
@@ -1082,13 +1094,12 @@ def get_column_as_dict(col):
 	return col_dict
 
 
-def get_user_match_filters(doctypes, user, columns_dict):
+def get_user_match_filters(doctypes, user, checked_doctypes):
 	match_filters = {}
 
-	for dt, idx in doctypes.items():
-		require_read = not columns_dict[idx].get("ignore_user_permissions")
+	for dt in doctypes:
 		filter_list = frappe.desk.reportview.build_match_conditions(
-			dt, user, False, require_read=require_read
+			dt, user, False, require_read=dt in checked_doctypes
 		)
 		if filter_list:
 			match_filters[dt] = filter_list
