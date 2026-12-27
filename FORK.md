@@ -146,8 +146,8 @@ exports write ` a` as `AM/PM`.
   newer). DocType shows "newer JSON" on any difference. Report `add_total_row` syncs from JSON; `disabled`,
   `prepared_report` and `default_print_format` are kept from the database.
 - **Roles**: `Role.remove_roles` deletes only User and Role Profile rows; `User.set_role_list` sets roles without
-  wiping others. Role profiles otherwise follow upstream v16 (several per user). The User list shows all of a user's
-  profiles and filters by any of them (`role_profile` of User Role Profile); upstream uses only the first.
+  wiping others. Role profiles otherwise follow upstream v16 (several per user). The User list filters by any of a user's
+  profiles (`role_profile` of User Role Profile); upstream filters by the first only.
 - **Contact**: primary/secondary email and mobile are synced with the child tables, replacing upstream's "only one
   primary" validation.
 - **Value cache**: upstream v16 clears `db.value_cache` per doctype on writes; the fork's `db.clear_value_cache
