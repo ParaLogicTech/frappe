@@ -292,6 +292,8 @@ exports write ` a` as `AM/PM`.
 - **Grouped reports**: `group_report_data`, `flatten_grouped_report_data`, `hide_columns_if_filtered`,
   `group_report_data_in_printable_format`, `print_report_groups`; `with_total_row`, `_excludeFromTotal` rows, `_bold`
   rows.
+- **Link columns to a DocType the user can't read**: the report is refused, as on v15. Upstream v16 shows it.
+  (`desk/query_report.py`, `get_user_match_filters`)
 - **Link columns with `ignore_user_permissions`**: the report's rows aren't filtered by the user's User Permissions on
   that column, and users who can't read its DocType can still run the report. Another column of the same DocType
   without it is still checked. Only the report itself can set it, for that fieldname and DocType: in saved and custom

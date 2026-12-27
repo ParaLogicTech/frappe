@@ -866,7 +866,7 @@ data = columns, result
 			custom_columns=[get_column("other_profile", ignore_user_permissions=1, insert_after_index=0)],
 		)
 
-		# a custom column renamed to an unchecked one
+		# a custom column without values, next to an unchecked one
 		self.assertRaises(
 			frappe.PermissionError,
 			run_report,

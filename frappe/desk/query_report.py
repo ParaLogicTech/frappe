@@ -17,6 +17,7 @@ from frappe.core.utils import ljust_list
 from frappe.database.duckdb.database import get_latest_complete_sync
 from frappe.desk.link_title import get_report_link_titles, send_link_titles
 from frappe.desk.reportview import clean_params, parse_json
+from frappe.model.db_query import DatabaseQuery
 from frappe.model.utils import render_include
 from frappe.modules import get_module_path, scrub
 from frappe.monitor import add_data_to_monitor
@@ -1184,21 +1185,25 @@ def get_linked_doctypes(columns, data):
 	linked_doctypes = {}
 
 	columns_dict = get_columns_dict(columns)
+	checked_doctypes = get_checked_doctypes(columns)
+	columns_with_value = get_columns_with_value(data)
 
 	for idx in range(len(columns)):
 		df = columns_dict[idx]
 		if df.get("fieldtype") == "Link":
 			# another column of the DocType is still checked
-			if df.get("ignore_user_permissions") and df["options"] in linked_doctypes:
+			if df.get("ignore_user_permissions") and df["options"] in checked_doctypes:
 				continue
 
-			if data and isinstance(data[0], list | tuple):
-				linked_doctypes[df["options"]] = idx
-			else:
-				# dict
-				linked_doctypes[df["options"]] = df["fieldname"]
+			key = idx if data and isinstance(data[0], list | tuple) else df["fieldname"]
+			# an empty column doesn't replace another one of the DocType
+			if key in columns_with_value:
+				linked_doctypes[df["options"]] = key
 
-	# remove doctype if column is empty
+	return linked_doctypes
+
+
+def get_columns_with_value(data):
 	columns_with_value = []
 	for row in data:
 		if row:
@@ -1212,13 +1217,7 @@ def get_linked_doctypes(columns, data):
 					if val and col not in columns_with_value:
 						columns_with_value.append(col)
 
-	items = list(linked_doctypes.items())
-
-	for doctype, key in items:
-		if key not in columns_with_value:
-			del linked_doctypes[doctype]
-
-	return linked_doctypes
+	return columns_with_value
 
 
 def get_checked_doctypes(columns):
@@ -1272,12 +1271,15 @@ def get_column_as_dict(col):
 	return col_dict
 
 
-def get_user_match_filters(doctypes, user, checked_doctypes):
+def get_user_match_filters(doctypes, user, checked_doctypes=None):
 	match_filters = {}
+	if checked_doctypes is None:
+		checked_doctypes = doctypes
 
 	for dt in doctypes:
-		filter_list = frappe.desk.reportview.build_match_conditions(
-			dt, user, False, require_read=dt in checked_doctypes
+		# fork: the query builder's version doesn't refuse users who can't read the DocType
+		filter_list = DatabaseQuery(dt, user=user).build_match_conditions(
+			as_condition=False, require_read=dt in checked_doctypes
 		)
 		if filter_list:
 			match_filters[dt] = filter_list
