@@ -1047,9 +1047,10 @@ def get_linked_doctypes(columns, data):
 
 def get_checked_doctypes(columns):
 	"""DocTypes with a Link column that doesn't ignore user permissions"""
+	columns = [get_column_as_dict(col) for col in columns]
 	return {
 		df["options"]
-		for df in map(get_column_as_dict, columns)
+		for df in columns
 		if df.get("fieldtype") == "Link" and not df.get("ignore_user_permissions")
 	}
 
