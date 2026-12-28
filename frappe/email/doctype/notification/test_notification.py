@@ -1238,8 +1238,8 @@ class TestNotification(IntegrationTestCase):
 
 		email_template.delete()
 
-	def test_email_template_rejected_for_non_email_channel(self):
-		"""email_template is only meaningful for the Email channel and should be rejected elsewhere."""
+	def test_email_template_cleared_for_non_email_channel(self):
+		"""email_template is only meaningful for the Email channel and should be cleared elsewhere."""
 		frappe.delete_doc_if_exists("Email Template", "Test ToDo Email Template Channel")
 		email_template = frappe.get_doc(
 			{
@@ -1251,14 +1251,22 @@ class TestNotification(IntegrationTestCase):
 		).insert()
 
 		notification = frappe.new_doc("Notification")
+		notification.name = "Test ToDo Email Template Channel"
+		notification.enabled = 0
+		notification.subject = "Test"
 		notification.document_type = "ToDo"
 		notification.event = "Save"
-		notification.channel = "System Notification"
+		notification.channel = "Email"
 		notification.email_template = email_template.name
 		notification.append("recipients", {"receiver_by_document_field": "owner"})
+		notification.insert()
+		self.assertEqual(notification.email_template, email_template.name)
 
-		self.assertRaises(frappe.ValidationError, notification.insert)
+		notification.channel = "System Notification"
+		notification.save()
+		self.assertFalse(notification.email_template)
 
+		notification.delete()
 		email_template.delete()
 
 

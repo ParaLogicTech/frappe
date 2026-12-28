@@ -243,7 +243,8 @@ exports write ` a` as `AM/PM`.
 - **Notification** fields: `notification_key` (defaults to the name), `send_only_once`, `timeline_field`,
   `with_container`; jinja `recipient` on recipient rows. `email_template` alone selects the template (upstream v16),
   which also gets the notification's context (`{{ doc.field }}`; upstream: bare fields only),
-  and system notifications use the Subject and Message like upstream v16. Changing the channel from Email clears it.
+  and system notifications use the Subject and Message like upstream v16. Saving clears it on other channels than
+  Email, where upstream refuses to save.
 - Controller hooks `validate_notification(notification_key, child_doctype, child_name, throw)` (block any channel) and
   `get_notification_attachment(notification_key)`; `has_notification()`.
 - Child-row notifications: `doc.run_method(..., context=)`; `frappe.sendmail`, Email Queue and

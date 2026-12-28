@@ -662,22 +662,6 @@ test.describe("Fork desk helpers", () => {
 		expect(filters).toEqual(["company"]);
 	});
 
-	test("changing a notification's channel from Email clears its email template", async ({
-		page,
-	}) => {
-		await page.evaluate(() => frappe.new_doc("Notification", { channel: "Email" }));
-		await page.waitForFunction(
-			() => window.cur_frm?.doctype === "Notification" && cur_frm.doc.channel === "Email"
-		);
-		const template = await page.evaluate(async () => {
-			cur_frm.doc.email_template = "Test Template";
-			await cur_frm.set_value("channel", "SMS");
-			await frappe.timeout(0.5);
-			return cur_frm.doc.email_template;
-		});
-		expect(template || "").toBe("");
-	});
-
 	test("a refused request on the website runs its error handler once", async ({ page }) => {
 		await page.goto("/about");
 		await page.waitForFunction(() => window.frappe?.call);
