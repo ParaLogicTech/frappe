@@ -256,10 +256,6 @@ frappe.ui.form.on("Notification", {
 	},
 	channel: function (frm) {
 		frm.toggle_reqd("recipients", frm.doc.channel == "Email");
-		// fork: the field is hidden on other channels, and a value in it stops the save
-		if (frm.doc.channel !== "Email" && frm.doc.email_template) {
-			frm.set_value("email_template", null);
-		}
 		frappe.notification.setup_fieldname_select(frm);
 		frappe.notification.setup_example_message(frm);
 		if (frm.doc.channel === "SMS" && frm.doc.__islocal) {

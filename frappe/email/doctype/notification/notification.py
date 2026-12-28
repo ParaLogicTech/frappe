@@ -191,8 +191,8 @@ class Notification(Document):
 		if self.attach_files == "From Field" and not self.from_attach_field:
 			frappe.throw(_("Please specify the field from which to attach files"))
 
-		if self.email_template and self.channel != "Email":
-			frappe.throw(_("Email Template can only be used with the Email channel"))
+		if self.channel != "Email":
+			self.email_template = None  # fork: hidden on other channels, upstream refuses to save
 
 		if self.email_template:
 			email_template = frappe.get_cached_doc("Email Template", self.email_template)
