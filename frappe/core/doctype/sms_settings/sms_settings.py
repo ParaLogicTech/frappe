@@ -10,6 +10,8 @@ from frappe.core.doctype.notification_count.notification_count import add_notifi
 from frappe.model.document import Document
 from frappe.utils import cint, cstr, nowdate
 
+SMS_GATEWAY_TIMEOUT = 60
+
 
 class SMSSettings(Document):
 	# begin: auto-generated types
@@ -262,7 +264,12 @@ def send_via_gateway(sms_args):
 	headers = get_headers(ss)
 	use_json = headers.get("Content-Type") == "application/json"
 
-	request_params = {ss.message_parameter: sms_args.get("message")}
+	message = sms_args.get("message")
+	if use_json:
+		# JSON can't hold bytes
+		message = frappe.safe_decode(message)
+
+	request_params = {ss.message_parameter: message}
 
 	for d in ss.get("parameters"):
 		if d.header:
@@ -330,7 +337,7 @@ def send_request(gateway_url, params, headers=None, use_post=False, use_json=Fal
 
 	if not headers:
 		headers = get_headers()
-	kwargs = {"headers": headers}
+	kwargs = {"headers": headers, "timeout": SMS_GATEWAY_TIMEOUT}
 
 	if use_json:
 		kwargs["json"] = params

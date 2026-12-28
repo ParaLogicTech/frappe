@@ -137,7 +137,7 @@ exports write ` a` as `AM/PM`.
 ### Changed semantics and signatures
 
 - **Mapper** (`model/mapper.py`):
-  - `get_mapped_doc(explicit_child_tables=)`, and `source_doc` may be a Document.
+  - `get_mapped_doc(explicit_child_tables=)`, and `from_docname` may be a Document, used as it is without reloading.
   - Table-map `condition` / `filter` get `(source_d, source_doc, target_doc)`; `postprocess` gets `target_parent`;
     `table_maps["postprocess"]`.
   - `map_child_doc(target_d=)` maps into an existing row; `map_docs(method_supports_list=)`.
@@ -180,6 +180,8 @@ exports write ` a` as `AM/PM`.
   check for a name already taken now looks at that saved name. Upstream checks the name as uploaded, which is never
   on disk, so a different file uploaded under the same name overwrote the earlier one in place, at the same URL.
   (`core/doctype/file/utils.py`, `generate_file_name`)
+- **Amending a document** lists the attachments that couldn't be copied from the cancelled one. Upstream only logs an
+  error. (`model/document.py`)
 - **Deleting a document with attachments** keeps the messages added earlier in the request. Upstream clears them all
   along with the deleted document's own "not found" messages; the fork clears only those.
   (`core/doctype/file/file.py`, `validate_protected_file`, `add_comment_in_reference_doc`)
@@ -206,7 +208,8 @@ exports write ` a` as `AM/PM`.
   (send later, priority), via `queue_or_send_sms`. It creates a Communication per SMS and reports status per number.
   Upstream's `send_sms` hook is called by `send_via_gateway`.
 - Hook `update_sms_request_params`; site config `enable_automated_sms`, `mute_sms` (`frappe.are_sms_muted()`);
-  Desk `sms_manager.js`. OTP SMS use the same gateway and formatter, and the log hides the OTP.
+  Desk `sms_manager.js`. OTP SMS use the same gateway and formatter, and the log hides the OTP. A gateway that
+  doesn't answer within 60 seconds counts as failed.
 
 ### Notifications
 
@@ -248,7 +251,7 @@ exports write ` a` as `AM/PM`.
 
 - **Signed Document**, **Signed Document Signatory**, **Print Format Signatory**, **Digital Signature Settings**
   (`printing/doctype/`): signatures drawn in the print view and stamped into the PDF; optional digital signing
-  (pyhanko).
+  (pyhanko). Every signatory not marked optional has to sign.
 - Print view: a Sign button; Print Settings `print_as_primary_button` (PDF is the primary button otherwise) and
   Ctrl+P runs the primary button.
 - Print Format `css_file_path`, `signatories`; hook `print_include_css` (before upstream's page-size CSS).

@@ -136,6 +136,11 @@ def sign_pdf(
 	if not signature_data:
 		frappe.throw(_("No signature data provided"))
 
+	signatories = {s.get("signatory") for s in signature_data}
+	for d in print_format_doc.signatories:
+		if not d.optional and d.signatory not in signatories:
+			frappe.throw(_("{0} Signature is mandatory").format(frappe.bold(d.signatory)))
+
 	with print_language(language):
 		html = frappe.get_print(
 			doctype,

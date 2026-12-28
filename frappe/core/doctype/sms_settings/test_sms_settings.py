@@ -1,6 +1,8 @@
 # Copyright (c) 2017, Frappe Technologies and Contributors
 # License: MIT. See LICENSE
+import json
 from unittest.mock import patch
+from urllib.parse import parse_qsl
 
 import requests
 
@@ -330,6 +332,23 @@ class TestSMSSending(IntegrationTestCase):
 		_url, params, _headers = send_request.call_args.args
 		self.assertEqual(params["mask"], "_Test Brand")
 		self.assertEqual(send_request.call_args.kwargs, {"use_post": 1, "use_json": True})
+
+	@patch("requests.sessions.Session.send", return_value=make_response())
+	def test_gateway_request_body(self, send):
+		values = {"msg": "Test ٹیسٹ", "to": "+971501234567"}
+		for content_type, parse in (
+			("application/json", json.loads),
+			("application/x-www-form-urlencoded", lambda body: dict(parse_qsl(body))),
+		):
+			with self.subTest(content_type=content_type):
+				self.configure_gateway(
+					use_post=1,
+					parameters=[{"parameter": "Content-Type", "value": content_type, "header": 1}],
+				)
+				process_and_send(self.get_sms_args(message=values["msg"]))
+
+				self.assertEqual(parse(frappe.safe_decode(send.call_args.args[0].body)), values)
+				self.assertTrue(send.call_args.kwargs["timeout"])
 
 	@patch("frappe.core.doctype.sms_settings.sms_settings.send_request")
 	def test_gateway_failures(self, send_request):
