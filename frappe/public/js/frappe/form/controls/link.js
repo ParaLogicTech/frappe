@@ -492,7 +492,8 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 		}
 
 		const filters = args.filters;
-		let use_get = !term && !this.$input._created_new_doc;
+		// fork: a custom query's results aren't cached, as they can show stock or batch quantities
+		let use_get = !term && !this.$input._created_new_doc && !args.query;
 		if (use_get) {
 			const [are_filters_large, filters_str] = this.are_filters_large(filters);
 			use_get = !are_filters_large;

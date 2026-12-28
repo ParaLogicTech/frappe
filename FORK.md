@@ -204,6 +204,10 @@ exports write ` a` as `AM/PM`.
   `hide_empty_read_only_fields`, which is on by default on new sites.
 - **Link filters** (lists, reports, trees, select dialogs) take any record the user can read. Upstream drops a filter on
   a record the search leaves out, e.g. a disabled one, and shows everything. (`client.py`, `form/controls/link.js`)
+- **Blank route options** stay blank in the URL (`?branch=`), so they clear a filter's default. Upstream writes
+  "undefined" or "null". (`public/js/frappe/router.js`)
+- **Link dropdowns with a custom query** always ask the server. Upstream lets the browser reuse the list for up to 6
+  minutes, which can show old stock quantities. (`form/controls/link.js`)
 - **Deleting a document** deletes only that one, and fails if it's still linked. Upstream offers to delete all linked
   documents: here only forms that set `frm.delete_all_linked_docs` do. (`public/js/frappe/form/form.js`)
 - **Grid paste** (`form/controls/table.js`) also fills tables in dialogs, and reads dates typed in the user's order

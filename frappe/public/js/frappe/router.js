@@ -547,7 +547,7 @@ frappe.router = {
 								encodeURIComponent(
 									value !== null && typeof value === "object"
 										? JSON.stringify(value)
-										: String(value)
+										: String(value ?? "") // fork: a blank value stays blank, not "undefined"
 								)
 						)
 						.join("&");

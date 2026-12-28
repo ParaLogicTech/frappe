@@ -299,6 +299,56 @@ test.describe("Fork desk helpers", () => {
 			.toEqual(["allocated_to", "=", user]);
 	});
 
+	test("blank route options stay blank", async ({ page, desk }) => {
+		// from a form: a list that is still refreshing can take the next list's route options
+		await page.goto("/desk/user/Administrator");
+		await desk.ready();
+		await page.waitForFunction(() => window.cur_frm?.docname === "Administrator");
+		const search = await page.evaluate(() => {
+			frappe.route_options = { allocated_to: undefined, role: null, priority: "High" };
+			frappe.set_route("List", "ToDo", "List");
+			return window.location.search;
+		});
+		expect(search).toBe("?allocated_to=&role=&priority=High");
+		await expect
+			.poll(() =>
+				page.evaluate(() => window.cur_list?.filter_area?.get().map((f) => f.slice(1, 4)))
+			)
+			.toEqual([["priority", "=", "High"]]);
+	});
+
+	test("dropdowns with a custom query aren't cached", async ({ page, desk }) => {
+		const dialog = await desk.dialog({
+			title: "Cache",
+			fields: [
+				{
+					fieldtype: "Link",
+					fieldname: "language",
+					label: "Language",
+					options: "Language",
+				},
+				{ fieldtype: "Link", fieldname: "user", label: "User", options: "User" },
+			],
+		});
+		await dialog.evaluate((d) => {
+			d.fields_dict.user.get_query = () => ({
+				query: "frappe.core.doctype.user.user.user_query",
+			});
+		});
+		const methods = [];
+		for (const fieldname of ["language", "user"]) {
+			const request = page.waitForRequest(
+				(r) => r.url().includes("search_link") && !r.url().includes("validate")
+			);
+			await dialog.evaluate(
+				(d, fieldname) => d.fields_dict[fieldname].on_input(),
+				fieldname
+			);
+			methods.push((await request).method());
+		}
+		expect(methods).toEqual(["GET", "QUERY"]);
+	});
+
 	test("quick entry of a submittable document stays open for Submit", async ({
 		page,
 		desk,
