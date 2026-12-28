@@ -372,8 +372,9 @@ class NotificationsView extends BaseNotificationsView {
 	async play_notification_sound() {
 		// at most one sound every 10 seconds across all tabs
 		const key = "notification_sound_played_at";
+		const recently_played = () => Math.abs(Date.now() - localStorage.getItem(key)) < 10000;
 		const play = async () => {
-			if (Math.abs(Date.now() - localStorage.getItem(key)) < 10000) return;
+			if (recently_played()) return;
 			localStorage.setItem(key, Date.now());
 
 			// browsers can block or hold back sound in an unused tab: let another tab play it
@@ -387,14 +388,24 @@ class NotificationsView extends BaseNotificationsView {
 			if (!played) localStorage.removeItem(key);
 		};
 
-		if (navigator.locks) return navigator.locks.request(key, play);
+		try {
+			if (navigator.locks) return await navigator.locks.request(key, play);
 
-		// no locks on plain HTTP: the last tab to claim the sound plays it
-		const claim_key = "notification_sound_claimed_by";
-		const claim = frappe.utils.get_random(10);
-		localStorage.setItem(claim_key, claim);
-		await frappe.timeout(0.1);
-		if (localStorage.getItem(claim_key) === claim) return play();
+			// no locks on plain HTTP: the last tab to claim the sound plays it
+			const claim_key = "notification_sound_claimed_by";
+			while (!recently_played()) {
+				const claim = frappe.utils.get_random(10);
+				localStorage.setItem(claim_key, claim);
+				await frappe.timeout(0.1);
+				if (localStorage.getItem(claim_key) === claim) return await play();
+
+				// claim again if that tab couldn't play it
+				await frappe.timeout(3);
+			}
+		} catch {
+			// localStorage is full or unavailable
+			frappe.utils.play_sound("notification");
+		}
 	}
 
 	setup_notification_listeners() {
