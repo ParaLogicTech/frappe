@@ -198,8 +198,14 @@ exports write ` a` as `AM/PM`.
   and `on_cancel` and `on_trash` don't run. (`public/js/frappe/form/toolbar.js`)
 - **Amounts in words** (`money_in_words`) use the currency's number format for million or lakh, then the system's.
   Upstream uses only the system's.
-- **New documents** get user defaults in read-only Link fields too, e.g. a read-only Company. Upstream skips them.
-  (`public/js/frappe/model/create_new.js`)
+- **New documents** get user defaults in read-only Link fields that are mandatory, e.g. Company. Upstream skips all
+  read-only fields. (`public/js/frappe/model/create_new.js`)
+- **Empty read-only fields** are hidden on sites from version-15 too: a patch switches on System Settings
+  `hide_empty_read_only_fields`, which is on by default on new sites.
+- **Link filters** (lists, reports, trees, select dialogs) take any record the user can read. Upstream drops a filter on
+  a record the search leaves out, e.g. a disabled one, and shows everything. (`client.py`, `form/controls/link.js`)
+- **Deleting a document** deletes only that one, and fails if it's still linked. Upstream offers to delete all linked
+  documents: here only forms that set `frm.delete_all_linked_docs` do. (`public/js/frappe/form/form.js`)
 - **Grid paste** (`form/controls/table.js`) also fills tables in dialogs, and reads dates typed in the user's order
   with any separator (`frappe.datetime.guess_to_str`).
 
@@ -328,7 +334,9 @@ exports write ` a` as `AM/PM`.
 - **Multi-select dialog**: the first search waits for the filters' defaults (`FieldGroup.defaults_set` is the
   promise), and the filter changes they cause don't search again; replies from an older search are dropped. A cleared
   filter doesn't fall back to its default (upstream's `get_value() || df.default`); date ranges filter `between`,
-  tree links `subtree of`. Selection banner, `single_selection`, `initial_page_length`, `columns`, `name_label`.
+  tree links `subtree of`. The dialog's filter replaces the query's on the same field, empty ones aren't sent, and
+  a custom query gets its filters unchanged. Selection banner, `single_selection`, `initial_page_length`, `columns`,
+  `name_label`.
 - **Formatting** (`public/js/frappe/form/formatters.js`): `frappe.format` options `css`, `css_class`, `indicator`,
   `link_href` / `link_onclick` / `link_target` / `link_title`, `label`, `right_align`, `no_newlines`;
   `frappe.form.global_formatters`; `frappe.format(..., standard)` skips custom formatters; `frm.set_indicator_formatter
