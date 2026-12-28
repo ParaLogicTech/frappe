@@ -327,6 +327,7 @@ frappe.ui.form.MultiSelectDialog = class MultiSelectDialog {
 
 		for (let rows of columns) {
 			for (let df of rows) {
+				df.is_filter = 1;
 				let field_on_change_function = df.onchange;
 				df.onchange = (e) => {
 					field_on_change_function && field_on_change_function.apply(this, [e]);
@@ -698,13 +699,8 @@ frappe.ui.form.MultiSelectDialog = class MultiSelectDialog {
 
 	get_filters_from_setters() {
 		let me = this;
-		let query_filters = (this.get_query ? this.get_query().filters : {}) || {};
-		let filters_list = Object.entries(query_filters).map(([key, value]) => {
-			if (Array.isArray(value)) {
-				return [me.doctype, key, value[0], value[1]];
-			}
-			return [me.doctype, key, "=", value];
-		});
+		// fork: the dialog's own filter replaces the query's on the same field, and a cleared one removes it
+		let filters = { ...((this.get_query ? this.get_query().filters : {}) || {}) };
 		let filter_fields = [];
 
 		if ($.isArray(this.setters)) {
@@ -714,30 +710,25 @@ frappe.ui.form.MultiSelectDialog = class MultiSelectDialog {
 				let value = me.dialog.fields_dict[df.fieldname].get_value();
 				me.args[df.fieldname] = value || undefined;
 				filter_fields.push(df.fieldname);
-				const condition = me.get_setter_condition(df, value);
-				if (condition) {
-					filters_list.push([me.doctype, df.fieldname, ...condition]);
-				}
+				filters[df.fieldname] = me.get_setter_condition(df, value);
 			}
 		} else {
 			Object.keys(this.setters).forEach(function (setter) {
 				let setter_field = me.dialog.fields_dict[setter];
 				let value = setter_field.get_value();
 				if (setter_field.df.fieldtype == "Data" && value) {
-					filters_list.push([me.doctype, setter, "like", "%" + value + "%"]);
+					filters[setter] = ["like", "%" + value + "%"];
 				} else if (
 					setter_field.df.fieldtype == "Link" &&
 					frappe.boot.treeviews.includes(setter_field.df.options) &&
 					value
 				) {
-					filters_list.push([me.doctype, setter, "subtree of", value]);
+					filters[setter] = ["subtree of", value];
 				} else {
 					value = value || undefined;
 					me.args[setter] = value;
 					filter_fields.push(setter);
-					if (value != null) {
-						filters_list.push([me.doctype, setter, "=", value]);
-					}
+					filters[setter] = value;
 				}
 			});
 		}
@@ -750,32 +741,48 @@ frappe.ui.form.MultiSelectDialog = class MultiSelectDialog {
 			}
 		}
 
-		return [filters_list, filter_fields];
+		for (const fieldname in filters) {
+			if (filters[fieldname] === undefined) delete filters[fieldname];
+		}
+		return [filters, filter_fields];
 	}
 
 	get_setter_condition(df, value) {
-		if (!value) return null;
+		if (!value) return undefined;
 		if (df.fieldtype == "DateRange") return ["between", value];
 		if (df.fieldtype == "Link" && frappe.boot.treeviews.includes(df.options)) {
 			return ["subtree of", value];
 		}
 		if (df.fieldtype == "Data") return ["like", "%" + value + "%"];
-		return ["=", value];
+		return value;
 	}
 
 	get_args_for_search() {
-		let [filters_list, filter_fields] = this.get_filters_from_setters();
+		let [filters, filter_fields] = this.get_filters_from_setters();
+		const query = this.get_query ? this.get_query().query : "";
+		const group_filters =
+			this.add_filters_group && this.filter_group ? this.filter_group.get_filters() : [];
 
-		if (this.add_filters_group && this.filter_group) {
-			filters_list.push(...this.filter_group.get_filters());
+		if (query) {
+			// fork: a custom query gets its filters as they are, e.g. a list of rows
+			group_filters.forEach(([, fieldname, operator, value]) => {
+				filters[fieldname] = operator == "=" ? value : [operator, value];
+			});
+		} else {
+			filters = Object.entries(filters).map(([fieldname, value]) =>
+				Array.isArray(value)
+					? [this.doctype, fieldname, value[0], value[1]]
+					: [this.doctype, fieldname, "=", value]
+			);
+			filters.push(...group_filters);
 		}
 		return {
 			doctype: this.doctype,
 			txt: this.dialog.fields_dict["search_term"].get_value(),
-			filters: filters_list,
+			filters: filters,
 			filter_fields: filter_fields,
 			page_length: this.page_length + 5,
-			query: this.get_query ? this.get_query().query : "",
+			query: query,
 			query_filters_as_dict: true,
 			as_dict: 1,
 			format_values: 0,
