@@ -37,11 +37,7 @@ class OAuthWebRequestValidator(RequestValidator):
 		# Is the client allowed to use the supplied redirect_uri? i.e. has
 		# the client previously registered this EXACT redirect uri.
 
-		redirect_uris = (
-			cstr(frappe.db.get_value("OAuth Client", client_id, "redirect_uris"))
-			.strip()
-			.split(get_url_delimiter())
-		)
+		redirect_uris = cstr(frappe.db.get_value("OAuth Client", client_id, "redirect_uris")).split()
 
 		if redirect_uri in redirect_uris:
 			return True
@@ -67,17 +63,12 @@ class OAuthWebRequestValidator(RequestValidator):
 		return scopes
 
 	def validate_response_type(self, client_id, response_type, client, request, *args, **kwargs):
-		allowed_response_types = [
-			# From OAuth Client response_type field
-			client.response_type.lower(),
-			# OIDC
-			"id_token",
-			"id_token token",
-			"code id_token",
-			"code token id_token",
-		]
+		allowed_response_types = {
+			"code": ("code", "code id_token"),
+			"token": ("token", "id_token", "id_token token"),
+		}
 
-		return response_type in allowed_response_types
+		return response_type in allowed_response_types.get(client.response_type.lower(), ())
 
 	# Post-authorization
 
@@ -209,7 +200,7 @@ class OAuthWebRequestValidator(RequestValidator):
 		if not code_details:
 			return False
 
-		if code_details.expiration_time and now_datetime() > code_details.expiration_time:
+		if not code_details.expiration_time or now_datetime() > code_details.expiration_time:
 			frappe.db.set_value("OAuth Authorization Code", code, "validity", "Invalid")
 			frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
 			return False
@@ -253,22 +244,31 @@ class OAuthWebRequestValidator(RequestValidator):
 		# access_token and the refresh_token and set expiration for the
 		# access_token to now + expires_in seconds.
 
+		# When this is a refresh_token grant, oauthlib has already issued a fresh
+		# access/refresh token pair. Look up the token being rotated so we can both
+		# inherit its user and revoke it once the replacement is saved. Other grants
+		# (authorization_code, implicit) carry no refresh_token, and their request
+		# body may not even be a mapping (e.g. an empty string for implicit).
+		try:
+			incoming_refresh_token = request.body.get("refresh_token")
+		except AttributeError:
+			incoming_refresh_token = None
+
+		old_token_name = None
+		if incoming_refresh_token:
+			old_token_name = frappe.db.get_value(
+				"OAuth Bearer Token",
+				{"refresh_token": incoming_refresh_token, "client": request.client["name"]},
+				"name",
+			)
+
 		otoken = frappe.new_doc("OAuth Bearer Token")
 		otoken.client = request.client["name"]
-		try:
-			otoken.user = (
-				request.user
-				if request.user
-				else frappe.db.get_value(
-					"OAuth Bearer Token",
-					{
-						"refresh_token": request.body.get("refresh_token"),
-						"client": request.client["name"],
-					},
-					"user",
-				)
-			)
-		except Exception:
+		if request.user:
+			otoken.user = request.user
+		elif old_token_name:
+			otoken.user = frappe.db.get_value("OAuth Bearer Token", old_token_name, "user")
+		else:
 			otoken.user = frappe.session.user
 
 		otoken.scopes = get_url_delimiter().join(request.scopes)
@@ -276,6 +276,12 @@ class OAuthWebRequestValidator(RequestValidator):
 		otoken.refresh_token = token.get("refresh_token")
 		otoken.expires_in = token["expires_in"]
 		otoken.save(ignore_permissions=True)
+
+		# Rotate: revoke the token that was refreshed so the old access/refresh
+		# pair can no longer be used once a replacement has been issued.
+		if old_token_name:
+			frappe.db.set_value("OAuth Bearer Token", old_token_name, "status", "Revoked")
+
 		frappe.db.commit()
 
 		return frappe.db.get_value("OAuth Client", request.client["name"], "default_redirect_uri")

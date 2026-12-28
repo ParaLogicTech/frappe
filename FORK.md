@@ -63,9 +63,11 @@ Read this first: these differences are the most likely to surprise someone who k
 - **OAuth clients** sign in as their `token_endpoint_auth_method` says, as upstream develop does and v16 doesn't: a
   Basic header, the secret in the body, or no secret, which requires PKCE. This covers token, refresh and revocation
   requests. Refresh tokens and revocation work only for the client a token was issued to; authorization codes expire
-  after 10 minutes and need the redirect URI they were issued for. From frappe#41546, #41548, #41549, #41550,
-  `2ac9b897ab` and `df530256b3`. The patch `fork_keep_oauth_client_secret_in_body` sets existing clients to "Client Secret Post",
-  which is how they had to sign in before. (`oauth.py`, `auth.py`, `integrations/oauth2.py`)
+  after 10 minutes and need the redirect URI they were issued for. Refreshing revokes the old token, a client uses only
+  the response types of its own flow, and may have several redirect URIs. From frappe#41546, #41548, #41549, #41550,
+  `2ac9b897ab`, `35c15fe4f7`, `df530256b3`, `a24aa32671`, `776bc3cbda` and `802b9d910f`.
+  The patch `fork_keep_oauth_client_secret_in_body` sets existing clients to "Client Secret Post", which is how they
+  had to sign in before. (`oauth.py`, `auth.py`, `integrations/oauth2.py`)
 - **Number Card** aggregates only numeric fields the user can read. **Dashboard Chart** checks read permission on the
   parent DocType of a child-table chart, and limits a Group By chart of any type to its Number of Groups.
   (`desk/doctype/number_card/`, `desk/doctype/dashboard_chart/`)
