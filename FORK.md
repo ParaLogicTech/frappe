@@ -99,7 +99,6 @@ Read this first: these differences are the most likely to surprise someone who k
 | Time format (System Settings) | `12 Hour` / `24 Hour`, default `12 Hour` | format strings |
 | `link_field_results_limit`, search page length | 20 | 10 |
 | PDF margins (`utils/pdf.py`) | 8 mm | 15 mm |
-| Alert sound volume | 0.5 | 0.2 |
 | `make_property_setter(is_system_generated=)` | `False` | `True` |
 | `bootinfo.error_report_email` (`boot.py`) | falls back to ParaLogic's address | no fallback |
 | Contact / Address names | series `CONT-.#####` / `ADDR-.#####` | person or party name |
@@ -178,6 +177,7 @@ Read this first: these differences are the most likely to surprise someone who k
   Notification), with last scheduled/sent times. Desk: `frappe.get_notification_count(_str)`.
 - **Notification** fields: `notification_key` (defaults to the name), `use_email_template` + `email_template`,
   `send_only_once`, `timeline_field`, `with_container`; jinja `recipient` on recipient rows.
+- Desk plays a sound (`notification.wav`) when a notification arrives, at most once every 10 seconds across tabs.
 - Controller hooks `validate_notification(notification_key, child_doctype, child_name, throw)` (block any channel) and
   `get_notification_attachment(notification_key)`; `has_notification()`.
 - Child-row notifications: `doc.run_method(..., context=)`; `frappe.sendmail`, Email Queue and

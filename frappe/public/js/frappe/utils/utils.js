@@ -842,7 +842,7 @@ Object.assign(frappe.utils, {
 			if (!audio.paused) {
 				audio.currentTime = 0;
 			}
-			audio.play();
+			return audio.play();
 		} catch (e) {
 			console.log("Cannot play sound", name, e);
 			// pass
