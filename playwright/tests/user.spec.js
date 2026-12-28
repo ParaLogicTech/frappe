@@ -43,7 +43,7 @@ test.describe("User list", () => {
 		for (const role_profile of profiles) {
 			await admin.insert_doc(
 				"Role Profile",
-				{ role_profile, roles: [{ role: "Blogger" }] },
+				{ role_profile, roles: [{ role: "Website Manager" }] },
 				true
 			);
 		}
