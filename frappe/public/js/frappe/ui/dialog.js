@@ -41,7 +41,7 @@ frappe.ui.Dialog = class Dialog extends frappe.ui.FieldGroup {
 				backdrop: "static",
 				keyboard: false,
 			});
-			this.get_close_btn().hide();
+			// this.get_close_btn().hide();
 		}
 
 		if (!this.size) this.set_modal_size();
@@ -120,22 +120,27 @@ frappe.ui.Dialog = class Dialog extends frappe.ui.FieldGroup {
 					} else {
 						window.cur_dialog = null;
 					}
+				} else {
+					window.cur_dialog = frappe.ui.open_dialogs[frappe.ui.open_dialogs.length - 1];
 				}
 				me.onhide && me.onhide();
 				me.on_hide && me.on_hide();
 			})
 			.on("shown.bs.modal", function () {
 				// focus on first input
-				me.display = true;
-				window.cur_dialog = me;
-				frappe.ui.open_dialogs.push(me);
-				// Bootstrap's focus guard goes before the first focus, so a combobox
-				// panel (mounted in <body>) can take it
-				$(document).off("focusin.modal");
-				if (!me.sheet) me.focus_on_first_input();
-				me.hide_scrollbar(true);
-				me.on_page_show && me.on_page_show();
-				$(document).trigger("frappe.ui.Dialog:shown");
+				// fork: a dialog hidden again before it finished showing doesn't become cur_dialog
+				if (me.is_visible) {
+					me.display = true;
+					window.cur_dialog = me;
+					frappe.ui.open_dialogs.push(me);
+					// Bootstrap's focus guard goes before the first focus, so a combobox
+					// panel (mounted in <body>) can take it
+					$(document).off("focusin.modal");
+					if (!me.sheet) me.focus_on_first_input();
+					me.hide_scrollbar(true);
+					me.on_page_show && me.on_page_show();
+					$(document).trigger("frappe.ui.Dialog:shown");
+				}
 			})
 			.on("scroll", function () {
 				var $input = $("input:focus");

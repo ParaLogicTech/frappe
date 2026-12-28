@@ -34,3 +34,48 @@ test.describe("User", () => {
 			.toEqual([["Form", "User", email], "roles_permissions_tab"]);
 	});
 });
+
+test.describe("User list", () => {
+	const profiles = ["Test List Profile A", "Test List Profile B"];
+	const email = "test_role_profiles@example.com";
+
+	test.beforeAll(async ({ admin }) => {
+		for (const role_profile of profiles) {
+			await admin.insert_doc(
+				"Role Profile",
+				{ role_profile, roles: [{ role: "Website Manager" }] },
+				true
+			);
+		}
+		await admin.insert_doc(
+			"User",
+			{
+				email,
+				first_name: "Test Role Profiles",
+				send_welcome_email: 0,
+				role_profiles: profiles.map((role_profile) => ({ role_profile })),
+			},
+			true
+		);
+	});
+
+	test.afterAll(async ({ admin }) => {
+		await admin.remove_doc("User", email, true);
+		for (const role_profile of profiles)
+			await admin.remove_doc("Role Profile", role_profile, true);
+	});
+
+	test("filters by any of a user's role profiles", async ({ page, desk }) => {
+		await desk.go_to_list("User");
+		await desk.clear_filters();
+
+		// any profile finds the user, not only the first
+		await page.evaluate(
+			(value) => cur_list.page.fields_dict.role_profile.set_value(value),
+			profiles[1]
+		);
+		await expect(page.locator(".list-row-checkbox")).toHaveCount(1);
+		const cell = page.locator(".list-row-col[data-fieldname='role_profile_name']").last();
+		await expect(cell).toHaveText(profiles[0]);
+	});
+});

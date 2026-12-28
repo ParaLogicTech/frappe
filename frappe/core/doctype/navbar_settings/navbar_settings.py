@@ -26,17 +26,15 @@ class NavbarSettings(Document):
 
 
 def get_app_logo():
-	app_logo = frappe.get_website_settings("app_logo") or frappe.get_cached_value(
-		"Navbar Settings",
-		"Navbar Settings",
-		"app_logo",
-	)
+	# fork: the Navbar Settings logo wins over the Website Settings one
+	app_logo = frappe.get_cached_value(
+		"Navbar Settings", "Navbar Settings", "app_logo"
+	) or frappe.get_website_settings("app_logo")
 
 	if not app_logo:
 		logos = frappe.get_hooks("app_logo_url")
-		app_logo = logos[0]
-		if len(logos) == 2:
-			app_logo = logos[1]
+		if logos:
+			app_logo = logos[-1]
 
 	return app_logo
 

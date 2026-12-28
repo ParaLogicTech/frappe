@@ -2,7 +2,7 @@
  "actions": [],
  "allow_events_in_timeline": 1,
  "allow_import": 1,
- "allow_rename": 1,
+ "autoname": "CONT-.#####",
  "creation": "2013-01-10 16:34:32",
  "description": "A person you deal with, at a customer, supplier or anywhere else.",
  "doctype": "DocType",
@@ -15,19 +15,25 @@
   "middle_name",
   "last_name",
   "full_name",
-  "email_id",
-  "user",
-  "address",
-  "sync_with_google_contacts",
-  "cb00",
-  "status",
+  "column_break_6",
   "salutation",
-  "designation",
   "gender",
-  "phone",
-  "mobile_no",
+  "tax_cnic",
+  "column_break_2jwq",
+  "designation",
+  "department",
   "company_name",
+  "sync_with_google_contacts",
+  "unsubscribed",
   "image",
+  "primary_contact_details_section",
+  "mobile_no",
+  "mobile_no_2",
+  "cb00",
+  "phone",
+  "column_break_hrig",
+  "email_id",
+  "email_id_2",
   "sb_00",
   "google_contacts",
   "google_contacts_id",
@@ -40,8 +46,11 @@
   "links",
   "is_primary_contact",
   "more_info",
-  "department",
-  "unsubscribed"
+  "status",
+  "col_break_31",
+  "user",
+  "column_break_31",
+  "address"
  ],
  "fields": [
   {
@@ -51,9 +60,9 @@
   },
   {
    "allow_in_quick_entry": 1,
+   "bold": 1,
    "fieldname": "first_name",
    "fieldtype": "Data",
-   "in_global_search": 1,
    "in_import_template": 1,
    "label": "First Name",
    "oldfieldname": "first_name",
@@ -61,7 +70,6 @@
   },
   {
    "allow_in_quick_entry": 1,
-   "bold": 1,
    "fieldname": "last_name",
    "fieldtype": "Data",
    "in_import_template": 1,
@@ -70,16 +78,16 @@
    "oldfieldtype": "Data"
   },
   {
+   "allow_in_quick_entry": 1,
    "bold": 1,
    "fieldname": "email_id",
    "fieldtype": "Data",
    "in_global_search": 1,
    "in_list_view": 1,
-   "label": "Email Address",
+   "label": "Email Address (Primary)",
    "oldfieldname": "email_id",
    "oldfieldtype": "Data",
    "options": "Email",
-   "read_only": 1,
    "search_index": 1
   },
   {
@@ -90,6 +98,7 @@
    "options": "User"
   },
   {
+   "allow_in_quick_entry": 1,
    "fieldname": "cb00",
    "fieldtype": "Column Break"
   },
@@ -97,7 +106,6 @@
    "default": "Passive",
    "fieldname": "status",
    "fieldtype": "Select",
-   "in_list_view": 1,
    "in_standard_filter": 1,
    "label": "Status",
    "options": "Passive\nOpen\nReplied"
@@ -115,21 +123,22 @@
    "options": "Gender"
   },
   {
+   "allow_in_quick_entry": 1,
    "bold": 1,
    "fieldname": "phone",
    "fieldtype": "Data",
+   "in_global_search": 1,
    "in_list_view": 1,
-   "label": "Phone",
+   "label": "Landline No (Primary)",
    "oldfieldname": "contact_no",
-   "oldfieldtype": "Data",
-   "options": "Phone",
-   "read_only": 1
+   "oldfieldtype": "Data"
   },
   {
    "fieldname": "image",
    "fieldtype": "Attach Image",
    "hidden": 1,
    "label": "Image",
+   "no_copy": 1,
    "print_hide": 1
   },
   {
@@ -155,6 +164,7 @@
    "options": "Dynamic Link"
   },
   {
+   "collapsible": 1,
    "fieldname": "more_info",
    "fieldtype": "Section Break",
    "label": "More Information",
@@ -181,7 +191,8 @@
   {
    "fieldname": "middle_name",
    "fieldtype": "Data",
-   "label": "Middle Name"
+   "label": "Middle Name",
+   "read_only": 1
   },
   {
    "collapsible": 1,
@@ -194,7 +205,7 @@
    "fieldname": "email_ids",
    "fieldtype": "Table",
    "in_import_template": 1,
-   "label": "Email IDs",
+   "label": "Email Addresses",
    "options": "Contact Email"
   },
   {
@@ -211,11 +222,14 @@
    "options": "Contact Phone"
   },
   {
+   "allow_in_quick_entry": 1,
+   "bold": 1,
    "fieldname": "mobile_no",
    "fieldtype": "Data",
-   "label": "Mobile No",
-   "options": "Phone",
-   "read_only": 1
+   "in_global_search": 1,
+   "in_list_view": 1,
+   "label": "Mobile No (Primary)",
+   "options": "Phone"
   },
   {
    "default": "0",
@@ -256,26 +270,80 @@
    "fieldname": "company_name",
    "fieldtype": "Data",
    "in_import_template": 1,
-   "label": "Company Name"
+   "label": "Organization Name"
+  },
+  {
+   "allow_in_quick_entry": 1,
+   "fieldname": "column_break_6",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "column_break_31",
+   "fieldtype": "Column Break"
+  },
+  {
+   "allow_in_quick_entry": 1,
+   "fieldname": "mobile_no_2",
+   "fieldtype": "Data",
+   "in_global_search": 1,
+   "in_list_view": 1,
+   "label": "Mobile No (Secondary)",
+   "options": "Phone"
+  },
+  {
+   "allow_in_quick_entry": 1,
+   "fieldname": "tax_cnic",
+   "fieldtype": "Data",
+   "in_global_search": 1,
+   "label": "National ID No"
+  },
+  {
+   "fieldname": "col_break_31",
+   "fieldtype": "Column Break"
   },
   {
    "fieldname": "full_name",
    "fieldtype": "Data",
-   "hidden": 1,
+   "in_global_search": 1,
+   "in_standard_filter": 1,
    "label": "Full Name",
    "read_only": 1
+  },
+  {
+   "fieldname": "column_break_2jwq",
+   "fieldtype": "Column Break"
+  },
+  {
+   "allow_in_quick_entry": 1,
+   "fieldname": "primary_contact_details_section",
+   "fieldtype": "Section Break",
+   "label": "Primary Contact Details"
+  },
+  {
+   "fieldname": "column_break_hrig",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "email_id_2",
+   "fieldtype": "Data",
+   "label": "Email Address (Secondary)",
+   "oldfieldname": "email_id",
+   "oldfieldtype": "Data",
+   "options": "Email"
   }
  ],
+ "grid_page_length": 500,
  "icon": "contact",
  "idx": 1,
  "image_field": "image",
  "index_web_pages_for_search": 1,
+ "link_display_mode": "Search",
  "links": [],
- "modified": "2026-07-31 16:01:30.937045",
+ "modified": "2026-12-22 02:31:26.294352",
  "modified_by": "Administrator",
  "module": "Contacts",
  "name": "Contact",
- "naming_rule": "By script",
+ "naming_rule": "Expression",
  "owner": "Administrator",
  "permissions": [
   {
@@ -298,7 +366,7 @@
    "print": 1,
    "read": 1,
    "report": 1,
-   "role": "Sales Master Manager",
+   "role": "Customer Master Manager",
    "share": 1,
    "write": 1
   },
@@ -309,47 +377,7 @@
    "print": 1,
    "read": 1,
    "report": 1,
-   "role": "Purchase Master Manager",
-   "share": 1,
-   "write": 1
-  },
-  {
-   "create": 1,
-   "email": 1,
-   "print": 1,
-   "read": 1,
-   "report": 1,
-   "role": "Sales Manager",
-   "share": 1,
-   "write": 1
-  },
-  {
-   "create": 1,
-   "email": 1,
-   "print": 1,
-   "read": 1,
-   "report": 1,
-   "role": "Purchase Manager",
-   "share": 1,
-   "write": 1
-  },
-  {
-   "create": 1,
-   "email": 1,
-   "print": 1,
-   "read": 1,
-   "report": 1,
-   "role": "Maintenance Manager",
-   "share": 1,
-   "write": 1
-  },
-  {
-   "create": 1,
-   "email": 1,
-   "print": 1,
-   "read": 1,
-   "report": 1,
-   "role": "Accounts Manager",
+   "role": "Supplier Master Manager",
    "share": 1,
    "write": 1
   },
@@ -360,6 +388,30 @@
    "read": 1,
    "report": 1,
    "role": "Sales User",
+   "share": 1,
+   "write": 1
+  },
+  {
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Sales User (Read Only)"
+  },
+  {
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "Sales Master (Read Only)"
+  },
+  {
+   "create": 1,
+   "email": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "CR User",
    "share": 1,
    "write": 1
   },
@@ -379,35 +431,18 @@
    "print": 1,
    "read": 1,
    "report": 1,
-   "role": "Maintenance User",
-   "share": 1,
-   "write": 1
-  },
-  {
-   "create": 1,
-   "email": 1,
-   "print": 1,
-   "read": 1,
-   "report": 1,
    "role": "Accounts User",
    "share": 1,
-   "write": 1
-  },
-  {
-   "create": 1,
-   "delete": 1,
-   "if_owner": 1,
-   "read": 1,
-   "report": 1,
-   "role": "All",
    "write": 1
   }
  ],
  "quick_entry": 1,
  "row_format": "Dynamic",
- "show_title_field_in_link": 1,
+ "search_fields": "full_name, email_id, mobile_no, mobile_no_2, phone, tax_cnic",
+ "show_name_in_global_search": 1,
  "sort_field": "creation",
  "sort_order": "DESC",
  "states": [],
- "title_field": "full_name"
+ "title_field": "full_name",
+ "track_changes": 1
 }

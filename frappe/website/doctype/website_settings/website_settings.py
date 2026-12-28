@@ -19,9 +19,7 @@ class WebsiteSettings(Document):
 	if TYPE_CHECKING:
 		from frappe.types import DF
 		from frappe.website.doctype.top_bar_item.top_bar_item import TopBarItem
-		from frappe.website.doctype.website_route_redirect.website_route_redirect import (
-			WebsiteRouteRedirect,
-		)
+		from frappe.website.doctype.website_route_redirect.website_route_redirect import WebsiteRouteRedirect
 
 		address: DF.SmallText | None
 		app_logo: DF.AttachImage | None
@@ -44,6 +42,7 @@ class WebsiteSettings(Document):
 		footer_template_values: DF.Code | None
 		google_analytics_anonymize_ip: DF.Check
 		google_analytics_id: DF.Data | None
+		google_tag_manager_id: DF.Data | None
 		head_html: DF.Code | None
 		hide_footer_signup: DF.Check
 		hide_login: DF.Check
@@ -96,13 +95,7 @@ class WebsiteSettings(Document):
 						_("{0} does not exist in row {1}").format(top_bar_item.parent_label, top_bar_item.idx)
 					)
 
-				elif not parent_label_item[0] or parent_label_item[0].url:
-					# parent cannot have url
-					frappe.throw(
-						_("{0} in row {1} cannot have both URL and child items").format(
-							top_bar_item.parent_label, top_bar_item.idx
-						)
-					)
+				# fork: a parent item may have both a URL and child items
 
 	def validate_footer_items(self):
 		"""validate url in top bar items"""
@@ -210,6 +203,15 @@ def get_website_settings(context=None):
 		if setting_value := settings.get(k):
 			context[k] = setting_value
 
+	if not frappe.conf.developer_mode:
+		for k in [
+			"google_analytics_id",
+			"google_tag_manager_id",
+			"google_analytics_anonymize_ip",
+		]:
+			if setting_value := settings.get(k):
+				context[k] = setting_value
+
 	for k in [
 		"facebook_share",
 		"google_plus_one",
@@ -265,7 +267,7 @@ def get_website_settings(context=None):
 
 	context["hide_login"] = settings.hide_login
 
-	if settings.splash_image:
+	if settings.get("splash_image"):
 		context["splash_image"] = settings.splash_image
 
 	context.read_only_mode = frappe.flags.read_only

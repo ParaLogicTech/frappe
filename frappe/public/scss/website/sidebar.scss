@@ -1,22 +1,38 @@
 .web-sidebar {
 	padding-top: 2rem;
+	padding-bottom: 2rem;
 	position: sticky;
 	top: 0;
 }
 
-.sidebar-item a {
-	display: block;
-	padding: 0.25rem 0.5rem;
-	margin-top: 0.25rem;
-	border-radius: 0.375rem;
-	font-size: $font-size-sm;
-	color: var(--text-color);
-	text-decoration: none;
-	font-weight: 500;
-	@include transition();
+.sidebar-items {
+	ul,
+	ol {
+		background-color: var(--fg-color);
+		box-shadow: var(--shadow-base);
+		border-radius: 0.375rem;
+	}
 
-	&:hover {
-		color: $gray-900;
+	li {
+		&:hover {
+			color: $gray-900;
+			background-color: var(--gray-100);
+		}
+		@include transition();
+	}
+}
+
+.sidebar-item {
+	border-bottom: 1px solid var(--gray-200);
+	a {
+		display: block;
+		padding: 0.5rem 0.4rem;
+		font-size: $font-size-sm;
+		text-align: center;
+		color: var(--text-color);
+		text-decoration: none;
+		font-weight: 500;
+		@include transition();
 	}
 }
 

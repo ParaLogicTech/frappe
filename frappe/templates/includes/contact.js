@@ -23,9 +23,7 @@ frappe.ready(function() {
 		}
 
 		$("#contact-alert").toggle(false);
-		frappe.call({
-			type: "POST",
-			method: "frappe.www.contact.send_message",
+		frappe.send_message({
 			args: {
 				subject: $('[name="subject"]').val(),
 				sender: email,
@@ -33,11 +31,12 @@ frappe.ready(function() {
 			},
 			callback: function(r) {
 				if (!r.exc) {
-					frappe.msgprint('{{ _("Thank you for your message") }}', '{{ _("Message Sent") }}');
+					frappe.msgprint('{{ _("Thank you for your message") }}');
 				}
 				$(':input').val('');
-			},
-		});
+			}
+		}, this);
+		return false;
 	});
 });
 

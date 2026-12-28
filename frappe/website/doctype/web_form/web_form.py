@@ -349,7 +349,7 @@ def get_context(context):
 			context.web_form_doc.is_web_form_request = True
 			context.web_form_doc.web_form_request_key = web_form_request.key
 
-		if self.show_sidebar and self.website_sidebar:
+		if self.show_sidebar:
 			context.sidebar_items = get_sidebar_items(self.website_sidebar)
 
 		if frappe.form_dict.is_list:
@@ -780,6 +780,7 @@ def get_context(context):
 		get the check their DocType counterpart would get, not one merged check.
 		"""
 		from frappe.utils import (
+			has_unsafe_url_scheme,
 			split_emails,
 			validate_email_address,
 			validate_name,
@@ -820,6 +821,10 @@ def get_context(context):
 
 			elif field.options == "URL":
 				validate_url(value, throw=True)
+				if has_unsafe_url_scheme(value):
+					frappe.throw(
+						_("'{0}' is not a valid URL").format(frappe.bold(value)), title=_("Invalid URL")
+					)
 
 	def allow_website_search_indexing(self):
 		return False

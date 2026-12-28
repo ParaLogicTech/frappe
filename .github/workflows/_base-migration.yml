@@ -78,7 +78,8 @@ jobs:
             if [ -z "$version" ]; then
                 ref="${{ github.sha }}"
             else
-                ref="version-$version-hotfix"
+                # fork: the fork's own version branches, as it has no -hotfix branches
+                ref="version-$version"
             fi
 
             echo "Updating to $ref"

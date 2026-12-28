@@ -611,7 +611,7 @@ def _export_query(form_params, csv_params, populate_response=True):
 			has_total_row=bool(add_totals_row),
 		)
 
-		content = make_xlsx(data, doctype, styles=styles).getvalue()
+		content = make_xlsx(data, doctype, styles=styles, freeze_rows=1).getvalue()  # fork: header row
 
 	if not populate_response:
 		return title, file_extension, content
@@ -1021,11 +1021,11 @@ def get_match_cond(doctype, as_condition=True):
 	return ((" and (" + cond + ")") if cond else "").replace("%", "%%")
 
 
-def build_match_conditions(doctype, user=None, as_condition=True):
+def build_match_conditions(doctype, user=None, as_condition=True, require_read=True):
 	from frappe.database.query import Engine
 
 	engine = Engine()
-	engine.get_query(doctype, user=user, db_query_compat=True)
+	engine.get_query(doctype, user=user, db_query_compat=True, require_read=require_read)
 	match_conditions = engine.build_match_conditions(as_condition=as_condition)
 	if as_condition:
 		return match_conditions.replace("%", "%%")
@@ -1036,8 +1036,8 @@ def get_filters_cond(doctype, filters, conditions, ignore_permissions=None, with
 	if isinstance(filters, str):
 		filters = json.loads(filters)
 
-	if filters:
-		flt = filters
+	if filters or conditions:
+		flt = filters or []
 		if isinstance(filters, dict):
 			filters = filters.items()
 			flt = []
@@ -1057,10 +1057,21 @@ def get_filters_cond(doctype, filters, conditions, ignore_permissions=None, with
 					"not in",
 					"between",
 					"is",
+					"subtree of",
 				):
 					flt.append([doctype, f[0], f[1][0], f[1][1]])
 				else:
 					flt.append([doctype, f[0], "=", f[1]])
+
+		# fork: callers format the result into a query that has values of its own
+		flt = [
+			[*f[:-1], f[-1].replace("%", "%%")]
+			if isinstance(f, list | tuple)
+			and str(f[-2]).lower() in ("like", "not like")
+			and isinstance(f[-1], str)
+			else f
+			for f in flt
+		]
 
 		from frappe.database.query import Engine
 

@@ -123,6 +123,12 @@ async function seed_note_and_open(desk) {
 	await desk.page.goto(`/desk/web-form/${ROUTE}`);
 }
 
+// fork: ToDo has a title field too, so the row left over from Note is its public field
+async function seed_note_public_and_open(desk) {
+	await seed_web_form(desk.api, [{ fieldname: "public", label: "Public", fieldtype: "Check" }]);
+	await desk.page.goto(`/desk/web-form/${ROUTE}`);
+}
+
 test.describe("Web Form Get Fields", () => {
 	test.beforeAll(async ({ admin }) => {
 		await admin.insert_doc("DocType", web_form_source_doctype, true);
@@ -445,11 +451,11 @@ test.describe("Web Form Get Fields", () => {
 	});
 
 	test("Marks the fields left over from the previous DocType", async ({ desk }) => {
-		await open_picker_on_leftover_rows(desk, seed_note_and_open);
+		await open_picker_on_leftover_rows(desk, seed_note_public_and_open);
 
-		await expect(checkbox(desk, "title")).toBeChecked();
-		await expect(label_area(desk, "title")).toHaveClass(/(^|\s)text-muted(\s|$)/);
-		await expect.poll(tooltip(desk, "title")).toContain("Not a field in ToDo");
+		await expect(checkbox(desk, "public")).toBeChecked();
+		await expect(label_area(desk, "public")).toHaveClass(/(^|\s)text-muted(\s|$)/);
+		await expect.poll(tooltip(desk, "public")).toContain("Not a field in ToDo");
 
 		await expect(label_area(desk, "description")).not.toHaveClass(/(^|\s)text-muted(\s|$)/);
 		await expect(warning_icon(desk, "description")).toHaveCount(0);
@@ -459,14 +465,14 @@ test.describe("Web Form Get Fields", () => {
 		page,
 		desk,
 	}) => {
-		await open_picker_on_leftover_rows(desk, seed_note_and_open);
+		await open_picker_on_leftover_rows(desk, seed_note_public_and_open);
 
 		// nothing else is selected, so this is the add-and-remove path, not a rebuild
-		await checkbox(desk, "title").uncheck();
+		await checkbox(desk, "public").uncheck();
 		await desk.click_modal_primary_button("Update");
 
 		await expect_web_form_fields(page, (fields) => {
-			expect(fields.map((d) => d.fieldname)).not.toContain("title");
+			expect(fields.map((d) => d.fieldname)).not.toContain("public");
 		});
 	});
 
@@ -474,13 +480,13 @@ test.describe("Web Form Get Fields", () => {
 		page,
 		desk,
 	}) => {
-		await open_picker_on_leftover_rows(desk, seed_note_and_open);
+		await open_picker_on_leftover_rows(desk, seed_note_public_and_open);
 
 		await picker(desk).locator('[data-action="select_all"]').click();
 		await desk.click_modal_primary_button("Update");
 
 		await expect_web_form_fields(page, (fields) => {
-			expect(fields.at(-1).fieldname, "the left over row is last").toBe("title");
+			expect(fields.at(-1).fieldname, "the left over row is last").toBe("public");
 		});
 	});
 });

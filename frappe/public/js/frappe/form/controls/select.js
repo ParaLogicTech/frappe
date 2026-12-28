@@ -6,7 +6,7 @@ frappe.ui.form.ControlSelect = class ControlSelect extends frappe.ui.form.Contro
 
 		const is_xs_input = this.df.input_class && this.df.input_class.includes("input-xs");
 		this.set_icon(is_xs_input);
-		this.df.placeholder && this.set_placeholder(is_xs_input);
+		this.set_placeholder(is_xs_input);
 
 		this.$input.addClass("ellipsis");
 		this.set_options();
@@ -28,7 +28,7 @@ frappe.ui.form.ControlSelect = class ControlSelect extends frappe.ui.form.Contro
 		const placeholder_html = `<div class="placeholder ellipsis text-extra-muted ${
 			is_xs_input ? "xs" : ""
 		}">
-				<span>${__(this.df.placeholder)}</span>
+				<span>${__(this.df.placeholder || this.df.label)}</span>
 			</div>`;
 		if (this.only_input) {
 			this.$wrapper.append(placeholder_html);

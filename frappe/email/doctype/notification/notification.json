@@ -14,8 +14,11 @@
   "column_break_2",
   "channel",
   "slack_webhook_url",
+  "send_only_once",
+  "with_container",
   "filters_section",
   "subject",
+  "notification_key",
   "event",
   "document_type",
   "col_break_1",
@@ -39,6 +42,7 @@
   "html_7",
   "property_section",
   "set_property_after_alert",
+  "column_break_d5m8",
   "property_value",
   "column_break_5",
   "send_to_all_assignees",
@@ -51,8 +55,9 @@
   "view_properties",
   "column_break_25",
   "attach_print",
+  "column_break_ie5e",
+  "timeline_field",
   "print_format",
-  "column_break_llcs",
   "attach_files",
   "from_attach_field"
  ],
@@ -74,12 +79,11 @@
    "fieldtype": "Select",
    "label": "Channel",
    "options": "Email\nSlack\nSystem Notification\nSMS",
-   "reqd": 1,
-   "set_only_once": 1
+   "reqd": 1
   },
   {
    "depends_on": "eval:doc.channel=='Slack'",
-   "description": "To use Slack Channel, add a <a href=\"#List/Slack%20Webhook%20URL/List\">Slack Webhook URL</a>.",
+   "description": "To use Slack Channel, add a <a href=\"#List/Slack%20Webhook%20URL/List\" rel=\"noopener noreferrer\">Slack Webhook URL</a>.",
    "fieldname": "slack_webhook_url",
    "fieldtype": "Link",
    "label": "Slack Channel",
@@ -196,7 +200,8 @@
    "fieldtype": "Code",
    "ignore_xss_filter": 1,
    "in_list_view": 1,
-   "label": "Condition"
+   "label": "Condition",
+   "max_height": "150px"
   },
   {
    "fieldname": "column_break_6",
@@ -251,6 +256,13 @@
    "options": "Email Template"
   },
   {
+   "default": "0",
+   "depends_on": "eval:doc.channel == \"Email\"",
+   "fieldname": "with_container",
+   "fieldtype": "Check",
+   "label": "With Container"
+  },
+  {
    "default": "Add your message here",
    "depends_on": "eval: !doc.email_template",
    "fieldname": "message",
@@ -271,11 +283,10 @@
    "label": "View Properties (via Customize Form)"
   },
   {
-   "collapsible": 1,
    "collapsible_depends_on": "attach_print",
    "fieldname": "column_break_25",
    "fieldtype": "Section Break",
-   "label": "Attachment Settings"
+   "label": "Additional Settings"
   },
   {
    "default": "0",
@@ -323,6 +334,25 @@
    "options": "Markdown\nHTML\nPlain Text"
   },
   {
+   "fieldname": "column_break_d5m8",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "column_break_ie5e",
+   "fieldtype": "Column Break"
+  },
+  {
+   "fieldname": "timeline_field",
+   "fieldtype": "Data",
+   "label": "Timeline Field"
+  },
+  {
+   "default": "0",
+   "fieldname": "send_only_once",
+   "fieldtype": "Check",
+   "label": "Send Only Once"
+  },
+  {
    "depends_on": "eval:doc.document_type && (doc.event==\"Minutes After\" || doc.event==\"Minutes Before\")",
    "description": "Send alert if datetime matches this field's value",
    "fieldname": "datetime_changed",
@@ -363,10 +393,6 @@
    "label": "Filters"
   },
   {
-   "fieldname": "column_break_llcs",
-   "fieldtype": "Column Break"
-  },
-  {
    "fieldname": "attach_files",
    "fieldtype": "Select",
    "label": "Attach Files",
@@ -378,13 +404,19 @@
    "fieldtype": "Select",
    "label": "From Attach Field",
    "mandatory_depends_on": "eval:doc.attach_files === \"From Field\""
+  },
+  {
+   "fieldname": "notification_key",
+   "fieldtype": "Data",
+   "label": "Notification Key"
   }
  ],
- "grid_page_length": 50,
+ "grid_page_length": 500,
  "icon": "bell-dot",
  "index_web_pages_for_search": 1,
+ "link_display_mode": "Search",
  "links": [],
- "modified": "2026-09-16 15:32:23.104030",
+ "modified": "2026-12-22 02:31:30.026984",
  "modified_by": "Administrator",
  "module": "Email",
  "name": "Notification",
@@ -406,6 +438,5 @@
  "sort_field": "creation",
  "sort_order": "DESC",
  "states": [],
- "title_field": "subject",
  "track_changes": 1
 }

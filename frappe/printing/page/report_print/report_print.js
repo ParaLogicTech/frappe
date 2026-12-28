@@ -191,6 +191,16 @@ frappe.views.ReportPrintView = class ReportPrintView {
 			},
 			$page
 		);
+		// fork: read by the report's own template
+		this.page_break_groups_field = this.add_control(
+			{
+				fieldtype: "Check",
+				fieldname: "page_break_groups",
+				label: __("Insert Page Breaks Between Groups"),
+				change: () => this.refresh(),
+			},
+			$page
+		);
 		this.pick_columns_field = this.add_control(
 			{
 				fieldtype: "Check",
@@ -234,6 +244,8 @@ frappe.views.ReportPrintView = class ReportPrintView {
 	}
 
 	default_letter_head() {
+		// fork: a report's "no_letterhead" filter prints without one
+		if (this.report.get_filter_value("no_letterhead", false)) return "";
 		const company = frappe.defaults.get_default("company");
 		return (
 			this.report.report_doc.letter_head ||
@@ -251,9 +263,11 @@ frappe.views.ReportPrintView = class ReportPrintView {
 		return {
 			...locals[":Print Settings"]?.["Print Settings"],
 			print_format,
+			page_break_groups: this.page_break_groups_field.get_value(),
+			// fork: a report's "orientation" filter sets the default
 			orientation: this.orientation_set_by_user
 				? this.orientation_field.get_value()
-				: "Landscape",
+				: this.report.get_filter_value("orientation", false) || "Landscape",
 			with_letter_head: letter_head ? 1 : 0,
 			letter_head_name: letter_head || null,
 			letter_head: letter_head ? frappe.boot.letter_heads?.[letter_head] : null,

@@ -203,7 +203,10 @@ test.describe("Attach Control with Failed Document Save", () => {
 		await desk.open_list_filter();
 		await page.locator(".filter-popover .add-filter").click();
 		await desk.pick_filter_field("Attached To Name");
-		const attached_to_name = page.locator('input[data-fieldname="attached_to_name"]');
+		// fork: File also has Attached To Name as a toolbar filter
+		const attached_to_name = page.locator(
+			'.filter-popover input[data-fieldname="attached_to_name"]'
+		);
 		await attached_to_name.click();
 		await attached_to_name.pressSequentially(docname);
 		await attached_to_name.blur();
@@ -225,7 +228,10 @@ test.describe("Attach Control with Failed Document Save", () => {
 	test("Check if file exists with temporary name", async () => {
 		const { page, desk } = shared;
 		await desk.open_list_filter();
-		const attached_to_name = page.locator('input[data-fieldname="attached_to_name"]');
+		// fork: File also has Attached To Name as a toolbar filter
+		const attached_to_name = page.locator(
+			'.filter-popover input[data-fieldname="attached_to_name"]'
+		);
 		await attached_to_name.click();
 		await attached_to_name.clear();
 		await attached_to_name.pressSequentially(temp_name);

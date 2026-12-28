@@ -60,7 +60,7 @@ $.extend(frappe.model, {
 		if (frappe.route_options && !doc.parent) {
 			$.each(frappe.route_options, function (fieldname, value) {
 				var df = frappe.meta.has_field(doctype, fieldname);
-				if (df && !df.no_copy) {
+				if (df && !df.no_copy && !df.read_only) {
 					doc[fieldname] = value;
 				}
 			});
@@ -149,7 +149,8 @@ $.extend(frappe.model, {
 			allowed_records.length;
 
 		// don't set defaults for "User" link field using User Permissions!
-		if (!df.read_only && df.fieldtype === "Link" && df.options !== "User") {
+		// fork: a mandatory read-only field, e.g. Company, still gets its default, as the user can't fill it
+		if ((!df.read_only || df.reqd) && df.fieldtype === "Link" && df.options !== "User") {
 			// If user permission has Is Default enabled or single-user permission has found against respective doctype.
 			if (has_user_permissions && default_doc) {
 				value = default_doc;
@@ -188,7 +189,7 @@ $.extend(frappe.model, {
 
 		// 3 - look in default of docfield
 		if (!value || df["default"]) {
-			const default_val = String(df["default"]);
+			const default_val = cstr(df["default"]);
 			if (default_val == "__user" || default_val.toLowerCase() == "user") {
 				value = frappe.session.user;
 			} else if (default_val == "user_fullname") {
@@ -221,8 +222,6 @@ $.extend(frappe.model, {
 					value = df["default"];
 				}
 			}
-		} else if (df.fieldtype == "Time") {
-			value = frappe.datetime.now_time();
 		}
 
 		if (frappe.model.table_fields.includes(df.fieldtype)) {

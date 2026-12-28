@@ -95,7 +95,11 @@ frappe.notification = {
 				});
 			} else if (["WhatsApp", "SMS"].includes(frm.doc.channel)) {
 				receiver_fields = get_receiver_fields(fields, function (df) {
-					return df.options == "Phone" || df.options == "Mobile";
+					return (
+						df.options == "Phone" ||
+						df.options == "Mobile" ||
+						cstr(df.fieldname).search("mobile") != -1
+					);
 				});
 			}
 

@@ -455,6 +455,11 @@ class TestNaming(IntegrationTestCase):
 			expected_name = "TODO-" + nowdate().split("-")[1] + "-" + "0001"
 			self.assertEqual(name, expected_name)
 
+	def test_custom_parser_without_document(self):
+		variables = {"DT": ["frappe.tests.test_naming.parse_doctype_variable"]}
+		with self.patch_hooks({"naming_series_variables": variables}):
+			self.assertEqual(NamingSeries("TODO-.DT.-.####").get_prefix(), "TODO-None-")
+
 	@retry(
 		retry=retry_if_exception_type(AssertionError),
 		stop=stop_after_attempt(3),
@@ -490,10 +495,37 @@ class TestNaming(IntegrationTestCase):
 
 		self.assertRaises(InvalidUUIDValue, frappe.new_doc(uuid_doctype, name="XYZ").insert)
 
+	def test_series_with_parentheses(self):
+		series = NamingSeries("TEST(A)-.####")
+		series.validate()
+		self.assertRaises(InvalidNamingSeriesError, NamingSeries("TEST[A]-.####").validate)
+
+	def test_series_value_field(self):
+		doc = frappe.new_doc("ToDo", series_no=0)
+		name = make_autoname("TESTSVF-.####", doc=doc, series_value_field="series_no")
+		self.assertEqual(name, f"TESTSVF-{doc.series_no:04d}")
+		current = frappe.db.get_value("Series", "TESTSVF-", "current", order_by=None)
+		self.assertEqual(current, doc.series_no)
+
+		# a value that's already set is used instead of the counter
+		doc = frappe.new_doc("ToDo", series_no=42)
+		self.assertEqual(
+			make_autoname("TESTSVF-.####", doc=doc, series_value_field="series_no"), "TESTSVF-0042"
+		)
+		self.assertEqual(frappe.db.get_value("Series", "TESTSVF-", "current", order_by=None), current)
+
+	def test_date_parts_use_creation(self):
+		doc = frappe._dict(creation="2020-05-17 10:00:00")
+		self.assertEqual(parse_naming_series("TEST-.YYYY.-.MM.-.DD.-", doc=doc), "TEST-2020-05-17-")
+
 
 def parse_naming_series_variable(doc, variable):
 	if variable == "PM":
 		return nowdate().split("-")[1]
+
+
+def parse_doctype_variable(doc, variable):
+	return str(doc.get("doctype"))
 
 
 def make_invalid_todo():

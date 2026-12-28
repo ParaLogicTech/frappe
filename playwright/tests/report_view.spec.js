@@ -44,6 +44,14 @@ test.describe("Report View", () => {
 		expect(errors).toEqual([]);
 	});
 
+	test("has the sort selector and grouping", async ({ page, desk }) => {
+		await page.goto(`/desk/List/${doctype_name}/Report`);
+		await desk.ready();
+		const wrapper = page.locator(".page-container:visible");
+		await expect(wrapper.locator(".sort-selector")).toBeVisible();
+		await expect(wrapper.locator(".group-by-button")).toBeVisible();
+	});
+
 	test("Field with enabled allow_on_submit should be editable.", async ({ page, api }) => {
 		const value_update = page.waitForResponse(
 			(res) =>

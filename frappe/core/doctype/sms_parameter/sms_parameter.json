@@ -7,10 +7,12 @@
  "field_order": [
   "parameter",
   "value",
-  "header"
+  "header",
+  "promotional"
  ],
  "fields": [
   {
+   "columns": 3,
    "fieldname": "parameter",
    "fieldtype": "Data",
    "in_list_view": 1,
@@ -20,32 +22,42 @@
    "width": "150px"
   },
   {
+   "columns": 5,
    "fieldname": "value",
-   "fieldtype": "Data",
+   "fieldtype": "Text",
    "in_list_view": 1,
    "label": "Value",
    "print_width": "150px",
-   "length": 255,
    "reqd": 1,
    "width": "150px"
   },
   {
+   "columns": 1,
    "default": "0",
    "fieldname": "header",
    "fieldtype": "Check",
    "in_list_view": 1,
    "label": "Header"
+  },
+  {
+   "default": "0",
+   "fieldname": "promotional",
+   "fieldtype": "Check",
+   "in_list_view": 1,
+   "label": "Promotional SMS"
   }
  ],
  "idx": 1,
  "istable": 1,
+ "link_display_mode": "Search",
  "links": [],
- "modified": "2025-03-12 19:40:34.519601",
+ "modified": "2026-12-22 02:31:28.239366",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "SMS Parameter",
  "owner": "Administrator",
  "permissions": [],
+ "row_format": "Dynamic",
  "sort_field": "creation",
  "sort_order": "DESC",
  "states": []

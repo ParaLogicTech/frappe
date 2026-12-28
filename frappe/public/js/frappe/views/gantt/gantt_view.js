@@ -254,7 +254,7 @@ frappe.views.GanttView = class GanttView extends frappe.views.ListView {
 				)}</div>`;
 
 				// custom html in doctype settings
-				var custom = me.settings.gantt_custom_popup_html;
+				var custom = me.calendar_settings.gantt_custom_popup_html;
 				if (custom && $.isFunction(custom)) {
 					var ganttobj = task;
 					html = custom(ganttobj, item);

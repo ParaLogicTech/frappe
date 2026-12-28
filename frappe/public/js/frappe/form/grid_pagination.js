@@ -5,7 +5,7 @@ export default class GridPagination {
 	}
 
 	setup_pagination() {
-		this.page_length = this.grid.meta?.grid_page_length || 50;
+		this.page_length = this.grid.meta?.grid_page_length || 500;
 		this.page_index = 1;
 		this.total_pages = Math.ceil(this.grid.data.length / this.page_length);
 
@@ -173,7 +173,6 @@ export default class GridPagination {
 		this.update_page_numbers();
 		if (!from_refresh) {
 			this.update_select_all_checkbox();
-			this.grid.scroll_to_top();
 		}
 	}
 
@@ -192,7 +191,6 @@ export default class GridPagination {
 		let page_length = this.page_length;
 		if (this.grid.data.length == page_length * total_pages) {
 			this.go_to_page(total_pages + 1);
-			frappe.utils.scroll_to(this.wrapper);
 		} else if (this.page_index == this.total_pages) {
 			return;
 		} else {

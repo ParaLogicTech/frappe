@@ -15,6 +15,7 @@ class PortalMenuItem(Document):
 		from frappe.types import DF
 
 		enabled: DF.Check
+		icon: DF.Data | None
 		parent: DF.Data
 		parentfield: DF.Data
 		parenttype: DF.Data

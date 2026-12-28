@@ -841,6 +841,24 @@ class TestQuery(IntegrationTestCase):
 			),
 		)
 
+		# subtree of: the node itself and its descendants (fork)
+		subtree = [*get_descendants_of("Test Tree DocType", "Parent 1"), "Parent 1"]
+		self.assertCountEqual(
+			frappe.get_all("Test Tree DocType", filters={"name": ("subtree of", "Parent 1")}, pluck="name"),
+			subtree,
+		)
+		self.assertFalse(
+			set(subtree)
+			& set(
+				frappe.get_all(
+					"Test Tree DocType", filters={"name": ("not subtree of", "Parent 1")}, pluck="name"
+				)
+			)
+		)
+		self.assertEqual(
+			frappe.get_all("Test Tree DocType", filters={"name": ("subtree of", "No Such Node")}), []
+		)
+
 		frappe.db.sql("delete from `tabDocType` where `name` = 'Test Tree DocType'")
 		frappe.db.sql_ddl("drop table if exists `tabTest Tree DocType`")
 
@@ -2139,6 +2157,54 @@ class TestQuery(IntegrationTestCase):
 		test_user_doc.remove_roles(test_role)
 		frappe.delete_doc("Role", test_role, force=True)
 
+	def test_child_table_queried_directly_checks_parent_permissions(self):
+		child_dt = new_doctype(
+			fields=[
+				{"fieldname": "public_field", "fieldtype": "Int", "label": "Public"},
+				{"fieldname": "restricted_field", "fieldtype": "Int", "permlevel": 1, "label": "Restricted"},
+			],
+			istable=1,
+		).insert()
+		parent_dt = new_doctype(
+			fields=[{"fieldname": "items", "fieldtype": "Table", "options": child_dt.name, "label": "Items"}]
+		).insert()
+		role = frappe.get_doc({"doctype": "Role", "role_name": "Direct Child Query Role"}).insert(
+			ignore_if_duplicate=True
+		)
+		user = frappe.get_doc("User", "test2@example.com")
+		add_permission(parent_dt.name, role.name, 0, ptype="read")
+		user.add_roles(role.name)
+		self.addCleanup(frappe.delete_doc, "Role", role.name, force=True)
+		self.addCleanup(child_dt.delete)
+		self.addCleanup(parent_dt.delete)
+		self.addCleanup(user.remove_roles, role.name)
+
+		def build(query):
+			frappe.qb.get_query(
+				child_dt.name, parent_doctype=parent_dt.name, ignore_permissions=False, **query
+			).get_sql()
+
+		def assert_queries(fieldname, allowed):
+			for query in (
+				{"fields": [{"MAX": fieldname}]},
+				{"filters": {fieldname: 1}},
+				{"or_filters": {fieldname: [">", 1]}},
+				{"order_by": f"{fieldname} desc"},
+				{"fields": [{"COUNT": "*"}], "group_by": fieldname},
+			):
+				with self.subTest(fieldname=fieldname, query=query), self.set_user(user.name):
+					if allowed:
+						build(query)
+					else:
+						self.assertRaises(frappe.PermissionError, build, query)
+
+		assert_queries("public_field", allowed=True)
+		assert_queries("restricted_field", allowed=False)
+
+		update_permission_property(parent_dt.name, role.name, 0, "select", 1, validate=False)
+		update_permission_property(parent_dt.name, role.name, 0, "read", 0, validate=False)
+		assert_queries("public_field", allowed=False)
+
 	def test_group_by_order_by_validation_errors(self):
 		"""Test validation errors for invalid GROUP BY and ORDER BY fields."""
 		invalid_group_by_fields = [
@@ -2484,6 +2550,26 @@ class TestQuery(IntegrationTestCase):
 		sql = query.get_sql()
 		# If we get here without PermissionError, the test passes
 		self.assertIn(self.normalize_sql("GROUP BY `created_date`"), self.normalize_sql(sql))
+
+	def test_restricted_field_alias_in_clauses(self):
+		with setup_patched_blog_post(), setup_test_user(set_user=True):
+			for clause in ("order_by", "group_by"):
+				with self.subTest(clause=clause), self.assertRaises(frappe.PermissionError):
+					frappe.qb.get_query(
+						"Test Blog Post",
+						fields=["name", "published as published"],
+						ignore_permissions=False,
+						**{clause: "published"},
+					)
+
+	def test_extract_date_part_must_be_known_unit(self):
+		query = frappe.qb.get_query("User", fields=[{"EXTRACT": ["'YEAR'", "creation"], "as": "y"}])
+		self.assertIn("EXTRACT(YEAR FROM `creation`) `y`", query.get_sql())
+
+		with self.assertRaises(frappe.ValidationError):
+			frappe.qb.get_query(
+				"User", fields=[{"EXTRACT": ["'YEAR FROM creation), 1 AS x -- '", "creation"]}]
+			)
 
 	def test_between_datetime_expansion(self):
 		"""Test that date strings are expanded to datetime ranges for Datetime fields with 'between' operator"""

@@ -46,7 +46,8 @@ test.describe("Dashboard links", () => {
 
 		await page.goto(`/desk/user/${TEST_USER}`);
 
-		await desk.select_form_tab("Connections");
+		// fork: User has no Connections tab, its links show on the form
+		await desk.ready();
 		await expect(contact_link.filter({ hasText: "Contact" }).first()).toBeVisible();
 
 		await page.locator('.document-link-badge[data-doctype="Contact"]').click();
@@ -63,7 +64,8 @@ test.describe("Dashboard links", () => {
 		expect((await saved).status()).toBe(200);
 		await page.goto(`/desk/user/${TEST_USER}`);
 
-		await desk.select_form_tab("Connections");
+		// fork: User has no Connections tab, its links show on the form
+		await desk.ready();
 		await expect(page.locator('[data-doctype="Contact"] > .count:visible')).toContainText("2");
 		await contact_link.getByText("Contact").first().click();
 
@@ -84,7 +86,8 @@ test.describe("Dashboard links", () => {
 
 	test("Report link in dashboard", async ({ page, desk }) => {
 		await page.goto(`/desk/user/${TEST_USER}`);
-		await desk.select_form_tab("Connections");
+		// fork: User has no Connections tab, its links show on the form
+		await desk.ready();
 		await expect(
 			page.locator('.document-link[data-doctype="Contact"]').getByText("Contact").first()
 		).toBeVisible();

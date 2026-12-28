@@ -56,7 +56,9 @@ frappe.ui.form.on("Notification Log", {
 				frappe.urllib.get_full_url(`/api/method/frappe.utils.print_format.download_pdf?
 					doctype=${encodeURIComponent(attachment.doctype)}
 					&name=${encodeURIComponent(attachment.name)}
-					&format=${encodeURIComponent(attachment.print_format)}`)
+					&format=${encodeURIComponent(attachment.print_format || "")}${
+					attachment.lang ? `&lang=${encodeURIComponent(attachment.lang)}` : ""
+				}`)
 			);
 			if (!w) {
 				frappe.msgprint(__("Please enable pop-ups"));

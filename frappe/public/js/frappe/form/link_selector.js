@@ -19,7 +19,7 @@ frappe.ui.form.LinkSelector = class LinkSelector {
 		var me = this;
 
 		this.start = 0;
-		this.page_length = 10;
+		this.page_length = 20;
 		this.dialog = new frappe.ui.Dialog({
 			title: __("Select {0}", [this.doctype == "[Select]" ? __("value") : __(this.doctype)]),
 			fields: [
@@ -201,12 +201,21 @@ frappe.ui.form.LinkSelector = class LinkSelector {
 							frappe.run_serially([
 								() => (d = this.target.add_new_row()),
 								() => frappe.timeout(0.1),
-								() => {
-									let args = {};
-									args[this.fieldname] = value;
-									args[this.qty_fieldname] = data.qty;
-									return frappe.model.set_value(d.doctype, d.name, args);
-								},
+								() =>
+									frappe.model.set_value(
+										d.doctype,
+										d.name,
+										this.qty_fieldname,
+										data.qty
+									),
+								() => frappe.timeout(0.1),
+								() =>
+									frappe.model.set_value(
+										d.doctype,
+										d.name,
+										this.fieldname,
+										value
+									),
 								() => frappe.show_alert(__("Added {0} ({1})", [value, data.qty])),
 								() => resolve(),
 							]);

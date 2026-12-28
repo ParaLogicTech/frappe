@@ -323,7 +323,7 @@ frappe.search.AwesomeBar = class AwesomeBar {
 					option.route[2] !== "Report" &&
 					option.route[2] !== "Inbox"
 				) {
-					option.route.splice(2);
+					// option.route.splice(2);
 				}
 
 				var str_route =

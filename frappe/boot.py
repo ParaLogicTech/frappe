@@ -111,7 +111,7 @@ def get_bootinfo():
 		bootinfo.lang = str(bootinfo.lang)
 	bootinfo.versions = {k: v["version"] for k, v in get_versions().items()}
 
-	bootinfo.error_report_email = frappe.conf.error_report_email
+	bootinfo.error_report_email = frappe.conf.error_report_email or "info@paralogic.io"
 	bootinfo.calendars = sorted(frappe.get_hooks("calendars"))
 	bootinfo.treeviews = frappe.get_hooks("treeviews") or []
 	bootinfo.has_awesomebar_search = bool(hooks.awesomebar_search)
@@ -165,19 +165,31 @@ def get_letter_heads():
 
 	if not frappe.has_permission("Letter Head"):
 		return letter_heads
+
 	for letter_head in frappe.get_list("Letter Head", fields=["name", "content", "footer"]):
-		letter_heads.setdefault(
-			letter_head.name, {"header": letter_head.content, "footer": letter_head.footer}
-		)
+		try:
+			content = frappe.render_template(letter_head.content, {"doc": {}})
+		except Exception:
+			content = letter_head.content
+
+		try:
+			footer = frappe.render_template(letter_head.footer, {"doc": {}})
+		except Exception:
+			footer = letter_head.footer
+
+		letter_heads.setdefault(letter_head.name, {"header": content, "footer": footer})
 
 	return letter_heads
 
 
 def load_conf_settings(bootinfo):
 	from frappe.core.api.file import get_file_chunk_size, get_max_file_size
+	from frappe.core.doctype.file.file import WEBSITE_ATTACHMENT_DOCTYPES, can_upload_public_files
 
 	bootinfo.max_file_size = get_max_file_size()
 	bootinfo.file_chunk_size = get_file_chunk_size()
+	bootinfo.can_upload_public_files = can_upload_public_files()
+	bootinfo.website_attachment_doctypes = WEBSITE_ATTACHMENT_DOCTYPES
 	for key in ("developer_mode", "socketio_port", "socketio_backend", "file_watcher_port"):
 		if key in frappe.conf:
 			bootinfo[key] = frappe.conf.get(key)

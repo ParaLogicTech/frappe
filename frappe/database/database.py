@@ -960,6 +960,7 @@ class Database:
 		modified_by=None,
 		update_modified=True,
 		debug=False,
+		notify=False,
 	):
 		"""Set a single value in the database, do not call the ORM triggers
 		but update the modified timestamp (unless specified not to).
@@ -1017,6 +1018,16 @@ class Database:
 
 		query.run(debug=debug)
 
+		if notify:
+			from frappe.model.document import notify_doc_update
+
+			notify_doc_update(dt, dn, to_update.get("modified") or modified)
+
+	def clear_value_cache(self, doctype: str, name: str | None = None):
+		"""Remove a doctype's entries from the transaction's local value cache, so a cached read later in the
+		transaction sees the new value. `name` is accepted for callers; entries are kept per doctype."""
+		self.value_cache.pop(doctype, None)
+
 	def bulk_update(
 		self,
 		doctype: str,
@@ -1072,6 +1083,8 @@ class Database:
 		for __ in range(0, total_docs, chunk_size):
 			doc_chunk = dict(itertools.islice(iterator, chunk_size))
 			self._build_and_run_bulk_update_query(doctype, doc_chunk, modified_dict, debug)
+
+		self.clear_value_cache(doctype)
 
 	@staticmethod
 	def _build_and_run_bulk_update_query(
@@ -1511,7 +1524,9 @@ class Database:
 		)
 		if "debug" not in kwargs:
 			kwargs["debug"] = debug
-		return query.run(**kwargs)
+		result = query.run(**kwargs)
+		self.clear_value_cache(doctype)
+		return result
 
 	def truncate(self, doctype: str):
 		"""Truncate a table in the database. This runs a DDL command `TRUNCATE TABLE`.

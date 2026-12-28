@@ -24,6 +24,7 @@ class UserPermissions:
 
 	def __init__(self, name=""):
 		self.defaults = None
+		self.defaults_user_only = None
 		self.name = name or frappe.session.get("user")
 		self.roles = []
 
@@ -205,7 +206,8 @@ class UserPermissions:
 		import frappe.defaults
 
 		self.defaults = frappe.defaults.get_defaults(self.name)
-		return self.defaults
+		self.defaults_user_only = frappe.defaults.get_defaults_for(self.name)
+		return self.defaults, self.defaults_user_only
 
 	def _get(self, key):
 		if not self.can_read:
@@ -281,7 +283,7 @@ class UserPermissions:
 		d.name = self.name
 		d.onboarding_status = frappe.parse_json(d.onboarding_status)
 		d.roles = self.get_roles()
-		d.defaults = self.get_defaults()
+		d.defaults, d.defaults_user_only = self.get_defaults()
 		for key in (
 			"can_select",
 			"can_create",
@@ -336,8 +338,13 @@ def get_fullname_and_avatar(user: str) -> _dict:
 	)
 
 
-def get_system_managers(only_name: bool = False, *, only_email: bool = False) -> list[str]:
-	"""Return all system manager's user details."""
+def get_system_managers(
+	only_name: bool = False, formatted_addresses: bool = False, *, only_email: bool = False
+) -> list[str]:
+	"""Return enabled System Managers: names, plain email addresses (default) or `Name <address>`.
+
+	Administrator is included once its email is changed from the placeholder.
+	"""
 	HasRole = DocType("Has Role")
 	User = DocType("User")
 
@@ -357,7 +364,6 @@ def get_system_managers(only_name: bool = False, *, only_email: bool = False) ->
 			& (User.enabled == 1)
 			& (HasRole.role == "System Manager")
 			& (User.docstatus < 2)
-			& (User.name.notin(frappe.STANDARD_USERS))
 		)
 		.select(*fields)
 		.orderby(User.creation, order=Order.desc)
@@ -365,11 +371,12 @@ def get_system_managers(only_name: bool = False, *, only_email: bool = False) ->
 	)
 
 	if only_name:
-		return [p.name for p in system_managers]
-	elif only_email:
-		return [p.email for p in system_managers]
-	else:
-		return [formataddr((p.full_name, p.email)) for p in system_managers]
+		return [p.name for p in system_managers if p.name not in frappe.STANDARD_USERS]
+
+	users = [p for p in system_managers if p.email not in ("admin@example.com", "guest@example.com")]
+	if formatted_addresses and not only_email:
+		return [formataddr((p.full_name, p.email)) for p in users]
+	return [p.email for p in users]
 
 
 def add_role(user: str, role: str) -> None:

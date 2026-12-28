@@ -11,7 +11,7 @@ import frappe.defaults
 from frappe import _
 from frappe.permissions import ALL_USER_ROLE
 from frappe.sessions import clear_sessions
-from frappe.utils import cint, get_datetime, get_url, time_diff_in_seconds
+from frappe.utils import cint, cstr, get_datetime, get_url, time_diff_in_seconds
 from frappe.utils.background_jobs import enqueue
 from frappe.utils.password import decrypt, encrypt
 
@@ -111,15 +111,29 @@ def two_factor_is_enabled_for_(user):
 	"""Check if 2factor is enabled for user."""
 	if isinstance(user, str):
 		user = frappe.get_doc("User", user)
-	roles = [d.role for d in user.roles or []] + [ALL_USER_ROLE]
+
+	user_roles = [d.role for d in user.roles or []]
+	roles = [*user_roles, ALL_USER_ROLE]
 
 	role_doctype = frappe.qb.DocType("Role")
-	no_of_users = frappe.db.count(
+
+	# fork: a role with "Bypass Two Factor Authentication" exempts its users
+	bypassed_roles = 0
+	if user_roles:
+		bypassed_roles = frappe.db.count(
+			role_doctype,
+			filters=((role_doctype.bypass_two_factor_auth == 1) & (role_doctype.name.isin(user_roles))),
+		)
+
+	if int(bypassed_roles) > 0:
+		return False
+
+	enabled_roles = frappe.db.count(
 		role_doctype,
 		filters=((role_doctype.two_factor_auth == 1) & (role_doctype.name.isin(roles))),
 	)
 
-	if int(no_of_users) > 0:
+	if int(enabled_roles) > 0:
 		return True
 
 	return False
@@ -298,36 +312,37 @@ def send_token_via_sms(otpsecret, token=None, phone_no=None):
 		return frappe.get_attr(send_token_hook_methods[-1])(otpsecret, token, phone_no)
 
 	try:
-		from frappe.core.doctype.sms_settings.sms_settings import send_request
+		from frappe.core.doctype.sms_settings.sms_settings import clean_receiver_number, send_via_gateway
 	except Exception:
 		return False
 
+	phone_no = clean_receiver_number(phone_no, format_sms=True)
 	if not phone_no:
 		return False
 
-	ss = frappe.get_doc("SMS Settings", "SMS Settings")
+	ss = frappe.get_cached_doc("SMS Settings", "SMS Settings")
 	if not ss.sms_gateway_url:
 		return False
 
 	hotp = pyotp.HOTP(otpsecret)
 	otp = hotp.at(int(token))
-	args = {ss.message_parameter: get_rendered_otp_message(otp)}
+	message = get_rendered_otp_message(otp)
 
-	for d in ss.get("parameters"):
-		args[d.parameter] = d.value
+	sms_args = {
+		"message": message,
+		"receiver_list": [phone_no],
+		"sms_log_message": "***Verification Message Hidden***",
+	}
 
-	args[ss.receiver_parameter] = phone_no
-
-	sms_args = {"params": args, "gateway_url": ss.sms_gateway_url, "use_post": ss.use_post}
 	enqueue(
-		method=send_request,
+		method=send_via_gateway,
 		queue="short",
 		timeout=300,
 		event=None,
 		is_async=True,
 		job_name=None,
 		now=False,
-		**sms_args,
+		sms_args=sms_args,
 	)
 	return True
 
@@ -335,7 +350,7 @@ def send_token_via_sms(otpsecret, token=None, phone_no=None):
 def get_rendered_otp_message(otp: str) -> str:
 	default_template = "Your verification code is {{otp}}"
 	custom_template = frappe.get_system_settings("otp_sms_template")
-	template = custom_template or default_template
+	template = cstr(custom_template).strip() or default_template
 
 	return frappe.render_template(template, {"otp": otp}, restrict_globals=True)
 

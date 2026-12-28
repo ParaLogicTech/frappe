@@ -2,7 +2,8 @@ import fs from "fs";
 import { test, expect } from "../support";
 import { drop_file } from "../support/drop_file";
 
-const HEADER = "Number (phone),Is Primary Phone (is_primary_phone)";
+// fork: Contact Phone's is_primary_phone is labelled "Is Primary Landline"
+const HEADER = "Number (phone),Is Primary Landline (is_primary_phone)";
 const PARSE_FILE = "/api/method/frappe.desk.form.grid_import.parse_file";
 
 test.describe("Child Table Data Import", () => {
@@ -74,6 +75,12 @@ test.describe("Child Table Data Import", () => {
 
 	test("adds imported rows alongside the existing ones", async ({ page }) => {
 		const before = await phone_rows(page);
+		// fork: forms can act on the uploaded rows
+		await page.evaluate(() => {
+			frappe.ui.form.on("Contact", "phone_nos_after_bulk_upload", (frm) => {
+				window.rows_after_upload = frm.doc.phone_nos.length;
+			});
+		});
 		await open_import(page);
 		await upload(page, ["9876500001,0", "9876500002,1"]);
 		await click_primary(page, "Upload");
@@ -82,6 +89,7 @@ test.describe("Child Table Data Import", () => {
 		const numbers = (await phone_rows(page)).map((row) => row.phone);
 		expect(numbers).toHaveLength(before.length + 2);
 		expect(numbers).toEqual(expect.arrayContaining(["9876500001", "9876500002"]));
+		expect(await page.evaluate(() => window.rows_after_upload)).toBe(numbers.length);
 	});
 
 	test("stops on Fix Issues until the bad cell is fixed", async ({ page }) => {
@@ -171,7 +179,7 @@ test.describe("Child Table Data Import", () => {
 
 	test("blocks an insert when a mandatory field has no column", async ({ page }) => {
 		await open_import(page);
-		await upload(page, ["1"], "Is Primary Phone (is_primary_phone)");
+		await upload(page, ["1"], "Is Primary Landline (is_primary_phone)");
 
 		await expect(hint(page)).toContainText(
 			"In Contact Numbers, Number is required in every row."

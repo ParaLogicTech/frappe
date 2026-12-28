@@ -21,7 +21,7 @@ frappe.ui.form.save = function (frm, action, callback, btn) {
 
 	var save = function () {
 		$(frm.wrapper).addClass("validated-form");
-		if ((action !== "Save" || frm.is_dirty()) && frappe.ui.form.check_mandatory(frm)) {
+		if (frappe.ui.form.check_mandatory(frm)) {
 			_call({
 				method: "frappe.desk.form.save.savedocs",
 				args: { doc: frm.doc, action: action },
@@ -36,9 +36,8 @@ frappe.ui.form.save = function (frm, action, callback, btn) {
 				freeze_message: freeze_message,
 			});
 		} else {
-			!frm.is_dirty() &&
-				frappe.show_alert({ message: __("No changes in document"), indicator: "orange" });
 			$(btn).prop("disabled", false).removeAttr("aria-busy");
+			frm.refresh_fields();
 		}
 	};
 

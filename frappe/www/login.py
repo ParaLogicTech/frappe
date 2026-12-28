@@ -48,7 +48,7 @@ def get_context(context):
 	context["disable_signup"] = cint(frappe.get_website_settings("disable_signup"))
 	context["show_footer_on_login"] = cint(frappe.get_website_settings("show_footer_on_login"))
 	context["disable_user_pass_login"] = cint(frappe.get_system_settings("disable_user_pass_login"))
-	context["logo"] = get_app_logo()
+	context["logo"] = frappe.get_website_settings("app_logo") or get_app_logo()
 	context["app_name"] = (
 		frappe.get_website_settings("app_name") or frappe.get_system_settings("app_name") or _("Frappe")
 	)
@@ -123,7 +123,7 @@ def login_via_token(login_token: str):
 		frappe.respond_as_web_page(_("Invalid Request"), _("Invalid Login Token"), http_status_code=417)
 		return
 
-	frappe.local.form_dict.sid = sid
+	frappe.local.flags.login_token_sid = sid
 	frappe.local.login_manager = LoginManager()
 
 	redirect_post_login(

@@ -239,7 +239,8 @@ frappe.search.utils = {
 					out.push(
 						option(
 							isTree ? "Tree" : "List",
-							isTree ? ["Tree", item] : ["List", item],
+							// fork: "List" opens the list view, not the last used view
+							isTree ? ["Tree", item] : ["List", item, "List"],
 							0.05
 						)
 					);

@@ -11,6 +11,12 @@ from frappe.utils import get_test_client
 
 
 class McpTestCase(IntegrationTestCase):
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		# fork: MCP is off by default
+		cls.enterClassContext(cls.change_settings("System Settings", enable_mcp=1, commit=True))
+
 	def setUp(self):
 		super().setUp()
 		frappe.set_user("Administrator")

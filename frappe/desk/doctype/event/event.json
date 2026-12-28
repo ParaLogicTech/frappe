@@ -133,7 +133,6 @@
    "depends_on": "repeat_this_event",
    "fieldname": "repeat_on",
    "fieldtype": "Select",
-   "in_global_search": 1,
    "label": "Repeat On",
    "options": "\nDaily\nWeekly\nMonthly\nQuarterly\nHalf Yearly\nYearly"
   },
@@ -361,11 +360,13 @@
    "options": "\nYes\nNo\nMaybe"
   }
  ],
- "grid_page_length": 50,
+ "grid_page_length": 500,
  "icon": "calendar-check",
  "idx": 1,
+ "is_calendar_and_gantt": 1,
+ "link_display_mode": "Search",
  "links": [],
- "modified": "2025-10-07 08:53:24.732646",
+ "modified": "2026-12-22 02:31:29.353596",
  "modified_by": "Administrator",
  "module": "Desk",
  "name": "Event",

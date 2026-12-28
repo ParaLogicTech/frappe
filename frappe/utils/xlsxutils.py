@@ -433,7 +433,11 @@ class XLSXStyleBuilder:
 
 	@staticmethod
 	def get_time_format() -> str:
-		return frappe.get_system_settings("time_format")
+		# fork: 12-hour formats end in " a" (AM/PM), which Excel spells "AM/PM"
+		time_format = frappe.get_system_settings("time_format") or "HH:mm:ss"
+		if time_format.endswith(" a"):
+			time_format = time_format[:-2] + " AM/PM"
+		return time_format
 
 	@staticmethod
 	def get_datetime_format() -> str:
@@ -485,6 +489,7 @@ def make_xlsx(
 	wb: xlsxwriter.Workbook | None = None,
 	column_widths: list[int] | None = None,
 	styles: dict | None = None,
+	freeze_rows: int = 0,
 ) -> BytesIO | None:
 	"""
 	Create an Excel file with the given data and formatting options.
@@ -498,6 +503,7 @@ def make_xlsx(
 		column_widths: List of column widths in Excel units. If None, auto-sized
 		styles: Dictionary defining styles for cells, rows, and columns
 			- as returned by XLSXStyleBuilder.result
+		freeze_rows: Number of top rows (filters and header) kept in view when scrolling
 	Returns:
 		BytesIO | None: BytesIO object containing the Excel file data if a new workbook was created, otherwise None
 
@@ -557,6 +563,9 @@ def make_xlsx(
 		style = dict(resolve_style_ids(style_ids))
 		style.setdefault("num_format", num_format)
 		return wb.add_format(style)
+
+	if freeze_rows:
+		ws.freeze_panes(freeze_rows, 0)
 
 	# set column widths
 	for i, column_width in enumerate(column_widths):

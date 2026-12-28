@@ -58,6 +58,8 @@ import "./frappe/roles_editor.js";
 import "./frappe/module_editor.js";
 import "./frappe/microtemplate.js";
 
+import "../../regional/regional.js";
+
 import "./frappe/ui/site_banners.js";
 import "./frappe/ui/page.html";
 import "./frappe/ui/page.js";
@@ -99,6 +101,7 @@ import "./frappe/utils/pretty_date.js";
 import "./frappe/utils/tools.js";
 import "./frappe/utils/datetime.js";
 import "./frappe/utils/number_format.js";
+import "./frappe/utils/sms_manager.js";
 import "./frappe/utils/help.js";
 import "./frappe/utils/help_links.js";
 import "./frappe/utils/preview_email.js";
@@ -131,6 +134,8 @@ import "./frappe/views/workspace/blocks/index.js";
 import "./frappe/widgets/widget_group.js";
 
 import "./frappe/ui/sort_selector.js";
+
+import "./frappe/ui/signature_pad.js";
 
 import "./frappe/change_log.html";
 import "./frappe/ui/workspace_loading_skeleton.html";

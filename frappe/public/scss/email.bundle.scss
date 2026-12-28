@@ -83,7 +83,7 @@ hr {
 		border: 0;
 		outline: none;
 		text-decoration: none;
-		max-height: 28px;
+		max-height: 60px; // fork
 		width: auto;
 		display: inline-block;
 		vertical-align: middle;
@@ -166,7 +166,7 @@ hr {
 		padding: 48px 24px;
 	}
 	.email-container {
-		max-width: 600px;
+		// fork: full width, not 600 px
 		border-spacing: 0;
 		border-radius: 12px;
 		border: 1px solid $card-border;

@@ -13,7 +13,9 @@
   "api_key",
   "section_break_7",
   "google_drive_picker_enabled",
-  "app_id"
+  "app_id",
+  "google_maps_section",
+  "enable_google_maps_for_geolocation"
  ],
  "fields": [
   {
@@ -23,7 +25,7 @@
    "label": "Enable"
   },
   {
-   "description": "The Client ID obtained from the Google Cloud Console under <a href=\"https://console.cloud.google.com/apis/credentials\">\n\"APIs &amp; Services\" &gt; \"Credentials\"\n</a>",
+   "description": "The Client ID obtained from the Google Cloud Console under <a href=\"https://console.cloud.google.com/apis/credentials\" rel=\"noopener noreferrer\">\n\"APIs &amp; Services\" &gt; \"Credentials\"\n</a>",
    "fieldname": "client_id",
    "fieldtype": "Data",
    "in_list_view": 1,
@@ -37,7 +39,7 @@
    "label": "Client Secret"
   },
   {
-   "description": "The browser API key obtained from the Google Cloud Console under <a href=\"https://console.cloud.google.com/apis/credentials\">\n\"APIs &amp; Services\" &gt; \"Credentials\"\n</a>",
+   "description": "The browser API key obtained from the Google Cloud Console under <a href=\"https://console.cloud.google.com/apis/credentials\" rel=\"noopener noreferrer\">\n\"APIs &amp; Services\" &gt; \"Credentials\"\n</a>",
    "fieldname": "api_key",
    "fieldtype": "Data",
    "label": "API Key"
@@ -56,7 +58,7 @@
   },
   {
    "depends_on": "google_drive_picker_enabled",
-   "description": "The project number obtained from Google Cloud Console under <a href=\"https://console.cloud.google.com/iam-admin/settings\">\n\"IAM &amp; Admin\" &gt; \"Settings\"\n</a>",
+   "description": "The project number obtained from Google Cloud Console under <a href=\"https://console.cloud.google.com/iam-admin/settings\" rel=\"noopener noreferrer\">\n\"IAM &amp; Admin\" &gt; \"Settings\"\n</a>",
    "fieldname": "app_id",
    "fieldtype": "Data",
    "label": "App ID",
@@ -72,11 +74,23 @@
    "fieldname": "google_drive_picker_enabled",
    "fieldtype": "Check",
    "label": "Google Drive Picker Enabled"
+  },
+  {
+   "fieldname": "google_maps_section",
+   "fieldtype": "Section Break",
+   "label": "Google Maps"
+  },
+  {
+   "default": "0",
+   "fieldname": "enable_google_maps_for_geolocation",
+   "fieldtype": "Check",
+   "label": "Enable Google Maps for Geolocation Field "
   }
  ],
  "issingle": 1,
+ "link_display_mode": "Search",
  "links": [],
- "modified": "2024-03-23 16:03:27.101069",
+ "modified": "2026-12-22 02:31:30.413758",
  "modified_by": "Administrator",
  "module": "Integrations",
  "name": "Google Settings",
@@ -94,6 +108,7 @@
   }
  ],
  "quick_entry": 1,
+ "row_format": "Dynamic",
  "sort_field": "creation",
  "sort_order": "ASC",
  "states": [],

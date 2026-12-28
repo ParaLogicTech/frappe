@@ -209,23 +209,29 @@ def check_for_update():
 		if not github_version or not org_name:
 			continue
 
+		update = frappe._dict(
+			current_version=str(instance_version),
+			available_version=str(github_version),
+			org_name=org_name,
+			app_name=app,
+			repo_name=repo,
+			title=apps[app]["title"],
+		)
+
 		# Compare and popup update message
 		for update_type in updates:
 			if github_version.__dict__[update_type] > instance_version.__dict__[update_type]:
-				updates[update_type].append(
-					frappe._dict(
-						current_version=str(instance_version),
-						available_version=str(github_version),
-						org_name=org_name,
-						app_name=app,
-						repo_name=repo,
-						title=apps[app]["title"],
-						security_issues=security_issues_count(owner, repo, instance_version, github_version),
-					)
-				)
+				update.security_issues = security_issues_count(owner, repo, instance_version, github_version)
+				updates[update_type].append(update)
 				break
 			if github_version.__dict__[update_type] < instance_version.__dict__[update_type]:
 				break
+		else:
+			# Fork releases of the same upstream version differ only in `+pl.<n>`, which semantic_version
+			# ignores when comparing
+			if get_fork_release(github_version) > get_fork_release(instance_version):
+				update.security_issues = security_issues_count(owner, repo, instance_version, github_version)
+				updates.patch.append(update)
 
 	add_message_to_redis(updates)
 	return updates
@@ -259,12 +265,24 @@ def parse_latest_non_beta_release(response: list, current_version: Version) -> l
 
 	def prioritize_minor_update(v: str) -> Version:
 		target = Version(v)
-		return (current_version.major == target.major, target)
+		# without the build metadata, which semantic_version can't compare: fork releases sort by their `+pl.<n>`
+		base = Version(
+			major=target.major, minor=target.minor, patch=target.patch, prerelease=target.prerelease
+		)
+		return (current_version.major == target.major, base, get_fork_release(target))
 
 	if version_list:
 		return sorted(version_list, key=prioritize_minor_update, reverse=True)[0]
 
 	return None
+
+
+def get_fork_release(version: Version) -> int:
+	"""Return n of a ParaLogic fork version's `+pl.<n>` build metadata, else 0."""
+	if len(version.build) == 2 and version.build[0] == "pl" and version.build[1].isdigit():
+		return int(version.build[1])
+
+	return 0
 
 
 def check_release_on_github(

@@ -79,8 +79,8 @@ frappe.ui.form.QuickEntryForm = class QuickEntryForm extends frappe.ui.Dialog {
 
 		this.docfields = fields.filter((df) => {
 			return (
-				(df.reqd || df.allow_in_quick_entry) &&
-				!df.read_only &&
+				(df.reqd || df.bold || df.allow_in_quick_entry) &&
+				(!df.read_only || df.allow_in_quick_entry) &&
 				!df.is_virtual &&
 				df.fieldtype !== "Tab Break"
 			);
@@ -156,6 +156,9 @@ frappe.ui.form.QuickEntryForm = class QuickEntryForm extends frappe.ui.Dialog {
 		var me = this;
 		this.fields = this.docfields;
 		this.title = this.get_title();
+		// fork: large, and clicking outside doesn't close it and lose the entered values
+		this.size = this.size || "large";
+		this.static = 1;
 		super.make();
 		this.register_primary_action();
 		this.render_edit_in_full_page_link();
@@ -254,9 +257,10 @@ frappe.ui.form.QuickEntryForm = class QuickEntryForm extends frappe.ui.Dialog {
 								});
 							},
 						]);
-					} else {
-						me.process_after_insert(r);
+						// fork: not resolved, so the dialog stays open for Submit
+						return;
 					}
+					me.process_after_insert(r);
 					resolve(me.dialog.doc);
 				},
 				error: function () {
@@ -279,6 +283,7 @@ frappe.ui.form.QuickEntryForm = class QuickEntryForm extends frappe.ui.Dialog {
 				doc: doc,
 			},
 			callback: function (r) {
+				me.dialog.hide();
 				me.process_after_insert(r);
 				cur_frm && cur_frm.reload_doc();
 			},
@@ -337,6 +342,7 @@ frappe.ui.form.QuickEntryForm = class QuickEntryForm extends frappe.ui.Dialog {
 	open_doc(set_hooks) {
 		this.hide();
 		this.update_doc();
+		frappe.meta.remove_docfield_copy(this.doctype, this.doc.name, true);
 		if (set_hooks && this.after_insert) {
 			frappe.route_options = frappe.route_options || {};
 			frappe.route_options.after_save = (frm) => {

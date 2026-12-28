@@ -25,7 +25,7 @@
    "fetch_from": "email_account.email_id",
    "fieldname": "email_id",
    "fieldtype": "Data",
-   "label": "Email ID",
+   "label": "Email Address",
    "options": "Email",
    "read_only": 1
   },
@@ -60,13 +60,15 @@
   }
  ],
  "istable": 1,
+ "link_display_mode": "Search",
  "links": [],
- "modified": "2024-03-23 16:04:00.460634",
+ "modified": "2026-12-22 02:31:28.731125",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "User Email",
  "owner": "Administrator",
  "permissions": [],
+ "row_format": "Dynamic",
  "sort_field": "creation",
  "sort_order": "DESC",
  "states": []

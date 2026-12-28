@@ -46,11 +46,15 @@ frappe.ui.form.ControlGeolocation = class ControlGeolocation extends frappe.ui.f
 		});
 	}
 
-	load_lib() {
-		return Promise.all([
+	async load_lib() {
+		await Promise.all([
 			frappe.require("leaflet.bundle.js"),
 			frappe.require("leaflet.bundle.css"),
 		]);
+		// fork: Google Maps tiles and place search when Google Settings enables them (desk.html loads the API)
+		if (window.google?.maps) {
+			await frappe.require("/assets/frappe/js/lib/googlemutant/googlemutant.js");
+		}
 	}
 
 	make_map(value) {
@@ -58,6 +62,7 @@ frappe.ui.form.ControlGeolocation = class ControlGeolocation extends frappe.ui.f
 			this.customize_draw_controls();
 			this.bind_leaflet_map();
 			this.bind_leaflet_layers_control();
+			this.setup_goolge_mutant();
 		}
 		if (this.disabled) {
 			this.map.dragging.disable();
@@ -76,6 +81,29 @@ frappe.ui.form.ControlGeolocation = class ControlGeolocation extends frappe.ui.f
 				this.bind_leaflet_locate_control();
 			}
 		}
+	}
+
+	setup_goolge_mutant() {
+		if (!Object.hasOwn(L.gridLayer, "googleMutant")) {
+			return;
+		}
+		L.gridLayer
+			.googleMutant({
+				type: "roadmap",
+			})
+			.addTo(this.map);
+
+		$(`<input type="text" placeholder="Search for a place">`).appendTo(this.map_area);
+		var searchBox = new window.google.maps.places.SearchBox(this.map_area.find("input")[0]);
+		searchBox.addListener("places_changed", () => {
+			var places = searchBox.getPlaces();
+			if (places.length) {
+				this.map.setView(
+					[places[0].geometry.location.lat(), places[0].geometry.location.lng()],
+					20
+				);
+			}
+		});
 	}
 
 	bind_leaflet_data(value) {

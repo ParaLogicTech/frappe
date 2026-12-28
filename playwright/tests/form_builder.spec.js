@@ -69,10 +69,12 @@ test.describe("Form Builder", () => {
 	test("Save without change, check form dirty", async ({ page, desk }) => {
 		await open_form_builder(page);
 
-		await desk.click_primary_button("Save");
-		await expect(page.locator('.es-toast[data-type="warning"] .es-toast__message')).toHaveText(
-			"No changes in document"
+		// fork: a form saves even without changes, so there's no "No changes in document" warning
+		const saved = page.waitForResponse((res) =>
+			res.url().includes("/api/method/frappe.desk.form.save.savedocs")
 		);
+		await desk.click_primary_button("Save");
+		await saved;
 
 		const label_input = await edit_label(first_field(page));
 		await label_input.pressSequentially("Dirty");

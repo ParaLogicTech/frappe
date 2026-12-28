@@ -40,7 +40,7 @@ def get_monthly_results(
 			table=goal_doctype,
 			fields=[
 				DateFormat(Table[date_col], date_format).as_("month_year"),
-				Function(aggregation, goal_field),
+				Function(aggregation, Table[goal_field]),
 			],
 			filters=filters,
 			ignore_permissions=False,
@@ -82,6 +82,9 @@ def get_monthly_goal_graph_data(
 
 	:return: dict of graph data
 	"""
+	if not frappe.has_permission(goal_doctype):
+		return None
+
 	doc = frappe.get_doc(doctype, docname)
 	doc.check_permission()
 

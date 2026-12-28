@@ -155,6 +155,7 @@ class TestReport(IntegrationTestCase):
 				"name": "Administrator",
 				"user_type": "System User",
 				"email": "admin@example.com",
+				"role_profile": None,
 			},
 			admin_dict,
 		)
@@ -182,7 +183,7 @@ class TestReport(IntegrationTestCase):
 		result = response.get("result")
 		columns = response.get("columns")
 		self.assertListEqual(
-			["name", "email", "user_type"],
+			["name", "email", "role_profile", "user_type"],
 			[column.get("fieldname") for column in columns],
 		)
 		admin_dict = frappe.core.utils.find(result, lambda d: d["name"] == "Administrator")
@@ -191,6 +192,7 @@ class TestReport(IntegrationTestCase):
 				"name": "Administrator",
 				"user_type": "System User",
 				"email": "admin@example.com",
+				"role_profile": None,
 			},
 			admin_dict,
 		)

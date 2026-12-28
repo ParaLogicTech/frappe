@@ -67,9 +67,9 @@ frappe.ui.form.ControlComment = class ControlComment extends frappe.ui.form.Cont
 	update_state() {
 		const value = this.get_value();
 		if (strip_html(value).trim() != "" || value.includes("img")) {
-			this.button.removeClass("hidden").addClass("btn-primary");
+			this.button.removeClass("hidden").removeClass("btn-default").addClass("btn-primary");
 		} else {
-			this.button.addClass("hidden").removeClass("btn-primary");
+			this.button.addClass("hidden").removeClass("btn-primary").addClass("btn-default");
 		}
 	}
 

@@ -1,4 +1,4 @@
-import DataTable from "frappe-datatable";
+import DataTable from "@paralogic/frappe-datatable";
 
 /** True for the synthetic row-number column added during import preview. */
 function is_sr_no_column(col) {

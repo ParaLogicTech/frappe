@@ -143,6 +143,7 @@ class DatabaseQuery:
 		ignore_ddl=False,
 		*,
 		parent_doctype=None,
+		additional_conditions=None,
 	) -> list:
 		self.user = user or frappe.session.user
 
@@ -185,6 +186,7 @@ class DatabaseQuery:
 				_filters = Filters(_filters, doctype=self.doctype)
 			setattr(self, k, _filters)
 
+		self.additional_conditions = additional_conditions or []
 		self.docstatus = docstatus or []
 		self.group_by = group_by
 		self.order_by = order_by
@@ -438,6 +440,9 @@ from {tables}
 				alias = None
 				if " as " in field:
 					field, alias = field.split(" as ", 1)
+				# the "." was after " as ", e.g. in quoted text: "locate('Cash as Bank', `tabX`.`name`)"
+				if "." not in field:
+					continue
 				linked_fieldname, fieldname = field.split(".", 1)
 				linked_field = self.get_meta(self.doctype).get_field(linked_fieldname)
 				# this is not a link field
@@ -578,7 +583,9 @@ from {tables}
 		# add tables from fields
 		if self.fields:
 			for field in self.fields:
-				if "tab" not in field or "." not in field or any(x for x in sql_functions if x in field):
+				if not ("tab" in field and "." in field) or any(
+					x for x in sql_functions if x in field.lower()
+				):
 					continue
 
 				table_name = field.split(".", 1)[0]
@@ -591,6 +598,9 @@ from {tables}
 
 				if table_name.lower().startswith("group_concat("):
 					table_name = table_name[13:]
+				elif table_name.lower().startswith("unix_timestamp("):
+					table_name = table_name[15:]
+
 				if table_name.lower().startswith("distinct"):
 					table_name = table_name[8:].strip()
 				if table_name[0] != "`":
@@ -685,6 +695,12 @@ from {tables}
 		self.grouped_or_conditions = []
 		self.build_filter_conditions(self.filters, self.conditions)
 		self.build_filter_conditions(self.or_filters, self.grouped_or_conditions)
+
+		# additional conditions
+		if self.additional_conditions and isinstance(self.additional_conditions, str):
+			self.additional_conditions = [self.additional_conditions]
+
+		self.conditions += self.additional_conditions
 
 		# match conditions
 		if not self.flags.ignore_permissions:
@@ -851,32 +867,40 @@ from {tables}
 			# 	values = values.split(",")
 			field = meta.get_field(f.fieldname)
 			ref_doctype = field.options if field else f.doctype
-			lft, rgt = "", ""
-			if f.value:
-				lft, rgt = frappe.db.get_value(ref_doctype, f.value, ["lft", "rgt"]) or (0, 0)
 
-			# Get descendants elements of a DocType with a tree structure
-			if f.operator.lower() in (
-				"descendants of",
-				"not descendants of",
-				"descendants of (inclusive)",
-			):
-				nodes = frappe.get_all(
-					ref_doctype,
-					filters={"lft": [">", lft], "rgt": ["<", rgt]},
-					order_by="lft ASC",
-					pluck="name",
+			nodes = []
+			lft, rgt = "", ""
+			lft_rgt = frappe.db.get_value(ref_doctype, f.value, ["lft", "rgt"]) if f.value else None
+			if lft_rgt:
+				lft, rgt = lft_rgt
+				lt_op, gt_op = (
+					("<=", ">=")
+					if f.operator.lower() in ("subtree of", "not subtree of", "descendants of (inclusive)")
+					else ("<", ">")
 				)
-				if f.operator.lower() == "descendants of (inclusive)":
-					nodes += [f.value]
-			else:
-				# Get ancestor elements of a DocType with a tree structure
-				nodes = frappe.get_all(
-					ref_doctype,
-					filters={"lft": ["<", lft], "rgt": [">", rgt]},
-					order_by="lft DESC",
-					pluck="name",
-				)
+
+				# Get descendants elements of a DocType with a tree structure
+				if f.operator.lower() in (
+					"descendants of",
+					"not descendants of",
+					"subtree of",
+					"not subtree of",
+					"descendants of (inclusive)",
+				):
+					nodes = frappe.get_all(
+						ref_doctype,
+						filters={"lft": [gt_op, lft], "rgt": [lt_op, rgt]},
+						order_by="`lft` ASC",
+						pluck="name",
+					)
+				else:
+					# Get ancestor elements of a DocType with a tree structure
+					nodes = frappe.get_all(
+						ref_doctype,
+						filters={"lft": [lt_op, lft], "rgt": [gt_op, rgt]},
+						order_by="`lft` DESC",
+						pluck="name",
+					)
 
 			fallback = "''"
 			value = [frappe.db.escape((cstr(v)).strip(), percent=False) for v in nodes]
@@ -888,7 +912,9 @@ from {tables}
 			# changing operator to IN as the above code fetches all the parent / child values and convert into tuple
 			# which can be directly used with IN operator to query.
 			f.operator = (
-				"not in" if f.operator.lower() in ("not ancestors of", "not descendants of") else "in"
+				"not in"
+				if f.operator.lower() in ("not ancestors of", "not descendants of", "not subtree of")
+				else "in"
 			)
 
 		if f.operator.lower() in ("in", "not in"):
@@ -1045,8 +1071,12 @@ from {tables}
 
 		return condition
 
-	def build_match_conditions(self, as_condition=True) -> str | list:
-		"""add match conditions if applicable"""
+	def build_match_conditions(self, as_condition=True, require_read=True) -> str | list:
+		"""add match conditions if applicable
+
+		With `require_read=False`, the user's roles needn't read the doctype: User Permissions, owner-only roles,
+		shares and permission query conditions apply as if they could. For a report's own query on a doctype its
+		users can't open, since the report's roles decide who runs it."""
 		self.match_filters = []
 		self.match_conditions = []
 		only_if_shared = False
@@ -1057,10 +1087,11 @@ from {tables}
 			self.extract_tables()
 
 		role_permissions = frappe.permissions.get_role_permissions(self.doctype_meta, user=self.user)
+		has_read = role_permissions.get("select") or role_permissions.get("read")
 		if (
 			not self.doctype_meta.istable
-			and not role_permissions.get("select")
-			and not role_permissions.get("read")
+			and not has_read
+			and require_read
 			and not self.flags.ignore_permissions
 			and not has_any_user_permission_for_doctype(self.doctype, self.user, self.reference_doctype)
 		):
@@ -1079,11 +1110,12 @@ from {tables}
 					f"`tab{self.doctype}`.`owner` = {frappe.db.escape(self.user, percent=False)}"
 				)
 
-			# add user permission only if role has read perm
-			elif role_permissions.get("read") or role_permissions.get("select"):
-				# get user permissions
-				user_permissions = frappe.permissions.get_user_permissions(self.user)
-				self.add_user_permissions(user_permissions)
+			# add user permission only if role has read perm, or read isn't required
+			elif has_read or not require_read:
+				if frappe.flags.get("ignore_user_permissions_for_doctype") != self.doctype:
+					# get user permissions
+					user_permissions = frappe.permissions.get_user_permissions(self.user)
+					self.add_user_permissions(user_permissions)
 
 			# Only when full read access is not present fetch shared docuemnts.
 			# This is done to avoid extra query.
@@ -1258,7 +1290,7 @@ from {tables}
 
 		_lower = parameters.lower()
 
-		if ORDER_GROUP_PATTERN.match(_lower):
+		if self.strict and ORDER_GROUP_PATTERN.match(_lower):
 			frappe.throw(_("Illegal SQL Query"))
 
 		subquery_indicators = {
@@ -1290,6 +1322,9 @@ from {tables}
 			"session_user",
 			"system_user",
 		}
+		blacklisted_operators = {"if", "case", "regexp", "rlike", "like"}
+		if any(re.search(r"\b" + op + r"\b", sanitized) for op in blacklisted_operators):
+			frappe.throw(_("Illegal SQL Query"))
 
 		for field in parameters.split(","):
 			field = field.strip()

@@ -276,6 +276,7 @@ def process_response(response: Response):
 	# CORS headers
 	if hasattr(frappe.local, "conf"):
 		set_cors_headers(response)
+		set_csp_headers(response)
 
 	if response.status_code in (401, 403) and is_oauth_metadata_enabled("resource"):
 		set_authenticate_headers(response)
@@ -336,6 +337,20 @@ def set_authenticate_headers(response: Response):
 		metadata_url += mcp_access.MCP_ENDPOINT
 		scope = f', scope="{mcp_access.MCP_SCOPE}"'
 	response.headers["WWW-Authenticate"] = f'Bearer resource_metadata="{metadata_url}"{scope}'
+
+
+def set_csp_headers(response):
+	allowed_embedding_domains = frappe.conf.allowed_embedding_domains
+	if not allowed_embedding_domains:
+		return
+
+	if allowed_embedding_domains != "*":
+		if not isinstance(allowed_embedding_domains, list):
+			allowed_embedding_domains = [allowed_embedding_domains]
+		allowed_embedding_domains = " ".join(allowed_embedding_domains)
+
+	csp_headers = {"Content-Security-Policy": f"frame-ancestors 'self' {allowed_embedding_domains}"}
+	response.headers.extend(csp_headers)
 
 
 def make_form_dict(request: Request):

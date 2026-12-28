@@ -109,6 +109,7 @@ frappe.db = {
 	},
 	count: function (doctype, args = {}, cache = false) {
 		let filters = args.filters || {};
+		let or_filters = args.or_filters || [];
 		let limit = args.limit;
 
 		// has a filter with childtable?
@@ -125,6 +126,7 @@ frappe.db = {
 			{
 				doctype,
 				filters,
+				or_filters,
 				fields,
 				distinct,
 				limit,

@@ -175,3 +175,45 @@ frappe.ui.form.on("Dynamic Link", {
 		}
 	},
 });
+
+frappe.ui.form.on("Contact", {
+	validate: function (frm) {
+		frm.events.format_mobile_nos(frm);
+		frappe.regional.format_cnic(frm, "tax_cnic");
+		frappe.regional.format_mobile_no(frm, "mobile_no");
+		frappe.regional.format_mobile_no(frm, "mobile_no_2");
+	},
+
+	tax_cnic: function (frm) {
+		frappe.regional.format_cnic(frm, "tax_cnic");
+	},
+
+	mobile_no: function (frm) {
+		frappe.regional.format_mobile_no(frm, "mobile_no");
+	},
+	mobile_no_2: function (frm) {
+		frappe.regional.format_mobile_no(frm, "mobile_no_2");
+	},
+
+	format_mobile_nos: function (frm) {
+		if (frappe.sys_defaults.country != "Pakistan") {
+			return;
+		}
+
+		$.each(frm.doc.phone_nos || [], function (i, d) {
+			if (d.is_primary_mobile_no) {
+				d.phone = frappe.regional.get_formatted_mobile_no(d.phone);
+				refresh_field("phone", d.name, "phone_nos");
+			}
+		});
+	},
+});
+
+frappe.ui.form.on("Contact Phone", {
+	phone: function (frm) {
+		frm.events.format_mobile_nos(frm);
+	},
+	is_primary_mobile_no: function (frm) {
+		frm.events.format_mobile_nos(frm);
+	},
+});

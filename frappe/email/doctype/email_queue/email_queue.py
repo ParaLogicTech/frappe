@@ -59,6 +59,8 @@ class EmailQueue(Document):
 
 		add_unsubscribe_link: DF.Check
 		attachments: DF.Code | None
+		child_doctype: DF.Link | None
+		child_name: DF.Data | None
 		communication: DF.Link | None
 		email_account: DF.Link | None
 		email_read_tracker_url: DF.SmallText | None
@@ -66,6 +68,7 @@ class EmailQueue(Document):
 		expose_recipients: DF.Data | None
 		message: DF.Code | None
 		message_id: DF.SmallText | None
+		notification_key: DF.Data | None
 		priority: DF.Int
 		raw_html: DF.Check
 		recipients: DF.Table[EmailQueueRecipient]
@@ -136,6 +139,19 @@ class EmailQueue(Document):
 			frappe.db.commit()
 
 	def update_status(self, status, commit=False, **kwargs):
+		if status == "Sent":
+			from frappe.core.doctype.notification_count.notification_count import add_notification_count
+
+			if self.reference_doctype and self.reference_name and self.notification_key:
+				add_notification_count(
+					self.reference_doctype,
+					self.reference_name,
+					self.notification_key,
+					"Email",
+					child_doctype=self.child_doctype,
+					child_name=self.child_name,
+				)
+
 		self.update_db(status=status, commit=commit, **kwargs)
 		if self.communication and frappe.db.exists("Communication", self.communication):
 			communication_doc = frappe.get_doc("Communication", self.communication)
@@ -221,6 +237,22 @@ class EmailQueue(Document):
 			return
 
 		with SendMailContext(self, smtp_server_instance, frappe_mail_client) as ctx:
+			if self.reference_doctype and self.reference_name and self.notification_key:
+				from frappe.email.doctype.notification.notification import (
+					get_doc_for_notification_triggers,
+					run_validate_notification,
+				)
+
+				doc = get_doc_for_notification_triggers(self.reference_doctype, self.reference_name)
+				if doc:
+					run_validate_notification(
+						doc,
+						self.notification_key,
+						child_doctype=self.child_doctype,
+						child_name=self.child_name,
+						throw=True,
+					)
+
 			ctx.fetch_outgoing_server()
 
 			def validate_and_prepare_message(raw_message: bytes) -> bytes:
@@ -694,6 +726,9 @@ class QueueBuilder:
 		email_headers=None,
 		raw_html=False,
 		add_css=True,
+		notification_key=None,
+		child_doctype=None,
+		child_name=None,
 		redact_message_after_send=False,
 		wrapper=None,
 		auto_submitted=None,
@@ -771,6 +806,9 @@ class QueueBuilder:
 		self.email_headers = email_headers
 		self.raw_html = raw_html
 		self.add_css = add_css
+		self.notification_key = notification_key
+		self.child_doctype = child_doctype
+		self.child_name = child_name
 		self.redact_message_after_send = redact_message_after_send
 		self.email_wrapper = wrapper or "templates/emails/standard.html"
 		self.auto_submitted = auto_submitted
@@ -1093,6 +1131,9 @@ class QueueBuilder:
 			"email_read_tracker_url": self.email_read_tracker_url,
 			"raw_html": self.raw_html,
 			"add_css": self.add_css,
+			"notification_key": self.notification_key,
+			"child_doctype": self.child_doctype,
+			"child_name": self.child_name,
 			"redact_message_after_send": self.redact_message_after_send,
 		}
 

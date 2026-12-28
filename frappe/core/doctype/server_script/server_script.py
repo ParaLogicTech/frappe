@@ -54,6 +54,7 @@ class ServerScript(Document):
 			"Before Save (Submitted Document)",
 			"After Save (Submitted Document)",
 			"Before Print",
+			"On Change",
 			"On Payment Authorization",
 			"On Payment Paid",
 			"On Payment Failed",

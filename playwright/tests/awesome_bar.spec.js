@@ -69,7 +69,8 @@ test.describe("Awesome Bar", () => {
 		).toBeVisible();
 		await search.press("Enter");
 		await expect(page.locator(TITLE)).toContainText("To Do");
-		await expect(page).toHaveURL((url) => /\/todo$/.test(url.pathname));
+		// fork: the awesome bar opens the list view itself, not the last used view
+		await expect(page).toHaveURL((url) => /\/todo\/view\/list$/.test(url.pathname));
 	});
 
 	test("navigates to another doctype, filter not bleeding", async () => {

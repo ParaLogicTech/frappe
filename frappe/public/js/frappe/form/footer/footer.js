@@ -54,7 +54,7 @@ frappe.ui.form.Footer = class FormFooter {
 			},
 			on_submit: (comment) => {
 				if (strip_html(comment).trim() != "" || comment.includes("img")) {
-					const docname = this.frm.docname;
+					const { doctype, docname } = this.frm;
 					this.frm.comment_box.disable();
 					frappe
 						.xcall("frappe.desk.form.utils.add_comment", {
@@ -64,8 +64,15 @@ frappe.ui.form.Footer = class FormFooter {
 							comment_email: frappe.session.user,
 							comment_by: frappe.session.user_fullname,
 						})
-						.then(() => {
+						.then((comment) => {
+							// fork: shown at once, without waiting for realtime
+							const comments = frappe.model.docinfo[doctype]?.[docname]?.comments;
+							if (comments && !comments.some((c) => c.name === comment.name)) {
+								comments.push(comment);
+							}
 							if (this.frm.docname === docname) {
+								this.frm.timeline?.refresh();
+								this.refresh_comments_count();
 								this.frm.comment_box.set_value("");
 							} else {
 								delete this.frm.comment_drafts?.[docname];

@@ -188,6 +188,7 @@ def _download_multi_pdf(
 	letterhead: str | None = None,
 	options: str | None = None,
 	task_id: str | None = None,
+	filename: str | None = None,
 ):
 	"""Return a PDF compiled by concatenating multiple documents.
 
@@ -221,6 +222,8 @@ def _download_multi_pdf(
 	Returns:
 	Publishes a link to the PDF to the given task ID
 	"""
+
+	provided_filename = filename
 	filename = ""
 
 	from pypdf import PdfWriter
@@ -229,7 +232,7 @@ def _download_multi_pdf(
 	failed = []
 
 	if isinstance(options, str):
-		options = json.loads(options)
+		options = frappe.parse_json(options)
 
 	format_language = format and frappe.db.get_value("Print Format", format, "default_print_language")
 
@@ -288,7 +291,7 @@ def _download_multi_pdf(
 		return pdf_writer
 
 	if not isinstance(doctype, dict):
-		result = json.loads(name)
+		result = frappe.parse_json(name)
 		total_docs = len(result)
 		filename = f"{doctype}_"
 
@@ -321,8 +324,8 @@ def _download_multi_pdf(
 				)
 
 		if task_id is None:
-			frappe.local.response.filename = "{doctype}.pdf".format(
-				doctype=doctype.replace(" ", "-").replace("/", "-")
+			frappe.local.response.filename = "{filename}.pdf".format(
+				filename=(provided_filename or doctype).replace(" ", "-").replace("/", "-")
 			)
 
 	else:
@@ -358,7 +361,7 @@ def _download_multi_pdf(
 						task_id=task_id,
 					)
 		if task_id is None:
-			frappe.local.response.filename = f"{name}.pdf"
+			frappe.local.response.filename = f"{provided_filename or name}.pdf"
 
 	if password := (options or {}).get("password"):
 		pdf_writer.encrypt(password)
@@ -369,7 +372,7 @@ def _download_multi_pdf(
 			_file = frappe.get_doc(
 				{
 					"doctype": "File",
-					"file_name": f"{filename}{task_id}.pdf",
+					"file_name": f"{provided_filename or filename}{task_id}.pdf",
 					"content": merged_pdf.getvalue(),
 					"is_private": 1,
 				}
@@ -430,7 +433,19 @@ def download_pdf(
 			settings=settings,
 		)
 
-	frappe.local.response.filename = "{name}.pdf".format(name=name.replace(" ", "-").replace("/", "-"))
+	title = doc.get_title()
+	if title and title == name:
+		title = ""
+	if title:
+		title = frappe.utils.clean_whitespace(title)
+		title = title[:25]
+		title = title.rstrip()
+		title = " " + title
+
+	frappe.local.response.filename = "{name}{title}.pdf".format(
+		name=name.replace(" ", "-").replace("/", "-"),
+		title=title.replace(" ", "-").replace("/", "-"),
+	)
 	frappe.local.response.filecontent = pdf_file
 	frappe.local.response.type = "pdf"
 
@@ -449,6 +464,7 @@ def report_to_pdf(html: str, orientation: str = "Landscape"):
 		smart_shrinking=True,
 	)
 	frappe.local.response.type = "pdf"
+	frappe.local.response.display_content_as = "inline"
 
 
 @frappe.whitelist()

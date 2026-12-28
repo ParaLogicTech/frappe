@@ -20,6 +20,7 @@ class EmailGroup(Document):
 
 		add_query_parameters: DF.Check
 		confirmation_email_template: DF.Link | None
+		require_email_verification: DF.Check
 		title: DF.Data
 		total_subscribers: DF.Int
 		welcome_email_template: DF.Link | None

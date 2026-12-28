@@ -430,7 +430,7 @@ function add_files(file_array) {
 				file_obj: file,
 				cropper_file: file,
 				crop_box_data: null,
-				optimize: size_kb > 200 && is_image && !file.type.includes("svg"),
+				optimize: 0,
 				name: file.name,
 				doc: null,
 				progress: 0,
@@ -439,7 +439,9 @@ function add_files(file_array) {
 				request_succeeded: false,
 				error_message: null,
 				uploading: false,
-				private: !props.make_attachments_public || !frappe.utils.can_upload_public_files(),
+				// fork: starts public where attachments may be public; the server keeps others private
+				// for users who can't upload public files
+				private: !props.make_attachments_public,
 			};
 		});
 

@@ -106,6 +106,13 @@ def update_document_title(
 	return doc.name
 
 
+@frappe.whitelist(methods=["POST", "PUT"])
+def rename_doc_from_request(doctype: str, old: str | int, new: str | int, merge: bool | None = False) -> str:
+	"""`frappe.rename_doc` for requests (see `override_whitelisted_methods`): no `force`, so the DocType's
+	Allow Rename setting applies."""
+	return rename_doc(doctype=doctype, old=old, new=new, merge=merge)
+
+
 def rename_doc(
 	doctype: str | None = None,
 	old: str | int | None = None,

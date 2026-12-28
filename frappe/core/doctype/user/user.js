@@ -105,7 +105,13 @@ frappe.ui.form.on("User", {
 		let doc = frm.doc;
 
 		frappe.xcall("frappe.apps.get_apps", undefined, "GET").then((r) => {
-			let apps = r?.map((r) => r.name) || [];
+			let apps =
+				r?.map((r) => {
+					return {
+						value: r.name,
+						label: r.title || r.name,
+					};
+				}) || [];
 			frm.set_df_property("default_app", "options", ["", ...apps]);
 		});
 
@@ -308,12 +314,17 @@ frappe.ui.form.on("User", {
 		if (frm.roles_editor) {
 			frm.roles_editor.set_roles_in_table();
 		}
+		frappe.regional.format_mobile_no(frm, "mobile_no");
 	},
 	enabled: function (frm) {
 		var doc = frm.doc;
+		frm.set_df_property(
+			"enabled",
+			"read_only",
+			cint(frm.is_new() || !has_access_to_edit_user())
+		);
 		if (!frm.is_new() && has_access_to_edit_user()) {
 			frm.toggle_display(["sb1", "sb3", "modules_access"], doc.enabled);
-			frm.set_df_property("enabled", "read_only", 0);
 		}
 
 		if (frm.doc.name !== "Administrator") {
@@ -390,7 +401,10 @@ frappe.ui.form.on("User", {
 	},
 	setup_impersonation: function (frm) {
 		if (
-			(frappe.session.user === "Administrator" || frm.has_perm("impersonate")) &&
+			(frappe.session.user === "Administrator" ||
+				frm.has_perm("impersonate") ||
+				frappe.user.has_role("Impersonation User")) &&
+			!["Administrator", "Guest"].includes(frm.doc.name) &&
 			frm.doc.name !== frappe.session.user &&
 			!frm.is_new()
 		) {
@@ -426,6 +440,9 @@ frappe.ui.form.on("User", {
 				);
 			});
 		}
+	},
+	mobile_no: function (frm) {
+		frappe.regional.format_mobile_no(frm, "mobile_no");
 	},
 });
 

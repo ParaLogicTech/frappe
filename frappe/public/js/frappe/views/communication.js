@@ -746,32 +746,30 @@ frappe.views.CommunicationComposer = class {
 			.removeClass("hidden");
 	}
 
-	apply_email_template(template_name) {
+	async apply_email_template(template_name) {
 		if (!template_name) return;
 		this.$composer.find(".email-composer-template-banner").addClass("hidden");
-		frappe.call({
+		const r = await frappe.call({
 			method: "frappe.email.doctype.email_template.email_template.get_email_template",
 			args: {
 				template_name,
 				doc: this.doc,
 				sender: this.dialog.get_value("sender") || "",
 			},
-			callback: async (r) => {
-				if (!r || !r.message) return;
-				// An empty rich text editor still returns markup, don't carry it over.
-				const is_blank =
-					!this.dialog.get_value("use_html") &&
-					this.dialog.fields_dict.content.quill?.getLength() <= 1;
-				const existing = is_blank ? "" : this.get_email_content();
-				if (r.message.use_html) {
-					this.dialog.set_df_property("use_html", "hidden", 0);
-					await this.dialog.set_value("use_html", 1);
-				}
-				this.set_email_content(r.message.message + existing);
-				this.dialog.fields_dict.subject.set_value(r.message.subject);
-				this.dialog.fields_dict.email_template.set_input(template_name);
-			},
 		});
+		if (!r || !r.message) return;
+		// An empty rich text editor still returns markup, don't carry it over.
+		const is_blank =
+			!this.dialog.get_value("use_html") &&
+			this.dialog.fields_dict.content.quill?.getLength() <= 1;
+		const existing = is_blank ? "" : this.get_email_content();
+		if (r.message.use_html) {
+			this.dialog.set_df_property("use_html", "hidden", 0);
+			await this.dialog.set_value("use_html", 1);
+		}
+		await this.set_email_content(r.message.message + existing);
+		await this.dialog.fields_dict.subject.set_value(r.message.subject);
+		this.dialog.fields_dict.email_template.set_input(template_name);
 	}
 
 	prepare() {
@@ -782,7 +780,20 @@ frappe.views.CommunicationComposer = class {
 		this.setup_attach();
 		this.setup_email();
 		this.setup_last_edited_communication();
-		this.set_values();
+		this.set_values_before_send();
+	}
+
+	async set_values_before_send() {
+		// fork: the dialog is shown before set_values finishes: the content waits for the signature,
+		// which may be fetched from the server, so don't allow sending an empty email meanwhile
+		this.values_set = false;
+		this.dialog.disable_primary_action();
+		try {
+			await this.set_values();
+		} finally {
+			this.values_set = true;
+			this.dialog.enable_primary_action();
+		}
 	}
 
 	setup_multiselect_queries() {
@@ -1260,7 +1271,13 @@ frappe.views.CommunicationComposer = class {
 			default_template &&
 			!this.dialog.get_value("email_template")
 		) {
-			this.show_template_banner(default_template);
+			// fork: inserted right away in the first email, as in v15. Upstream only offers it
+			if (this.content_set) {
+				this.show_template_banner(default_template);
+			} else {
+				// the server's error is already shown, the email can still be written
+				await this.apply_email_template(default_template).catch(() => {});
+			}
 		}
 
 		if (this.dialog.get_value("use_html")) {
@@ -1631,6 +1648,9 @@ frappe.views.CommunicationComposer = class {
 	}
 
 	send_action() {
+		// keyboard shortcuts trigger the primary button even while it is disabled
+		if (!this.values_set) return;
+
 		const me = this;
 		const btn = me.dialog.get_primary_btn();
 		const form_values = this.get_values();
@@ -1855,11 +1875,8 @@ frappe.views.CommunicationComposer = class {
 		if (this.frm && $(this.frm.wrapper).find(".form-print-wrapper").is(":visible")) {
 			return $(this.frm.wrapper).find(".print-letterhead").prop("checked") ? 1 : 0;
 		} else {
-			return (
-				frappe.model.get_doc(":Print Settings", "Print Settings") || { with_letterhead: 1 }
-			).with_letterhead
-				? 1
-				: 0;
+			// fork: attached prints have the letter head unless unticked in the print view
+			return 1;
 		}
 	}
 

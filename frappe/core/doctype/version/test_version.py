@@ -11,6 +11,7 @@ from frappe.core.doctype.version.version import (
 )
 from frappe.tests import IntegrationTestCase, UnitTestCase
 from frappe.tests.utils import make_test_objects
+from frappe.utils import format_datetime
 
 
 class TestHTMLDiff(UnitTestCase):
@@ -146,7 +147,7 @@ class TestVersion(IntegrationTestCase):
 		diff = get_diff(old_doc, new_doc)["changed"]
 
 		self.assertEqual(get_fieldnames(diff)[0], "color")
-		self.assertTrue(get_old_values(diff)[0] is None)
+		self.assertTrue(get_old_values(diff)[0] == "")
 		self.assertEqual(get_new_values(diff)[0], "#fafafa")
 
 		new_doc.starts_on = "2017-07-20"
@@ -154,8 +155,8 @@ class TestVersion(IntegrationTestCase):
 		diff = get_diff(old_doc, new_doc)["changed"]
 
 		self.assertEqual(get_fieldnames(diff)[1], "starts_on")
-		self.assertEqual(get_old_values(diff)[1], "01-01-2014 00:00:00")
-		self.assertEqual(get_new_values(diff)[1], "07-20-2017 00:00:00")
+		self.assertEqual(get_old_values(diff)[1], format_datetime("2014-01-01 00:00:00"))
+		self.assertEqual(get_new_values(diff)[1], format_datetime("2017-07-20 00:00:00"))
 
 	def test_no_version_on_new_doc(self):
 		from frappe.desk.form.load import get_versions

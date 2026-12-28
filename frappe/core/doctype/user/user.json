@@ -117,7 +117,6 @@
   "column_break_65",
   "api_secret",
   "onboarding_status",
-  "connections_tab",
   "sessions_tab",
   "active_sessions"
  ],
@@ -128,8 +127,7 @@
    "fieldtype": "Check",
    "label": "Enabled",
    "oldfieldname": "enabled",
-   "oldfieldtype": "Check",
-   "read_only": 1
+   "oldfieldtype": "Check"
   },
   {
    "depends_on": "enabled",
@@ -161,7 +159,8 @@
    "fieldtype": "Data",
    "label": "Middle Name",
    "oldfieldname": "middle_name",
-   "oldfieldtype": "Data"
+   "oldfieldtype": "Data",
+   "read_only": 1
   },
   {
    "bold": 1,
@@ -175,7 +174,6 @@
   {
    "fieldname": "full_name",
    "fieldtype": "Data",
-   "in_global_search": 1,
    "in_standard_filter": 1,
    "label": "Full Name",
    "read_only": 1
@@ -207,7 +205,6 @@
   {
    "fieldname": "username",
    "fieldtype": "Data",
-   "in_global_search": 1,
    "in_standard_filter": 1,
    "label": "Username",
    "unique": 1
@@ -244,6 +241,7 @@
    "fieldname": "role_profile_name",
    "fieldtype": "Link",
    "hidden": 1,
+   "in_list_view": 1,
    "label": "Role Profile",
    "options": "Role Profile",
    "permlevel": 1
@@ -262,7 +260,8 @@
    "options": "Has Role",
    "permlevel": 1,
    "print_hide": 1,
-   "read_only": 1
+   "read_only": 1,
+   "show_on_timeline": 1
   },
   {
    "collapsible": 1,
@@ -623,7 +622,7 @@
    "unique": 1
   },
   {
-   "description": "<a href=\"https://docs.frappe.io/framework/user/en/api/rest#1-token-based-authentication\" target=\"_blank\">\n  Click here to learn about token-based authentication\n</a>",
+   "description": "<a href=\"https://docs.frappe.io/framework/user/en/api/rest#1-token-based-authentication\" target=\"_blank\" rel=\"noopener noreferrer\">\n  Click here to learn about token-based authentication\n</a>",
    "fieldname": "generate_keys",
    "fieldtype": "Button",
    "label": "Generate Keys",
@@ -726,12 +725,6 @@
    "fieldname": "settings_tab",
    "fieldtype": "Tab Break",
    "label": "Settings"
-  },
-  {
-   "fieldname": "connections_tab",
-   "fieldtype": "Tab Break",
-   "label": "Connections",
-   "show_dashboard": 1
   },
   {
    "collapsible": 1,
@@ -946,13 +939,13 @@
    "link_fieldname": "allocated_to"
   },
   {
-   "group": "Integrations",
+   "group": "Activity",
    "link_doctype": "Token Cache",
    "link_fieldname": "user"
   }
  ],
  "make_attachments_public": 1,
- "modified": "2026-12-01 16:00:00.000000",
+ "modified": "2026-12-24 10:04:49.680756",
  "modified_by": "Administrator",
  "module": "Core",
  "name": "User",
@@ -987,7 +980,6 @@
  "row_format": "Dynamic",
  "search_fields": "full_name",
  "show_image_in_link": 1,
- "show_name_in_global_search": 1,
  "sort_field": "creation",
  "sort_order": "DESC",
  "states": [],

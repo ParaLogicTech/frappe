@@ -24,7 +24,7 @@ dependencies = [
     # We depend on internal attributes,
     # do NOT add loose requirements on PyMySQL versions.
     "PyMySQL==1.1.2",
-    "pypdf==6.21.4",
+    "pypdf==7.2.0",
     "PyPika @ git+https://github.com/frappe/pypika@7ef6e40215d46cd531e8c4e58650b84c11abbd04",
     "mysqlclient==2.2.7",
     "PyQRCode~=1.2.1",
@@ -92,6 +92,7 @@ dependencies = [
     "xlrd~=2.0.2",
     "zxcvbn~=4.5.0",
     "markdownify~=1.2.2",
+    "pyhanko~=0.37.0",
     # flow
     "litellm==1.103.2",
     "frappe-flow==0.1.30",
@@ -121,9 +122,9 @@ dependencies = [
 
 [project.urls]
 Homepage = "https://frappe.io/framework"
-Repository = "https://github.com/frappe/frappe.git"
+Repository = "https://github.com/ParaLogicTech/frappe"
 Documentation = "https://docs.frappe.io/framework"
-"Bug Reports" = "https://github.com/frappe/frappe/issues"
+"Bug Reports" = "https://github.com/ParaLogicTech/frappe/issues"
 
 [project.optional-dependencies]
 dev = [

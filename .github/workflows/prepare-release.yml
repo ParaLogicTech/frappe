@@ -1,0 +1,81 @@
+# Fork releases are versioned <upstream version>+pl.<n>. Daily, when version-16 has commits since the last fork
+# release and no release PR is open, this opens a PR that bumps __version__ to the next one; merging it publishes
+# the GitHub release (publish-release.yml).
+# GitHub runs schedules only from the default branch's workflows: until that one covers version-16, run this with
+# `gh workflow run prepare-release.yml --ref version-16`.
+# After merging an upstream release, resolve the __version__ conflict to upstream's plain version, so the next
+# release becomes <new upstream version>+pl.1.
+name: Prepare Release
+
+on:
+  schedule:
+    # 03:00 UTC daily
+    - cron: "0 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  prepare:
+    name: Open release PR
+    runs-on: ubuntu-latest
+    if: github.repository_owner == 'ParaLogicTech'
+
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: version-16
+          fetch-depth: 0
+
+      - name: Check for unreleased changes
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          open_pr=$(gh pr list --base version-16 --state open --json headRefName \
+            --jq '[.[] | select(.headRefName | startswith("release/v"))][0].headRefName // empty')
+          if [ -n "$open_pr" ]; then
+            echo "Release PR from $open_pr is still open, nothing to prepare"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          previous=$(git tag --list 'v16.*+pl.*' --sort=-version:refname | head -n 1)
+          if [ -n "$previous" ] && [ -z "$(git rev-list "$previous..HEAD")" ]; then
+            echo "No changes since $previous, nothing to prepare"
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
+          echo "release=true" >> "$GITHUB_OUTPUT"
+
+      - name: Bump version
+        id: version
+        if: steps.check.outputs.release == 'true'
+        run: |
+          current=$(sed -nE 's/^__version__ = "(.*)"$/\1/p' frappe/__init__.py)
+          base=${current%%+*}
+          if [[ "$current" =~ \+pl\.([0-9]+)$ ]]; then
+            next="$base+pl.$((BASH_REMATCH[1] + 1))"
+          else
+            next="$base+pl.1"
+          fi
+          sed -i -E "s/^__version__ = \".*\"$/__version__ = \"$next\"/" frappe/__init__.py
+          echo "next=$next" >> "$GITHUB_OUTPUT"
+
+      - name: Open PR
+        if: steps.check.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.next }}
+        run: |
+          branch="release/v$VERSION"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -b "$branch"
+          git commit -am "chore(release): v$VERSION"
+          git push origin "$branch"
+          gh pr create --base version-16 --head "$branch" --title "chore(release): v$VERSION" \
+            --body "Bumps the fork version to \`$VERSION\`. Merging this PR publishes the GitHub release."

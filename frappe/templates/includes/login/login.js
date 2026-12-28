@@ -367,7 +367,8 @@ login.login_handlers = (function () {
 			if (data.verification && data.message != 'Logged In') {
 				login.set_status({{ _("Success") | tojson }}, 'green');
 
-				document.cookie = "tmp_id=" + data.tmp_id;
+				// fork: kept in localStorage, not a cookie
+				localStorage.setItem("tmp_id", data.tmp_id);
 
 				if (data.verification.method == 'OTP App') {
 					continue_otp_app(data.verification.setup, data.verification.qrcode);
@@ -404,7 +405,7 @@ var verify_token = function (event) {
 		var args = {};
 		args.cmd = "login";
 		args.otp = $("#login_token").val();
-		args.tmp_id = frappe.get_cookie('tmp_id');
+		args.tmp_id = localStorage.getItem("tmp_id");
 		if (!args.otp) {
 			{# striptags is used to remove newlines, e is used for escaping #}
 			frappe.msgprint("{{ _('Login token required') | striptags | e }}");
@@ -459,7 +460,10 @@ var continue_sms = function (setup, prompt) {
 	} else {
 		direction = $('<div>').attr('id', 'qr_info').html(prompt || {{ _("SMS was not sent. Please contact Administrator.") | tojson }});
 		sms_div.append(direction);
-		$('#otp_div').prepend(sms_div)
+		$('#otp_div').prepend(sms_div);
+
+		$('#login_token, #verify_token').hide();
+		$('#twofactor_div .indicator').removeClass("blue").addClass("red");
 	}
 }
 
@@ -474,6 +478,9 @@ var continue_email = function (setup, prompt) {
 		var direction = $('<div>').attr('id', 'qr_info').html(prompt || {{ _("Verification code email not sent. Please contact Administrator.") | tojson }});
 		email_div.append(direction);
 		$('#otp_div').prepend(email_div);
+
+		$('#login_token, #verify_token').hide();
+		$('#twofactor_div .indicator').removeClass("blue").addClass("red");
 	}
 }
 

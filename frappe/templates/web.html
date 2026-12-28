@@ -1,10 +1,8 @@
 {% extends base_template_path %}
 
 {% block content %}
-
-{% block hero %}{% endblock %}
-
 {% macro main_content() %}
+{% block hero %}{% endblock %}
 <div class="page-content-wrapper">
 	<!-- breadcrumbs -->
 	<div class="page-breadcrumbs">
@@ -54,7 +52,7 @@ id="page-{{ name or route | e }}" data-path="{{ pathname | e }}"
 {% endmacro %}
 
 {% if show_sidebar %}
-<div class="container">
+<div class="container-fluid sidebar-container">
 	<div class="row" {{ container_attributes() }}>
 		{%- set columns = sidebar_columns or 2 -%}
 		{%- if not sidebar_right -%}

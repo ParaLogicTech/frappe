@@ -42,7 +42,7 @@ frappe.ui.form.Toolbar = class Toolbar {
 	}
 	set_title() {
 		let title;
-		if (this.frm.is_new()) {
+		if (this.frm.is_new() && !this.frm.meta.issingle) {
 			title = __("New {0}", [__(this.frm.meta.name)]);
 		} else if (this.frm.meta.title_field) {
 			let title_field = (this.frm.doc[this.frm.meta.title_field] || "").toString().trim();
@@ -363,7 +363,7 @@ frappe.ui.form.Toolbar = class Toolbar {
 
 	make_menu_items() {
 		this.add_print();
-		this.add_discard();
+		// fork: no Discard, it leaves child rows as drafts and skips on_cancel and on_trash
 		this.add_open_sidebar();
 		this.add_email();
 		this.add_rename();

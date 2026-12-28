@@ -118,21 +118,25 @@ $.extend(frappe, {
 					if (opts.success) opts.success(data);
 				},
 			},
-		}).always(function (data) {
-			if (opts.freeze) {
-				frappe.unfreeze();
-			}
-
-			// executed before statusCode functions
-			if (data.responseText) {
-				try {
-					data = JSON.parse(data.responseText);
-				} catch (e) {
-					data = {};
+		})
+			.always(function (data) {
+				if (opts.freeze) {
+					frappe.unfreeze();
 				}
-			}
-			frappe.process_response(opts, data);
-		});
+
+				// executed before statusCode functions
+				if (data.responseText) {
+					try {
+						data = JSON.parse(data.responseText);
+					} catch (e) {
+						data = {};
+					}
+				}
+				frappe.process_response(opts, data);
+			})
+			.fail(function (xhr) {
+				opts.error && opts.error(xhr);
+			});
 	},
 	prepare_call: function (opts) {
 		if (opts.btn) {
@@ -223,6 +227,16 @@ $.extend(frappe, {
 		$('<div class="message-overlay"></div>')
 			.html('<div class="content">' + icon_html + "<br>" + text + "</div>")
 			.appendTo(document.body);
+	},
+	send_message: function (opts, btn) {
+		return frappe.call({
+			type: "POST",
+			method: "frappe.www.contact.send_message",
+			btn: btn,
+			args: opts.args,
+			callback: opts.callback,
+			error: opts.error,
+		});
 	},
 	has_permission: function (doctype, docname, perm_type, callback) {
 		return frappe.call({

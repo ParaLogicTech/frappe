@@ -1,0 +1,104 @@
+{
+ "actions": [],
+ "autoname": "format:{document_type}-{field_name}",
+ "creation": "2019-11-02 11:54:02.477996",
+ "doctype": "DocType",
+ "document_type": "Setup",
+ "editable_grid": 1,
+ "engine": "InnoDB",
+ "field_order": [
+  "document_type",
+  "field_name",
+  "column_break_3",
+  "enabled",
+  "set_if_empty",
+  "set_for_new_document",
+  "unique_value_reqd",
+  "section_break_5",
+  "conditions"
+ ],
+ "fields": [
+  {
+   "fieldname": "document_type",
+   "fieldtype": "Link",
+   "in_list_view": 1,
+   "label": "Document Type",
+   "options": "DocType",
+   "reqd": 1,
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "field_name",
+   "fieldtype": "Select",
+   "in_list_view": 1,
+   "label": "Field Name",
+   "reqd": 1,
+   "set_only_once": 1
+  },
+  {
+   "fieldname": "column_break_3",
+   "fieldtype": "Column Break"
+  },
+  {
+   "default": "1",
+   "fieldname": "enabled",
+   "fieldtype": "Check",
+   "label": "Enabled"
+  },
+  {
+   "default": "0",
+   "fieldname": "set_if_empty",
+   "fieldtype": "Check",
+   "label": "Set Only If Empty"
+  },
+  {
+   "fieldname": "section_break_5",
+   "fieldtype": "Section Break"
+  },
+  {
+   "fieldname": "conditions",
+   "fieldtype": "Table",
+   "label": "Conditions",
+   "options": "Auto Value Setter Condition"
+  },
+  {
+   "default": "0",
+   "fieldname": "set_for_new_document",
+   "fieldtype": "Check",
+   "label": "Set Only For New Document"
+  },
+  {
+   "default": "0",
+   "fieldname": "unique_value_reqd",
+   "fieldtype": "Check",
+   "label": "Unique Value Required"
+  }
+ ],
+ "link_display_mode": "Search",
+ "links": [],
+ "modified": "2026-12-22 03:25:40.111972",
+ "modified_by": "Administrator",
+ "module": "Core",
+ "name": "Auto Value Setter",
+ "naming_rule": "Expression (old style)",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "create": 1,
+   "delete": 1,
+   "email": 1,
+   "export": 1,
+   "print": 1,
+   "read": 1,
+   "report": 1,
+   "role": "System Manager",
+   "share": 1,
+   "write": 1
+  }
+ ],
+ "row_format": "Dynamic",
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 1
+}

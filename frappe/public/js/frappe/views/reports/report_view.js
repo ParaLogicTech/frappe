@@ -1,7 +1,7 @@
 /**
  * frappe.views.ReportView
  */
-import DataTable from "frappe-datatable";
+import DataTable from "@paralogic/frappe-datatable";
 
 window.DataTable = DataTable;
 frappe.provide("frappe.views");
@@ -70,6 +70,7 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 
 	setup_view() {
 		this.setup_columns();
+		this.settings.onload && this.settings.onload(this);
 		super.setup_new_doc_event();
 		this.setup_events();
 		this.page.main.parent().addClass("report-view");
@@ -786,10 +787,13 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 		const col = this.datatable.getColumn(colIndex);
 		let control = null;
 
-		if (col.docfield.fieldtype === "Text Editor") {
+		if (["Text Editor", "Code"].includes(col.docfield.fieldtype)) {
+			let df_copy = Object.assign({}, col.docfield);
+			df_copy.depends_on = null;
+
 			const d = new frappe.ui.Dialog({
 				title: __("Edit {0}", [col.docfield.label]),
-				fields: [col.docfield],
+				fields: [df_copy],
 				primary_action: () => {
 					this.datatable.cellmanager.deactivateEditing();
 					d.hide();
@@ -810,6 +814,7 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 			control.set_value(value);
 			control.toggle_label(false);
 			control.toggle_description(false);
+			control.set_focus();
 		}
 
 		return control;
@@ -1393,17 +1398,23 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 					};
 				}
 			} else if (col.field in d) {
-				let rendered_value = d[col.field];
-				if (col.docfield.fieldtype == "Data") {
-					rendered_value = frappe.utils.escape_html(rendered_value);
-				}
-				const value = rendered_value;
-				return {
+				const cell = {
 					name: d.name,
 					doctype: col.docfield.parent,
-					content: value,
+					content: d[col.field],
 					editable: this.is_editable(col.docfield, d),
 				};
+				if (col.docfield.fieldtype == "Data") {
+					// fork: escape only what's shown, as the editor and Ctrl+C use the content
+					cell.format = (value) =>
+						frappe.format(
+							frappe.utils.escape_html(value),
+							col.docfield,
+							{ always_show_decimals: true },
+							d
+						);
+				}
+				return cell;
 			}
 			return {
 				content: "",
@@ -1564,13 +1575,18 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 							]);
 						case "Timespan":
 							return __("{0} is within {1}", [__(label), __(value)]);
-						case "in":
+						case "in": {
+							let in_value = value;
+							if (typeof in_value == "string") {
+								in_value = in_value.split(",");
+							}
 							return __("{0} is one of {1}", [
 								__(label),
 								frappe.utils.comma_or(
-									value.map((v) => frappe.format(v, docfield))
+									in_value.map((v) => frappe.format(v, docfield))
 								),
 							]);
+						}
 						case "not in":
 							return __("{0} is not one of {1}", [
 								__(label),
@@ -1644,7 +1660,7 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 					if (this.add_totals_row) {
 						const total_data = this.get_columns_totals(this.data);
 
-						total_data["name"] = __("Total");
+						total_data["name"] = __("Totals").bold();
 						total_data.is_total_row = true;
 						rows_in_order.push(total_data);
 					}
@@ -1661,6 +1677,7 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 								print_settings: print_settings,
 								columns: this.columns,
 								data: rows_in_order,
+								report: this,
 								can_use_smaller_font: 1,
 							});
 						},
@@ -1940,6 +1957,14 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 			if (this.get_view_settings) {
 				items.push(this.get_view_settings());
 			}
+		}
+
+		if (frappe.user.has_role("System Manager") && frappe.boot.developer_mode === 1) {
+			// edit doctype
+			items.push({
+				label: __("Edit DocType"),
+				action: () => frappe.set_route("Form", "DocType", this.doctype),
+			});
 		}
 
 		return items.map((i) => Object.assign(i, { standard: true }));

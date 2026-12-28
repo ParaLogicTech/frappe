@@ -82,7 +82,8 @@ def has_permission(doc, ptype, user):
 		if doc.report_name in DeskViews.get_cached_allowed_report_names(user):
 			return True
 	else:
-		if doc.document_type in get_cached_doctypes_with_read(user):
+		# a chart on a child table is readable through its parent
+		if (doc.parent_document_type or doc.document_type) in get_cached_doctypes_with_read(user):
 			return True
 
 	return False
@@ -269,6 +270,7 @@ def get_group_by_chart_config(chart, filters) -> dict | None:
 		group_by=group_by_field if "." in group_by_field else f"`tab{doctype}`.`{group_by_field}`",
 		order_by="count desc",
 		ignore_ifnull=True,
+		limit=chart.number_of_groups or None,  # fork
 	)
 
 	group_by_field_field = frappe.get_meta(doctype).get_field(

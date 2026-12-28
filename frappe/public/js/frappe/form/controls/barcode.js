@@ -11,6 +11,17 @@ frappe.ui.form.ControlBarcode = class ControlBarcode extends frappe.ui.form.Cont
 		this.barcode_area.appendTo($input_wrapper);
 	}
 
+	refresh_input() {
+		super.refresh_input();
+		if (this.disp_status != "None") {
+			if (this.can_write()) {
+				this.barcode_area.show();
+			} else {
+				this.barcode_area.hide();
+			}
+		}
+	}
+
 	parse(value) {
 		// Parse raw value
 		if (value) {

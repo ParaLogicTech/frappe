@@ -15,13 +15,16 @@ frappe.ui.form.on("Customize Form", {
 
 	onload: function (frm) {
 		frm.set_query("doc_type", function () {
+			let filters = [
+				["DocType", "custom", "=", 0],
+				["DocType", "name", "not in", frappe.model.core_doctypes_list],
+				["DocType", "restrict_to_domain", "in", frappe.boot.active_domains],
+			];
+			if (!frappe.boot.developer_mode) {
+				filters.push(["DocType", "issingle", "=", 0]);
+			}
 			return {
-				filters: [
-					["DocType", "issingle", "=", 0],
-					["DocType", "custom", "=", 0],
-					["DocType", "name", "not in", frappe.model.core_doctypes_list],
-					["DocType", "restrict_to_domain", "in", frappe.boot.active_domains],
-				],
+				filters: filters,
 			};
 		});
 
@@ -44,7 +47,7 @@ frappe.ui.form.on("Customize Form", {
 			if (
 				grid_row.doc.is_custom_field &&
 				!grid_row.row.hasClass("highlight") &&
-				!grid_row.doc.is_system_generated
+				(!grid_row.doc.is_system_generated || frappe.boot.developer_mode)
 			) {
 				grid_row.row.addClass("highlight");
 			}
@@ -166,7 +169,6 @@ frappe.ui.form.on("Customize Form", {
 					);
 
 					render_form_builder(frm);
-					frm.get_field("form_builder").tab.set_active();
 				})
 				.catch(() => {
 					frm.set_value("doc_type", "");
@@ -330,7 +332,7 @@ frappe.ui.form.on("Customize Form Field", {
 	before_fields_remove: function (frm, doctype, name) {
 		const row = frappe.get_doc(doctype, name);
 
-		if (row.is_system_generated) {
+		if (row.is_system_generated && !frappe.boot.developer_mode) {
 			frappe.throw(
 				__(
 					"Cannot delete system generated field <strong>{0}</strong>. You can hide it instead.",

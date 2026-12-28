@@ -2,6 +2,7 @@
 # License: MIT. See LICENSE
 
 import json
+from contextlib import contextmanager
 from unittest.mock import Mock, patch
 
 import frappe
@@ -166,6 +167,9 @@ class TestFindDoctypes(IntegrationTestCase):
 
 
 class TestDescribe(IntegrationTestCase):
+	def setUp(self):
+		self.enterContext(_owners_use_their_contacts())
+
 	def tearDown(self):
 		frappe.set_user("Administrator")
 		frappe.db.rollback()
@@ -317,6 +321,9 @@ class TestFindApis(IntegrationTestCase):
 
 
 class TestReadRecords(IntegrationTestCase):
+	def setUp(self):
+		self.enterContext(_owners_use_their_contacts())
+
 	def tearDown(self):
 		frappe.set_user("Administrator")
 		frappe.db.rollback()
@@ -940,6 +947,7 @@ result = seen["result"][0]
 
 class TestWriteTools(IntegrationTestCase):
 	def setUp(self):
+		self.enterContext(_owners_use_their_contacts())
 		self.todo = frappe.get_doc({"doctype": "ToDo", "description": "ai write probe"}).insert()
 
 	def tearDown(self):
@@ -972,10 +980,15 @@ class TestWriteTools(IntegrationTestCase):
 		).insert()
 		[row] = contact.email_ids
 		update(doctype="Contact Email", names=[row.name], values={"email_id": "new@example.com"}, ctx=CTX)
-		self.assertEqual(frappe.db.get_value("Contact", contact.name, "email_id"), "new@example.com")
+		self.assertEqual(frappe.db.get_value("Contact Email", row.name, "email_id"), "new@example.com")
+		# fork: Contact's own email_id leads, so its validation adds it back as the primary row
+		self.assertEqual(frappe.db.get_value("Contact", contact.name, "email_id"), "old@example.com")
+		self.assertEqual(
+			sorted(frappe.get_all("Contact Email", {"parent": contact.name}, pluck="email_id")),
+			["new@example.com", "old@example.com"],
+		)
 		self.assertEqual(delete(doctype="Contact Email", names=[row.name], ctx=CTX)["deleted"], [row.name])
 		self.assertFalse(frappe.db.exists("Contact Email", row.name))
-		self.assertFalse(frappe.db.get_value("Contact", contact.name, "email_id"))
 
 	def test_a_numbered_child_row_changes_through_its_parent(self):
 		# Web Form List Column rows are named 1, 2, 3...
@@ -1072,6 +1085,22 @@ class TestSyncBuiltinTools(IntegrationTestCase):
 		report = frappe.get_doc("Flow Tool", "frappe/run_report")
 		self.assertEqual(report.background, 0)
 		self.assertTrue(callable(report.to_tool().background))
+
+
+@contextmanager
+def _owners_use_their_contacts():
+	"""fork: Contact has no "All" row letting users use the Contacts they own, as upstream's has; add it back"""
+	from frappe.tests.classes.context_managers import patch_hooks
+
+	row = {"role": "All", "if_owner": 1, "read": 1, "write": 1, "create": 1, "delete": 1, "report": 1}
+	hooks = frappe.get_hooks("additional_doctype_permissions", {})
+	hooks = {**hooks, "Contact": [*hooks.get("Contact", []), row]}
+	frappe.clear_cache(doctype="Contact")
+	try:
+		with patch_hooks({"additional_doctype_permissions": hooks}):
+			yield
+	finally:
+		frappe.clear_cache(doctype="Contact")
 
 
 def _user(email: str) -> str:

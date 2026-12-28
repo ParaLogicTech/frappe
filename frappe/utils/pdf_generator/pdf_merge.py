@@ -55,22 +55,29 @@ class PDFTransformer:
 		# fewer pages than the body (pagination rounding), so the merge below
 		# clamps the index like the footer path — transforming inline there would
 		# translate a clamped page multiple times.
+		# fork: pypdf 7 only edits pages that are in a writer, so add them to one first
 		if header:
+			header = PdfWriter(clone_from=header)
 			for h in header.pages:
 				self._transform(h, page_top, header_transform)
 
-		for p in body.pages:
+		writer = output or PdfWriter()
+		first_new_page = len(writer.pages)
+		writer.append_pages_from_reader(body)
+		pages = writer.pages[first_new_page:]
+
+		for page_number, p in enumerate(pages):
 			self._transform(p, page_top, body_transform)
 
 			if header:
 				if self.is_header_dynamic:
-					p.merge_page(header.pages[min(p.page_number, len(header.pages) - 1)])
+					p.merge_page(header.pages[min(page_number, len(header.pages) - 1)])
 				elif self.is_print_designer:
-					if p.page_number == 0:
+					if page_number == 0:
 						p.merge_page(header.pages[0])
-					elif p.page_number == self.no_of_pages - 1:
+					elif page_number == self.no_of_pages - 1:
 						p.merge_page(header.pages[3])
-					elif p.page_number % 2 == 0:
+					elif page_number % 2 == 0:
 						p.merge_page(header.pages[2])
 					else:
 						p.merge_page(header.pages[1])
@@ -80,23 +87,20 @@ class PDFTransformer:
 			# Footer pages are not transformed — they sit at y=0 naturally.
 			if footer:
 				if self.is_footer_dynamic and len(footer.pages) > 1:
-					p.merge_page(footer.pages[min(p.page_number, len(footer.pages) - 1)])
+					p.merge_page(footer.pages[min(page_number, len(footer.pages) - 1)])
 				elif self.is_print_designer:
-					if p.page_number == 0:
+					if page_number == 0:
 						p.merge_page(footer.pages[0])
-					elif p.page_number == self.no_of_pages - 1:
+					elif page_number == self.no_of_pages - 1:
 						p.merge_page(footer.pages[3])
-					elif p.page_number % 2 == 0:
+					elif page_number % 2 == 0:
 						p.merge_page(footer.pages[2])
 					else:
 						p.merge_page(footer.pages[1])
 				else:
 					p.merge_page(footer.pages[0])
 
-		writer = output or PdfWriter()
-		first_new_page = len(writer.pages)
-		writer.append_pages_from_reader(body)
-		for page in writer.pages[first_new_page:]:
+		for page in pages:
 			page.compress_content_streams()
 		if output:
 			return output

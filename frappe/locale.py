@@ -27,16 +27,21 @@ def get_time_format(language: str | None = None) -> str:
 	:param language: The language code to get the value for. Defaults to the current user's language.
 	:return: The time format string. Defaults to "HH:mm:ss" if not found.
 	"""
-	return get_locale_value("time_format", language) or "HH:mm:ss"
+	time_format = get_locale_value("time_format", language) or "HH:mm:ss"
+	# the fork's System Settings store a choice rather than a format string
+	return TIME_FORMAT_CHOICES.get(time_format, time_format)
+
+
+TIME_FORMAT_CHOICES = {"12 Hour": "hh:mm:ss a", "24 Hour": "HH:mm:ss"}
 
 
 def get_first_day_of_the_week(language: str | None = None) -> str:
 	"""Return the first day of the week for the given language.
 
 	:param language: The language code to get the value for. Defaults to the current user's language.
-	:return: The first day of the week. Defaults to "Sunday" if not found.
+	:return: The first day of the week. Defaults to "Monday" if not found.
 	"""
-	return get_locale_value("first_day_of_the_week", language) or "Sunday"
+	return get_locale_value("first_day_of_the_week", language) or "Monday"
 
 
 def get_locale_value(key: str, language: str | None = None) -> str | None:

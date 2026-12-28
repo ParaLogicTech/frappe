@@ -81,8 +81,9 @@
  "icon": "currency",
  "idx": 1,
  "index_web_pages_for_search": 1,
+ "link_display_mode": "Search",
  "links": [],
- "modified": "2026-08-21 23:24:23.461092",
+ "modified": "2026-12-22 02:31:30.262885",
  "modified_by": "Administrator",
  "module": "Geo",
  "name": "Currency",
@@ -104,19 +105,7 @@
   },
   {
    "read": 1,
-   "role": "Accounts Manager"
-  },
-  {
-   "read": 1,
-   "role": "Accounts User"
-  },
-  {
-   "read": 1,
-   "role": "Sales User"
-  },
-  {
-   "read": 1,
-   "role": "Purchase User"
+   "role": "All"
   },
   {
    "role": "Desk User",

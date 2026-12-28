@@ -36,6 +36,7 @@ frappe.ui.form.Layout = class Layout {
 			this.setup_tabbed_layout();
 		}
 
+		this.setup_tab_events();
 		this.frm && this.setup_tooltip_events();
 		this.render();
 	}
@@ -491,7 +492,7 @@ frappe.ui.form.Layout = class Layout {
 			if (fieldnames.includes(fieldobj.df.fieldname)) {
 				fieldobj.refresh();
 				if (fieldobj.df["default"]) {
-					fieldobj.set_input(fieldobj.df["default"]);
+					fieldobj.set_model_value(fieldobj.df["default"]);
 				}
 			}
 		});
@@ -626,10 +627,12 @@ frappe.ui.form.Layout = class Layout {
 		}
 
 		for (let i = 0, len = fields.length; i < len; i++) {
-			if (fields[i].df.fieldname == fieldname) {
+			let field = fields[i];
+			if (field.df.fieldname == fieldname) {
 				if (shift) {
 					if (prev) {
 						this.set_focus(prev);
+						focused = true;
 					} else {
 						$(this.primary_button).focus();
 					}
@@ -643,7 +646,11 @@ frappe.ui.form.Layout = class Layout {
 					break;
 				}
 			}
-			if (this.is_visible(fields[i])) prev = fields[i];
+			if (
+				this.is_field_visible(field) &&
+				!frappe.model.no_value_type.includes(field.df.fieldtype)
+			)
+				prev = fields[i];
 		}
 
 		if (!focused) {
@@ -675,18 +682,9 @@ frappe.ui.form.Layout = class Layout {
 		// loop to find next eligible fields
 		for (let i = start_idx + 1, len = fields.length; i < len; i++) {
 			let field = fields[i];
-			if (this.is_visible(field)) {
-				if (field.df.fieldtype === "Table") {
-					// open table grid
-					if (!(field.grid.grid_rows && field.grid.grid_rows.length)) {
-						// empty grid, add a new row
-						field.grid.add_new_row();
-					}
-					// show grid row (if exists)
-					field.grid.grid_rows[0].show_form();
-					return true;
-				} else if (
-					field.df.fieldtype === "Table MultiSelect" ||
+			if (this.is_field_visible(field)) {
+				if (
+					["Table", "Table MultiSelect"].includes(field.df.fieldtype) ||
 					!frappe.model.no_value_type.includes(field.df.fieldtype)
 				) {
 					this.set_focus(field);
@@ -697,6 +695,10 @@ frappe.ui.form.Layout = class Layout {
 	}
 
 	is_visible(field) {
+		return this.is_field_visible(field);
+	}
+
+	is_field_visible(field) {
 		return (
 			field.disp_status === "Write" && field.df && "hidden" in field.df && !field.df.hidden
 		);
@@ -708,13 +710,16 @@ frappe.ui.form.Layout = class Layout {
 		}
 		// next is table, show the table
 		if (field.df.fieldtype == "Table") {
-			if (!field.grid.grid_rows.length) {
-				field.grid.add_new_row(1);
-			} else {
-				field.grid.grid_rows[0].toggle_view(true);
+			// focus on table grid
+			if (!(field.grid.grid_rows && field.grid.grid_rows.length)) {
+				// empty grid, add a new row
+				field.grid.add_new_row();
 			}
-		} else if (field.editor) {
-			field.editor.set_focus();
+
+			field.grid.grid_rows[0].toggle_editable_row();
+			field.grid.set_focus_on_row(0);
+		} else if (field.set_focus && typeof field.set_focus == "function") {
+			field.set_focus();
 		} else if (field.$input) {
 			field.$input.focus();
 		}

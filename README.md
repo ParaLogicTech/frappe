@@ -1,141 +1,132 @@
-<div align="center" markdown="1">
-	<img src=".github/framework-logo-new.svg" width="80" height="80"/>
-	<h1>Frappe Framework</h1>
-
- **Low Code Web Framework For Real World Applications, In Python And JavaScript**
+<div align="center">
+	<h1>
+		<br>
+		<a href="https://frappeframework.com">
+			<img src=".github/frappe-framework-logo.svg" height="50">
+		</a>
+	</h1>
+	<h3>
+		a web framework with <a href="https://www.youtube.com/watch?v=LOjk3m0wTwg">"batteries included"</a>
+	</h3>
+	<h5>
+		it's pronounced - <em>fra-pay</em>
+	</h5>
 </div>
 
 <div align="center">
-	<a target="_blank" href="LICENSE" title="License: MIT"><img src="https://img.shields.io/badge/License-MIT-success.svg"></a>
-	<a href="https://codecov.io/gh/frappe/frappe"><img src="https://codecov.io/gh/frappe/frappe/branch/develop/graph/badge.svg?token=XoTa679hIj"/></a>
-</div>
-<div align="center">
-	<img src=".github/hero-image.png" alt="Hero Image" />
-</div>
-<div align="center">
-    <a href="https://frappe.io/framework">Website</a>
-    -
-    <a href="https://docs.frappe.io/framework">Documentation</a>
+	<a target="_blank" href="#license" title="License: MIT"><img src="https://img.shields.io/badge/License-MIT-success.svg"></a>
+	<a target="_blank" href="https://www.python.org/downloads/" title="Python version"><img src="https://img.shields.io/badge/python-%3E=_3.14-success.svg"></a>
+	<a href="https://frappeframework.com/docs"><img src="https://img.shields.io/badge/docs-%F0%9F%93%96-success.svg"/></a>
+	<a href="https://github.com/ParaLogicTech/frappe/actions/workflows/server-tests.yml"><img src="https://github.com/ParaLogicTech/frappe/actions/workflows/server-tests.yml/badge.svg?branch=version-16"></a>
+	<a href="https://codecov.io/gh/ParaLogicTech/frappe"><img src="https://codecov.io/gh/ParaLogicTech/frappe/branch/version-16/graph/badge.svg"></a>
+	<a href="https://github.com/ParaLogicTech/frappe/actions/workflows/ui-tests.yml"><img src="https://github.com/ParaLogicTech/frappe/actions/workflows/ui-tests.yml/badge.svg?branch=version-16"></a>
 </div>
 
-## Frappe Framework
-Full-stack web application framework that uses Python and MariaDB on the server side and a tightly integrated client side library. Built for ERPNext.
+> [!NOTE]
+> **This is ParaLogic's fork of the Frappe Framework.**
+> Frappe is built and maintained by [Frappe Technologies](https://frappe.io) and its community; the original
+> repository is [frappe/frappe](https://github.com/frappe/frappe). This fork is based on Frappe v16 and adds the
+> changes ParaLogic's apps need. It is not an official Frappe release and is not supported by Frappe Technologies.
 
-## Philosophy
+Full-stack web application framework that uses Python and MariaDB on the server side and a tightly integrated client
+side library. Upstream Frappe is built for [ERPNext](https://erpnext.com); this fork runs ParaLogic's ERPNext fork.
 
-> The best code is the one that is not written
+## How this fork differs
 
-Started in 2005, Frappe Framework was inspired by the Semantic Web. The "big idea" behind semantic web was of a framework that not only described how information is shown (like headings, body etc), but also what it means, like name, address etc.
+The fork follows upstream `version-16` and adds to it. The main additions:
 
-By creating a web framework that allowed for easy definition of metadata, it made building complex applications easy. Applications are usually designed around how users interact with a system, but not based on semantics of the underlying system. Applications built on semantics end up being much more consistent and extensible. 
+- **SMS**: a queue, templates and logs, per-number delivery status, and a Communication for every SMS sent.
+- **Notifications**: notification keys, a per-document send count, "send only once", Email Template support, and
+  notifications for child-table rows.
+- **Contacts and addresses**: secondary email and mobile, per-country number and tax ID validation (Pakistan, UAE),
+  and primary contact/address pushed into linked documents.
+- **Printing**: signatures drawn on the print view and stamped into the PDF, optional digital signing, and
+  wkhtmltopdf options set from print format CSS.
+- **Data entry**: Auto Value Setter (field values from conditions), per-document locks on "allow on submit" fields,
+  an extended document mapper, and naming series stored in a field.
+- **Reports and Desk**: grouped reports with group totals, export of the data on screen, inline editing in report
+  view, and many grid and list improvements.
 
-The first application built on Framework was ERPNext, a beast with more than 700 object types. Framework is not for the light hearted - it is not the first thing you might want to learn if you are beginning to learn web programming, but if you are ready to do real work, then Framework is the right tool for the job.
+Some upstream behaviour is also changed: different defaults (time zone `Asia/Karachi`, Monday as the first day of
+the week, 12-hour time), a few checks relaxed, and a few function signatures extended.
 
-### Key Features
+**[FORK.md](FORK.md) lists every difference**, where it lives in the code and what it affects. Check it before
+relying on upstream documentation.
 
-- **Full-Stack Framework**: Frappe covers both front-end and back-end development, allowing developers to build complete applications using a single framework.
+## Installation
 
-- **Built-in Admin Interface**: Provides a pre-built, customizable admin dashboard for managing application data, reducing development time and effort.
+Install [bench](https://github.com/frappe/bench) as described in the
+[Frappe installation guide](https://frappeframework.com/docs/user/en/installation), then create a bench from this
+fork instead of stock Frappe:
 
-- **Role-Based Permissions**: Comprehensive user and role management system to control access and permissions within the application.
-
-- **REST API**: Automatically generated RESTful API for all models, enabling easy integration with other systems and services.
-
-- **MCP Server**: Gives agents tools to discover schemas, read and change documents, and call existing methods as a site user.
-
-- **Customizable Forms and Views**: Flexible form and view customization using server-side scripting and client-side JavaScript.
-
-- **Report Builder**: Powerful reporting tool that allows users to create custom reports without writing any code.
-
-<details>
-<summary>Screenshots</summary>
-
-![List View](.github/fw-list-view.png)
-![Form View](.github/fw-form-view.png)
-![Role Permission Manager](.github/fw-rpm.png)
-</details>
-
-## Production Setup
-
-### Managed Hosting
-
-You can try [Frappe Cloud](https://frappecloud.com), a simple, user-friendly and sophisticated [open-source](https://github.com/frappe/press) platform to host Frappe applications with peace of mind.
-
-It takes care of installation, setup, upgrades, monitoring, maintenance and support of your Frappe deployments. It is a fully featured developer platform with an ability to manage and control multiple Frappe deployments.
-
-<div>
-    <a href="https://frappecloud.com/" target="_blank">
-        <picture>
-            <source media="(prefers-color-scheme: dark)" srcset="https://frappe.io/files/try-on-fc-white.png">
-            <img src="https://frappe.io/files/try-on-fc-black.png" alt="Try on Frappe Cloud" height="28" />
-        </picture>
-    </a>
-</div>
-
-### Self Hosting
-
-### Docker
-Prerequisites: docker, docker-compose, git. Refer [Docker Documentation](https://docs.docker.com) for more details on Docker setup.
-
-Run the following commands:
-
-```
-git clone https://github.com/frappe/frappe_docker
-cd frappe_docker
-docker compose -f pwd.yml up -d
+```bash
+bench init --frappe-path https://github.com/ParaLogicTech/frappe --frappe-branch version-16 frappe-bench
 ```
 
-After a couple of minutes, site should be accessible on your localhost port: 8080. Use below default login credentials to access the site.
-- Username: Administrator
-- Password: admin
+The "Report" button on Desk server errors emails the traceback and request data to ParaLogic's address unless
+`error_report_email` is set in the site config. Set it to your own address.
 
-See [Frappe Docker](https://github.com/frappe/frappe_docker?tab=readme-ov-file#to-run-on-arm64-architecture-follow-this-instructions) for ARM based docker setup.
+ParaLogic's ERPNext fork and CRM require this fork; they won't run on stock Frappe.
 
-## Development Setup
-### Manual Install
+## Versions
 
-The Easy Way: our install script for bench will install all dependencies (e.g. MariaDB). See https://github.com/frappe/bench for more details.
+Releases are versioned `<upstream version>+pl.<n>`, for example `16.67.1+pl.1`: the Frappe release the fork is
+based on, plus a ParaLogic build number that restarts at 1 for each upstream release. Releases are tagged
+`v16.67.1+pl.1` and published on the [Releases](https://github.com/ParaLogicTech/frappe/releases) page.
 
-New passwords will be created for the Frappe "Administrator" user, the MariaDB root user, and the frappe user (the script displays the passwords and saves them to ~/frappe_passwords.txt).
+`version-16` and `version-15` are maintained. Changes made on `version-15` reach `version-16` by merging
+version-15 into it.
 
-### Local
+## Keeping up with upstream
 
-To setup the repository locally follow the steps mentioned below:
+- Upstream v16 releases are merged into `version-16` regularly. Each merge moves the base version and resets the
+  build number.
+- Fixes and features from newer upstream branches may be backported. Backported code is kept byte-identical to
+  upstream, so later merges don't conflict. Backports are listed in [FORK.md](FORK.md#backports).
+- Fixes that aren't specific to this fork are sent to [frappe/frappe](https://github.com/frappe/frappe) where we
+  can, and we'd like to send more.
 
-1. Setup bench by following the [Installation Steps](https://docs.frappe.io/framework/user/en/installation) and start the server
-   ```
-   bench start
-   ```
+## Compatibility
 
-2. In a separate terminal window, run the following commands:
-   ```
-   # Create a new site
-   bench new-site frappe.localhost
-   ```
+- Apps written for stock Frappe v16 may need changes. The document mapper's table-map `condition`, `filter` and
+  `postprocess` callbacks receive extra arguments, so callbacks written for upstream fail. Also check
+  [FORK.md](FORK.md#changed-upstream-behaviour) if an app relies on `get_system_managers()`, Contact or Address
+  naming, or the defaults listed there.
+- Python 3.14, Node 24+ and the MariaDB versions upstream v16 supports.
 
-3. Open the URL `http://frappe.localhost:8000/app` in your browser, you should see the app running
+## Reporting issues
 
-## Learning and community
-
-1. [Frappe School](https://frappe.school) - Learn Frappe Framework and ERPNext from the various courses by the maintainers or from the community.
-2. [Official documentation](https://docs.frappe.io/framework) - Extensive documentation for Frappe Framework.
-3. [Discussion Forum](https://discuss.frappe.io/) - Engage with community of Frappe Framework users and service providers.
-4. [buildwithhussain.com](https://buildwithhussain.com) - Watch Frappe Framework being used in the wild to build world-class web apps.
+- **Bugs in fork features or fork changes**: open an issue on
+  [ParaLogicTech/frappe](https://github.com/ParaLogicTech/frappe/issues).
+- **Bugs that also happen on stock Frappe**: report them to [frappe/frappe](https://github.com/frappe/frappe/issues).
+- **Security issues**: don't open a public issue. Report them privately through
+  [GitHub's private vulnerability reporting](https://github.com/ParaLogicTech/frappe/security/advisories/new).
+  Issues that also affect stock Frappe go to [Frappe's security policy](https://frappe.io/security) as well.
 
 ## Contributing
 
-1. [Issue Guidelines](https://github.com/frappe/erpnext/wiki/Issue-Guidelines)
-1. [Report Security Vulnerabilities](https://frappe.io/security)
-1. [Pull Request Requirements](https://github.com/frappe/erpnext/wiki/Contribution-Guidelines)
-2. [Translations](https://crowdin.com/project/frappe)
+1. Branch from `version-16` and open a pull request against `version-16` on this repository (`version-15` for
+   changes that v15 needs too).
+2. Add or update tests: the test suite is maintained and must pass in CI.
+3. Commit messages follow [Conventional Commits](https://www.conventionalcommits.org) (`fix: …`, `feat: …`).
+4. **Update [FORK.md](FORK.md)** when a change adds a fork feature, changes upstream behaviour or backports
+   upstream code.
+5. Code backported from newer upstream branches stays byte-identical to upstream, with no added comments or style
+   fixes, so later upstream merges don't conflict. Fork code follows frappe's style (ruff and prettier, line
+   length 110).
 
-<br>
-<br>
-<div align="center">
-	<a href="https://frappe.io" target="_blank">
-		<picture>
-			<source media="(prefers-color-scheme: dark)" srcset="https://frappe.io/files/Frappe-white.png">
-			<img src="https://frappe.io/files/Frappe-black.png" alt="Frappe Technologies" height="28"/>
-		</picture>
-	</a>
-</div>
+Frappe's own [Code of Conduct](CODE_OF_CONDUCT.md) applies here too.
+
+## Resources
+
+1. [frappeframework.com](https://frappeframework.com) - Official documentation of the Frappe Framework. Where the
+   fork differs, [FORK.md](FORK.md) takes precedence.
+1. [frappe.school](https://frappe.school) - Courses by the Frappe maintainers and community.
+
+## License
+
+This repository is released under the [MIT License](LICENSE), like upstream Frappe. Copyright for the Frappe
+Framework remains with Frappe Technologies Pvt. Ltd. and its contributors; ParaLogic's changes are released under the
+same license. Third-party code is listed in [attributions.md](attributions.md).
+
+By contributing to this fork, you agree that your contributions will be licensed under the MIT License.

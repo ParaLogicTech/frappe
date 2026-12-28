@@ -36,8 +36,9 @@ class WebsiteSlideshow(Document):
 
 	def validate_images(self):
 		"""atleast one image file should be public for slideshow"""
-		files = map(lambda row: row.image, self.slideshow_items)
-		if files and self.slideshow_items:
+		# fork: rows without an image are left out, or the query matches folders (no file_url)
+		files = [row.image for row in self.slideshow_items if row.image]
+		if files:
 			result = frappe.get_all("File", filters={"file_url": ("in", list(files))}, fields="is_private")
 			if any(file.is_private for file in result):
 				frappe.throw(_("All Images attached to Website Slideshow should be public"))

@@ -141,24 +141,39 @@ def get_permitted_and_not_permitted_links(doctype):
 
 def delete_contact_and_address(doctype: str, docname: str) -> None:
 	for parenttype in ("Contact", "Address"):
-		for name in frappe.get_all(
-			"Dynamic Link",
-			filters={
-				"parenttype": parenttype,
-				"link_doctype": doctype,
-				"link_name": docname,
-			},
-			pluck="parent",
-		):
+		items = frappe.db.sql_list(
+			"""
+			select distinct parent
+			from `tabDynamic Link`
+			where parenttype=%s and link_doctype=%s and link_name=%s
+		""",
+			(parenttype, doctype, docname),
+		)
+
+		for name in items:
+			delink = False
+
 			doc = frappe.get_doc(parenttype, name)
 			if len(doc.links) == 1:
-				doc.delete()
+				try:
+					doc.delete()
+				except frappe.LinkExistsError:
+					doc.load_from_db()
+					delink = True
 			else:
-				for link in doc.links:
-					if link.link_doctype == doctype and link.link_name == docname:
-						doc.remove(link)
-						doc.save()
-						break
+				delink = True
+
+			if delink:
+				to_remove = []
+				for d in doc.links:
+					if d.link_doctype == doctype and d.link_name == docname:
+						to_remove.append(d)
+
+				if to_remove:
+					for d in to_remove:
+						doc.remove(d)
+
+					doc.save(ignore_permissions=True)
 
 
 @frappe.whitelist()

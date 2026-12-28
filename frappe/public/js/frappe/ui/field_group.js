@@ -70,6 +70,7 @@ frappe.ui.FieldGroup = class FieldGroup extends frappe.ui.form.Layout {
 			this.refresh();
 
 			const is_saved_doc = this.doc?.name && !this.doc.__islocal;
+			this.defaults_set = Promise.resolve();
 			if (!is_saved_doc) {
 				let defaults = {};
 				$.each(this.fields_list, (i, field) => {
@@ -78,7 +79,8 @@ frappe.ui.FieldGroup = class FieldGroup extends frappe.ui.form.Layout {
 					defaults[field.df.fieldname] = def_value;
 				});
 
-				this.set_values(defaults).then(() => {
+				// Link defaults are set once validated: callers can wait for them
+				this.defaults_set = this.set_values(defaults).then(() => {
 					me.refresh_dependency();
 				});
 			}
@@ -121,8 +123,13 @@ frappe.ui.FieldGroup = class FieldGroup extends frappe.ui.form.Layout {
 			.keypress(function (e) {
 				if (e.which == 13) {
 					if (me.has_primary_action) {
+						$(document.activeElement).blur();
 						e.preventDefault();
-						frappe.app.trigger_primary_action();
+						setTimeout(() => {
+							if (me.has_primary_action) {
+								me.get_primary_btn().trigger("click");
+							}
+						}, 100);
 					}
 				}
 			});
@@ -206,7 +213,8 @@ frappe.ui.FieldGroup = class FieldGroup extends frappe.ui.form.Layout {
 			let f = this.fields_dict[key];
 			if (f) {
 				f.set_value(val).then(() => {
-					f.set_input?.(val);
+					// f.set_input?.(val);
+					f.refresh?.();
 					this.refresh_dependency();
 					resolve();
 				});

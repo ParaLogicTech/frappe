@@ -17,7 +17,7 @@ from frappe.desk.form.load import get_attachments
 from frappe.desk.query_report import generate_report_result, get_user_facing_error
 from frappe.model.document import Document
 from frappe.monitor import add_data_to_monitor
-from frappe.utils import add_to_date, get_url_to_report_with_filters, now
+from frappe.utils import add_to_date, cint, get_url_to_report_with_filters, now
 from frappe.utils.background_jobs import enqueue, get_redis_conn
 
 # If prepared report runs for longer than this time it's automatically considered as failed
@@ -79,9 +79,9 @@ class PreparedReport(Document):
 		timeout = frappe.get_value("Report", self.report_name, "timeout")
 		enqueue(
 			generate_report,
-			queue="long",
+			queue=self.flags.queue or "long",
 			prepared_report=self.name,
-			timeout=timeout or REPORT_TIMEOUT,
+			timeout=cint(self.flags.timeout) or timeout or REPORT_TIMEOUT,
 			enqueue_after_commit=True,
 			at_front_when_starved=True,
 		)

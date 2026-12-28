@@ -64,6 +64,8 @@ test.describe("Kanban v2 Board", () => {
 		const before = await open_cards.count();
 
 		await desk.click_primary_button("Add ToDo");
+		// fork: ToDo's quick entry starts with title, which takes the focus once the dialog is shown
+		await expect(page.locator('.modal:visible [data-fieldname="title"] input')).toBeFocused();
 		await desk.fill_field("description", "New Kanban Test ToDo", "Text Editor");
 		await expect
 			.poll(() => page.evaluate(() => frappe.quick_entry?.doc.description))

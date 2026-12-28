@@ -100,8 +100,9 @@ test.describe("Phone tab bar", () => {
 		}, TODO_TAG);
 		// let the held scroll load land after the filtered rows
 		await page.waitForTimeout(3000);
+		// fork: the list loads ToDo's title, set from the description, not the description
 		await expect
-			.poll(() => page.evaluate(() => cur_list.data.map((d) => d.description)))
+			.poll(() => page.evaluate(() => cur_list.data.map((d) => d.title)))
 			.toEqual([`${TODO_TAG} 7`]);
 	});
 

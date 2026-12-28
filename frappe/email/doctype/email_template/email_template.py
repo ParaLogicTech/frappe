@@ -71,9 +71,16 @@ class EmailTemplate(Document):
 def get_email_template(template_name: str, doc: str | dict[str, Any], sender: str | None = None):
 	"""Return the processed HTML of a email template with the given doc"""
 
+	context = doc
+
+	if isinstance(doc, str):
+		doc = json.loads(doc)
+		context = {"doc": frappe.get_doc(doc)}
+		context.update(doc)
+
 	email_template = frappe.get_doc("Email Template", template_name)
 	email_template.check_permission("read")
-	return {**email_template.get_formatted_email(doc, sender=sender), "use_html": email_template.use_html}
+	return {**email_template.get_formatted_email(context, sender=sender), "use_html": email_template.use_html}
 
 
 @frappe.whitelist()

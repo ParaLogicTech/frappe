@@ -320,6 +320,8 @@ def clear_cache(user: str | None = None, doctype: str | None = None):
 		frappe.local.cache = {}
 		frappe.local.valid_columns = {}
 		frappe.local.new_doc_templates = {}
+		if hasattr(frappe.local, "db") and hasattr(frappe.db, "value_cache"):
+			frappe.db.value_cache.clear()
 
 		for fn in frappe.get_hooks("clear_cache"):
 			frappe.get_attr(fn)()

@@ -1,6 +1,7 @@
 # Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
 
+import json
 from collections import Counter
 from email.utils import getaddresses
 from urllib.parse import unquote_plus
@@ -48,9 +49,9 @@ class Communication(Document, CommunicationEmailMixin):
 		cc: DF.Code | None
 		communication_date: DF.Datetime | None
 		communication_medium: DF.Literal[
-			"", "Email", "Chat", "Phone", "SMS", "Event", "Meeting", "Visit", "Other"
+			"", "Email", "Chat", "Phone", "SMS", "Event", "Meeting", "Visit", "WhatsApp", "Other"
 		]
-		communication_type: DF.Literal["Communication", "Automated Message"]
+		communication_type: DF.Literal["Communication", "Feedback", "Automated Message"]
 		content: DF.TextEditor | None
 		delivery_status: DF.Literal[
 			"",
@@ -296,9 +297,20 @@ class Communication(Document, CommunicationEmailMixin):
 		)
 
 	def notify_change(self, action):
+		key = "automated_messages" if self.communication_type == "Automated Message" else "communications"
+
+		doc_dict = self.as_dict()
+		doc_dict.attachments = json.dumps(
+			frappe.get_all(
+				"File",
+				fields=["file_url", "is_private"],
+				filters={"attached_to_doctype": "Communication", "attached_to_name": self.name},
+			)
+		)
+
 		frappe.publish_realtime(
 			"docinfo_update",
-			{"doc": self.as_dict(), "key": "communications", "action": action},
+			{"doc": doc_dict, "key": key, "action": action},
 			doctype=self.reference_doctype,
 			docname=self.reference_name,
 			after_commit=True,
@@ -374,9 +386,27 @@ class Communication(Document, CommunicationEmailMixin):
 	def set_delivery_status(self, commit=False):
 		"""Look into the status of Email Queue linked to this Communication and set the Delivery Status of this Communication"""
 		delivery_status = None
-		status_counts = Counter(
-			frappe.get_all("Email Queue", pluck="status", filters={"communication": self.name})
-		)
+
+		if self.communication_medium == "SMS":
+			status_counts = Counter(
+				frappe.db.sql_list("""select status from `tabSMS Queue` where communication=%s""", self.name)
+			)
+			if not status_counts:
+				status_counts = Counter(
+					frappe.db.sql_list(
+						"""
+					select 'Sent' as status
+					from `tabSMS Log`
+					where communication=%s and no_of_sent_sms > 0 and no_of_sent_sms >= no_of_requested_sms
+				""",
+						self.name,
+					)
+				)
+		else:
+			status_counts = Counter(
+				frappe.get_all("Email Queue", pluck="status", filters={"communication": self.name})
+			)
+
 		if self.sent_or_received == "Received":
 			return
 
@@ -682,17 +712,15 @@ def update_parent_document_on_communication(doc):
 	if not parent:
 		return
 
+	# Feedback and automated messages don't update the parent's status or response times
+	if doc.communication_type in ("Feedback", "Automated Message"):
+		return
 	status_field = parent.meta.get_field("status")
 	if status_field:
 		options = (status_field.options or "").splitlines()
 
 		# if status has a "Open" option and status is "Replied", then update the status for received communication
-		if (
-			(("Open" in options) and parent.status == "Replied" and doc.sent_or_received == "Received")
-			or (
-				parent.doctype == "Issue" and ("Open" in options) and doc.sent_or_received == "Received"
-			)  # For 'Issue', current status is not considered.
-		):
+		if ("Open" in options) and parent.status == "Replied" and doc.sent_or_received == "Received":
 			parent.db_set("status", "Open")
 			parent.run_method("handle_hold_time", "Replied")
 			apply_assignment_rule(parent)

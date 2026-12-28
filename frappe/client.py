@@ -9,8 +9,12 @@ import frappe.model
 import frappe.utils
 from frappe import _
 from frappe.desk.reportview import validate_args
-from frappe.desk.search import PAGE_LENGTH_FOR_LINK_VALIDATION, search_widget
-from frappe.utils import attach_expanded_links, get_safe_filters
+from frappe.desk.search import (
+	PAGE_LENGTH_FOR_LINK_VALIDATION,
+	search_widget,
+	validate_ignore_user_permissions,
+)
+from frappe.utils import attach_expanded_links, get_safe_filters, sbool
 from frappe.utils.caching import http_cache
 
 if TYPE_CHECKING:
@@ -473,6 +477,7 @@ def validate_link_and_fetch(
 	# search_widget parameters
 	query: str | None = None,
 	filters: dict | list | str | None = None,
+	is_filter: bool = False,
 	**search_args,
 ):
 	if not docname:
@@ -499,13 +504,17 @@ def validate_link_and_fetch(
 		for_link_validation=True,
 	)
 
-	search_result = frappe.call(
-		search_widget,
-		doctype=doctype,
-		query=query,
-		filters=filters,
-		**search_args,
-	)
+	if is_filter:
+		# fork: any record the user can read, also one the search leaves out, e.g. a disabled one
+		search_result = get_link_for_filter(doctype, docname, **search_args)
+	else:
+		search_result = frappe.call(
+			search_widget,
+			doctype=doctype,
+			query=query,
+			filters=filters,
+			**search_args,
+		)
 
 	if not search_result:
 		return {}  # Either the record does not exist or was excluded by link_filters
@@ -553,19 +562,42 @@ def validate_link_and_fetch(
 			)
 		return values
 
-	try:
-		values.update(get_value(doctype, fields_to_fetch, docname, parent=parent_doctype))
-	except frappe.PermissionError:
-		frappe.clear_last_message()
-		frappe.msgprint(
-			_("You need {0} permission to fetch values from {1} {2}").format(
-				frappe.bold(_("Read")), frappe.bold(doctype), frappe.bold(docname)
-			),
-			title=_("Cannot Fetch Values"),
-			indicator="orange",
-		)
+	# fork: a user who can't read the linked doctype just gets no fetched values, without a message
+	if frappe.has_permission(doctype, "read", parent_doctype=parent_doctype):
+		try:
+			values.update(get_value(doctype, fields_to_fetch, docname, parent=parent_doctype))
+		except frappe.PermissionError:
+			frappe.clear_last_message()
+			frappe.msgprint(
+				_("You need {0} permission to fetch values from {1} {2}").format(
+					frappe.bold(_("Read")), frappe.bold(doctype), frappe.bold(docname)
+				),
+				title=_("Cannot Fetch Values"),
+				indicator="orange",
+			)
 
 	return values
+
+
+def get_link_for_filter(
+	doctype, docname, reference_doctype=None, link_fieldname=None, ignore_user_permissions=False, **kwargs
+):
+	ignore_user_permissions = bool(
+		sbool(ignore_user_permissions)  # "0" from a GET request
+		and reference_doctype
+		and link_fieldname
+		and validate_ignore_user_permissions(reference_doctype, link_fieldname, doctype)
+	)
+
+	return frappe.get_list(
+		doctype,
+		filters={"name": docname},
+		limit=1,
+		as_list=True,
+		ignore_permissions=doctype == "DocType",
+		ignore_user_permissions=ignore_user_permissions,
+		reference_doctype=reference_doctype,
+	)
 
 
 def insert_doc(doc) -> "Document":

@@ -211,6 +211,8 @@ def rebuild_tree(doctype: str) -> None:
 	for r in result:
 		right = rebuild_node(doctype, r[0], right, parent_field)
 
+	frappe.clear_document_cache(doctype)
+
 	frappe.db.auto_commit_on_many_writes = 0
 
 

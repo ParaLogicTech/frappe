@@ -102,7 +102,10 @@ test.describe("List filter", () => {
 
 			const picker = page.locator(".es-combobox__panel[data-state='open']");
 			await picker.locator(".es-combobox__input").fill("Roles Assigned");
-			await expect(picker.getByRole("option", { name: "Role", exact: true })).toBeVisible();
+			// fork: Has Role's role field is labelled "Has Role"
+			await expect(
+				picker.getByRole("option", { name: "Has Role", exact: true })
+			).toBeVisible();
 		});
 
 		test("focuses the panel, not a saved filter, and keeps focus in it", async ({
@@ -165,21 +168,19 @@ test.describe("List filter", () => {
 		test("leaves the wildcards typed in a like box as they are", async ({ page, desk }) => {
 			await desk.go_to_list("ToDo");
 			await desk.clear_filters();
-			// ends with "todo", not contains it
-			await page.evaluate(() => cur_list.page.fields_dict.description.set_value("%todo"));
-			await expect
-				.poll(() => applied(page))
-				.toContainEqual(["description", "like", "%todo"]);
+			// ends with "todo", not contains it (fork: ToDo's toolbar box is title)
+			await page.evaluate(() => cur_list.page.fields_dict.title.set_value("%todo"));
+			await expect.poll(() => applied(page)).toContainEqual(["title", "like", "%todo"]);
 
 			await desk.open_list_filter();
 			await expect(
-				page.locator('.filter-popover .filter-field input[data-fieldname="description"]')
+				page.locator('.filter-popover .filter-field input[data-fieldname="title"]')
 			).toHaveValue("%todo");
 			await desk.close_list_filter();
 
 			await settled(page);
-			expect(await box_value(page, "description")).toBe("%todo");
-			expect(await applied(page)).toContainEqual(["description", "like", "%todo"]);
+			expect(await box_value(page, "title")).toBe("%todo");
+			expect(await applied(page)).toContainEqual(["title", "like", "%todo"]);
 		});
 
 		test("clearing a toolbar date box drops its filter", async ({ page, desk }) => {

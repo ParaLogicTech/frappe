@@ -174,8 +174,12 @@ frappe.breadcrumbs = {
 
 		const doctype_route = frappe.router.slug(frappe.router.doctype_layout || doctype);
 		let route = doctype_route;
-		if (doctype_meta?.is_tree) {
-			const view = frappe.model.user_settings[doctype]?.last_view || "Tree";
+		// fork: the DocType's default view, then the last used view, for any DocType
+		const view =
+			doctype_meta?.default_view ||
+			frappe.model.user_settings[doctype]?.last_view ||
+			(doctype_meta?.is_tree ? "Tree" : null);
+		if (view) {
 			route = `${doctype_route}/view/${view}`;
 		}
 		return [{ label: __(doctype), href: `/desk/${route}` }];

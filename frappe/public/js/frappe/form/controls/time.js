@@ -1,7 +1,4 @@
 frappe.ui.form.ControlTime = class ControlTime extends frappe.ui.form.ControlDate {
-	set_formatted_input(value) {
-		super.set_formatted_input(value);
-	}
 	make_input() {
 		this.timepicker_only = true;
 		super.make_input();
@@ -12,17 +9,15 @@ frappe.ui.form.ControlTime = class ControlTime extends frappe.ui.form.ControlDat
 		this.refresh();
 	}
 	set_time_options() {
-		let sysdefaults = frappe.boot.sysdefaults;
-
-		let time_format =
-			sysdefaults && sysdefaults.time_format ? sysdefaults.time_format : "HH:mm:ss";
+		let time_format = frappe.datetime.get_user_time_fmt();
+		let timepicker_format = frappe.datetime.get_datepicker_time_fmt();
 
 		this.time_format = frappe.defaultTimeFormat;
 		this.datepicker_options = {
 			language: "en",
 			timepicker: true,
 			onlyTimepicker: true,
-			timeFormat: time_format.toLowerCase().replace("mm", "ii"),
+			timeFormat: timepicker_format,
 			startDate: frappe.datetime.now_time(true),
 			onSelect: () => {
 				// ignore micro seconds
@@ -43,8 +38,8 @@ frappe.ui.form.ControlTime = class ControlTime extends frappe.ui.form.ControlDat
 			todayButton: true,
 		};
 	}
-	set_input(value) {
-		super.set_input(value);
+	set_formatted_input(value) {
+		super.set_formatted_input(value);
 		if (!this.datepicker) {
 			return;
 		}
@@ -109,9 +104,7 @@ frappe.ui.form.ControlTime = class ControlTime extends frappe.ui.form.ControlDat
 	}
 	validate(value) {
 		if (value && !frappe.datetime.validate(value)) {
-			let sysdefaults = frappe.sys_defaults;
-			let time_format =
-				sysdefaults && sysdefaults.time_format ? sysdefaults.time_format : "HH:mm:ss";
+			let time_format = frappe.datetime.get_user_time_fmt();
 			frappe.msgprint(__("Time {0} must be in format: {1}", [value, time_format]));
 			return "";
 		}

@@ -106,6 +106,8 @@ def _add(args=None, *, ignore_permissions=False, validate_assignees=False):
 					"reference_type": args["doctype"],
 					"reference_name": str(args["name"]),
 					"description": args.get("description"),
+					# fork: the assign dialog's Title (ToDo.set_title falls back to the description)
+					"title": args.get("title"),
 					"priority": args.get("priority", "Medium"),
 					"status": "Open",
 					"date": args.get("date", nowdate()),
@@ -115,7 +117,8 @@ def _add(args=None, *, ignore_permissions=False, validate_assignees=False):
 			).insert(ignore_permissions=True)
 
 			# set assigned_to if field exists
-			if frappe.get_meta(args["doctype"]).get_field("assigned_to"):
+			assigned_to_df = frappe.get_meta(args["doctype"]).get_field("assigned_to")
+			if assigned_to_df and assigned_to_df.fieldtype == "Link" and assigned_to_df.options == "User":
 				frappe.db.set_value(args["doctype"], args["name"], "assigned_to", assign_to)
 
 			doc = frappe.get_doc(args["doctype"], args["name"])
@@ -260,7 +263,8 @@ def set_status(doctype, name, todo=None, assign_to=None, status="Cancelled", ign
 
 def reassign_assigned_to(doctype, name, removed_user):
 	"""Move `assigned_to` from `removed_user` to the oldest open assignee, or clear it."""
-	if not frappe.get_meta(doctype).get_field("assigned_to"):
+	assigned_to_df = frappe.get_meta(doctype).get_field("assigned_to")
+	if not (assigned_to_df and assigned_to_df.fieldtype == "Link" and assigned_to_df.options == "User"):
 		return
 	if not removed_user or frappe.db.get_value(doctype, name, "assigned_to") != removed_user:
 		return
@@ -343,7 +347,7 @@ def notify_assignment(assigned_by, allocated_to, doc_type, doc_name, action="CLO
 		"email_content": description_html,
 	}
 
-	enqueue_create_notification(allocated_to, notification_doc)
+	enqueue_create_notification(allocated_to, notification_doc, enqueue_after_commit=True)
 
 
 def format_message_for_assign_to(users):

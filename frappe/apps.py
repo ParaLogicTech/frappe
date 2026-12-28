@@ -99,6 +99,10 @@ def get_default_path():
 	if default_app := get_default_app():
 		return get_route(default_app)
 
+	# fork: desk users skip the /apps launcher and land on desk, unless a default app is set
+	if frappe.get_cached_value("User", frappe.session.user, "user_type") == "System User":
+		return "/desk"
+
 	if len(_apps) == 1:
 		return _apps[0].get("route") or "/desk"
 	elif is_desk_apps(_apps):

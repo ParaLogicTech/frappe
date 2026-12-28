@@ -10,12 +10,24 @@ from werkzeug.test import EnvironBuilder
 from werkzeug.wrappers import Request
 
 import frappe
-from frappe.auth import CookieManager, LoginAttemptTracker, validate_auth, validate_ip_address
+from frappe.auth import (
+	CookieManager,
+	LoginAttemptTracker,
+	validate_api_key_secret,
+	validate_auth,
+	validate_ip_address,
+)
 from frappe.core.doctype.user.user import User, generate_keys
 from frappe.frappeclient import AuthError, FrappeClient
-from frappe.sessions import Session, get_expired_sessions, get_expiry_in_seconds, hash_sid
+from frappe.sessions import (
+	Session,
+	get_expired_sessions,
+	get_expiry_in_seconds,
+	get_requested_sid,
+	hash_sid,
+)
 from frappe.tests import IntegrationTestCase, UnitTestCase
-from frappe.tests.test_api import FrappeAPITestCase
+from frappe.tests.test_api import FrappeAPITestCase, make_request
 from frappe.tests.utils.test_capabilities import TestService, requires_test_service
 from frappe.utils import get_datetime, get_site_url, get_url, now
 from frappe.utils.data import add_to_date, sha256_hash
@@ -511,6 +523,58 @@ class TestIPRestrictionForAPIAuth(IntegrationTestCase):
 		self.assertEqual(frappe.session.user, "no-such-user@example.com")
 
 
+class TestRequestedSid(IntegrationTestCase):
+	def setUp(self):
+		request, form_dict = getattr(frappe.local, "request", None), frappe.local.form_dict
+		self.addCleanup(setattr, frappe.local, "request", request)
+		self.addCleanup(setattr, frappe.local, "form_dict", form_dict)
+		self.addCleanup(frappe.local.flags.pop, "login_token_sid", None)
+
+		frappe.utils.set_request(path="/app", headers={"Cookie": "sid=cookie_sid"})
+		frappe.local.form_dict = frappe._dict(sid="param_sid")
+
+	def test_sid_comes_from_the_cookie(self):
+		self.assertEqual(get_requested_sid(), "cookie_sid")
+
+		frappe.utils.set_request(path="/app")
+		self.assertEqual(get_requested_sid(), "Guest")
+
+	def test_login_token_sid_wins(self):
+		frappe.local.flags.login_token_sid = "token_sid"
+		self.assertEqual(get_requested_sid(), "token_sid")
+
+
+class TestSidParamOverHTTP(FrappeAPITestCase):
+	def test_sid_param_does_not_authenticate(self):
+		sid = self.sid
+		self.TEST_CLIENT.delete_cookie("sid")
+		path = self.method("frappe.auth.get_logged_user")
+
+		responses = {
+			"query": self.get(f"{path}?sid={sid}"),
+			"json body": self.post(path, {"sid": sid}),
+			"form body": make_request(
+				target=self.TEST_CLIENT.post, args=(path,), kwargs={"data": {"sid": sid}}
+			),
+		}
+		for where, response in responses.items():
+			with self.subTest(where=where):
+				self.assertEqual(response.status_code, 403)
+
+	def test_session_cookie_authenticates(self):
+		response = self.get(self.method("frappe.auth.get_logged_user"))
+		self.assertEqual(response.json["message"], "Administrator")
+
+	def test_login_via_token_sets_session_cookie(self):
+		login_token = frappe.generate_hash(length=32)
+		frappe.cache.set_value(f"login_token:{login_token}", self.sid, expires_in_sec=120)
+		self.TEST_CLIENT.delete_cookie("sid")
+
+		self.get(self.method("frappe.www.login.login_via_token"), {"login_token": login_token})
+		response = self.get(self.method("frappe.auth.get_logged_user"))
+		self.assertEqual(response.json["message"], "Administrator")
+
+
 class TestLoginAttemptTracker(IntegrationTestCase):
 	def test_account_lock(self):
 		"""Make sure that account locks after `n consecutive failures"""
@@ -654,3 +718,92 @@ class TestSessionExpiry(FrappeAPITestCase):
 		frappe.local.response["session_expired"] = 1
 		with self.assertRaises(frappe.PermissionError):
 			frappe.is_whitelisted(not_whitelisted)
+
+
+class TestAPIKeyAuthFailureLog(IntegrationTestCase):
+	"""Failed API key authentication is written to the Activity Log, a bounded number of times."""
+
+	SUBJECT = "API key authentication failed%"
+
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		cls.user_email = "test_api_auth_failure@example.com"
+		if not frappe.db.exists("User", cls.user_email):
+			frappe.get_doc(doctype="User", email=cls.user_email, first_name="API Auth Failure").insert(
+				ignore_permissions=True
+			)
+		cls.api_secret = generate_keys(cls.user_email)["api_secret"]
+		cls.api_key = frappe.db.get_value("User", cls.user_email, "api_key")
+
+	def setUp(self):
+		self._request = getattr(frappe.local, "request", None)
+		self._request_ip = getattr(frappe.local, "request_ip", None)
+		self._login_manager = getattr(frappe.local, "login_manager", None)
+		self.addCleanup(self._restore)
+		self._reset()
+
+	def _restore(self):
+		frappe.local.request = self._request
+		frappe.local.request_ip = self._request_ip
+		frappe.local.login_manager = self._login_manager
+		frappe.set_user("Administrator")
+		self._reset()
+
+	def _reset(self):
+		frappe.db.delete("Activity Log", {"subject": ["like", self.SUBJECT]})
+		frappe.db.commit()
+		frappe.cache.delete_value(
+			[f"api_auth_failure_logged:{self.user_email}", "api_auth_failure_logged:unknown"]
+		)
+
+	def _entries(self):
+		return frappe.get_all(
+			"Activity Log",
+			filters={"subject": ["like", self.SUBJECT]},
+			fields=["user", "status", "operation", "subject", "ip_address"],
+		)
+
+	def _request_with(self, api_key, api_secret, request_ip="10.0.0.1"):
+		env = EnvironBuilder(headers={"Authorization": f"token {api_key}:{api_secret}"}).get_environ()
+		frappe.local.request = Request(env)
+		frappe.local.request_ip = request_ip
+		frappe.local.login_manager = frappe._dict(user="Guest")
+		frappe.set_user("Guest")
+
+	def _fail_with(self, api_key, api_secret, **kwargs):
+		self._request_with(api_key, api_secret, **kwargs)
+		with self.assertRaises(frappe.AuthenticationError):
+			validate_auth()
+
+	def test_failed_api_key_auth_is_logged_without_the_credentials(self):
+		self._fail_with(self.api_key, "not-the-secret")
+		self._fail_with("unknown-key-123", "unknown-secret-456")
+
+		entries = {entry.user: entry for entry in self._entries()}
+		self.assertEqual(len(entries), 2)
+
+		known = entries[self.user_email]
+		self.assertEqual(known.status, "Failed")
+		self.assertEqual(known.ip_address, "10.0.0.1")
+		self.assertEqual(known.subject, "API key authentication failed: invalid API secret")
+
+		unknown = next(entry for user, entry in entries.items() if user != self.user_email)
+		self.assertEqual(unknown.subject, "API key authentication failed: invalid API key")
+		for entry in entries.values():
+			for sent in ("not-the-secret", "unknown-key-123", "unknown-secret-456", self.api_key):
+				self.assertNotIn(sent, frappe.as_json(entry))
+
+	def test_repeated_failures_are_logged_once_per_interval(self):
+		for i in range(5):
+			self._fail_with(self.api_key, "not-the-secret")
+			self._fail_with(f"unknown-key-{i}", "x")
+
+		self.assertEqual(len(self._entries()), 2)
+
+	def test_failed_key_lookup_is_rejected_without_a_log_entry(self):
+		self._request_with(self.api_key, "x")
+		with self.assertRaises(frappe.AuthenticationError):
+			validate_api_key_secret(self.api_key, "x", frappe_authorization_source="ToDo")
+
+		self.assertEqual(self._entries(), [])

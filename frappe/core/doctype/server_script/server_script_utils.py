@@ -28,6 +28,7 @@ EVENT_MAP = {
 	"on_payment_charge_processed": "On Payment Charge Processed",
 	"on_payment_mandated_charge_processed": "On Payment Mandate Charge Processed",
 	"on_payment_mandate_acquisition_processed": "On Payment Mandate Acquisition Processed",
+	"on_change": "On Change",
 }
 
 

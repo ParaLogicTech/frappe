@@ -20,6 +20,7 @@ class IntegrationRequest(Document):
 		data: DF.Code | None
 		error: DF.Code | None
 		integration_request_service: DF.Data | None
+		ip_address: DF.Data | None
 		is_remote_request: DF.Check
 		output: DF.Code | None
 		reference_docname: DF.DynamicLink | None
@@ -36,6 +37,7 @@ class IntegrationRequest(Document):
 		if self.flags._name:
 			self.name = self.flags._name
 
+	@staticmethod
 	def clear_old_logs(days=30):
 		from frappe.query_builder import Interval
 		from frappe.query_builder.functions import Now
@@ -65,3 +67,7 @@ class IntegrationRequest(Document):
 			response = json.loads(response)
 		self.db_set("status", "Failed")
 		self.db_set("error", json.dumps(response, default=json_handler))
+
+
+def on_doctype_update():
+	frappe.db.add_index("Integration Request", ["url(500)"])

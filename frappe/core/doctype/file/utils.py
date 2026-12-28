@@ -101,15 +101,17 @@ def get_local_image(file_url: str) -> tuple["ImageFile", str, str]:
 
 	try:
 		filename, extn = file_url.rsplit(".", 1)
+		file_path_without_extension = file_path.rsplit(".", 1)[0]
 	except ValueError:
 		# no extn
 		with open(file_path) as f:
 			content = f.read()
 
 		filename = file_url
+		file_path_without_extension = file_path
 		extn = None
 
-	extn = get_extension(filename, extn, content)
+	extn = get_extension(file_path_without_extension, extn, content)
 
 	return image, filename, extn
 
@@ -197,12 +199,19 @@ def delete_file(path: str) -> None:
 
 
 def remove_file_by_url(file_url: str, doctype: str | None = None, name: str | None = None) -> "Document":
+	filters = {"file_url": file_url}
 	if doctype and name:
-		fid = frappe.db.get_value(
-			"File", {"file_url": file_url, "attached_to_doctype": doctype, "attached_to_name": name}
-		)
-	else:
-		fid = frappe.db.get_value("File", {"file_url": file_url})
+		filters.update({"attached_to_doctype": doctype, "attached_to_name": name})
+
+	# the database collation ignores case, the filesystem does not
+	fid = next(
+		(
+			file.name
+			for file in frappe.get_all("File", filters=filters, fields=["name", "file_url"])
+			if file.file_url == file_url
+		),
+		None,
+	)
 
 	if fid:
 		from frappe.utils.file_manager import remove_file
@@ -216,20 +225,30 @@ def get_content_hash(content: bytes | str) -> str:
 	return hashlib.md5(content, usedforsecurity=False).hexdigest()  # nosec
 
 
-def generate_file_name(name: str, suffix: str | None = None, is_private: bool = False) -> str:
+def generate_file_name(
+	name: str, suffix: str | None = None, is_private: bool = False, content_hash=None
+) -> str:
 	"""Generate conflict-free file name. Suffix will be ignored if name available. If the
 	provided suffix doesn't result in an available path, a random suffix will be picked.
 	"""
 
-	def path_exists(name, is_private):
-		return os.path.exists(encode(get_files_path(name, is_private=is_private)))
+	def different_file_exists_at_path(name, is_private):
+		# the file is written under its safe name (File.save_file_on_filesystem), so a name like "a#b.jpg" must be
+		# checked as "a_b.jpg", or a different file already saved there is overwritten
+		path = encode(get_files_path(get_safe_file_name(name), is_private=is_private))
+		if not os.path.exists(path):
+			return False
+		if content_hash:
+			with open(path, "rb") as f:
+				return get_content_hash(f.read()) != content_hash
+		return True
 
-	if not path_exists(name, is_private):
+	if not different_file_exists_at_path(name, is_private):
 		return name
 
 	candidate_path = get_file_name(name, suffix)
 
-	if path_exists(candidate_path, is_private):
+	if different_file_exists_at_path(candidate_path, is_private):
 		return generate_file_name(name, is_private=is_private)
 	return candidate_path
 
@@ -343,8 +362,15 @@ def attach_files_to_document(doc: "Document", event) -> None:
 	new file is created.
 	"""
 
-	attach_fields = doc.meta.get("fields", {"fieldtype": ["in", ["Attach", "Attach Image"]]})
+	_attach_files_to_document(doc)
+	for child in doc.get_all_children():
+		_attach_files_to_document(doc, child)
 
+
+def _attach_files_to_document(parent_doc, child_doc=None) -> None:
+	doc = child_doc or parent_doc
+
+	attach_fields = doc.meta.get("fields", {"fieldtype": ["in", ["Attach", "Attach Image"]]})
 	for df in attach_fields:
 		# this method runs in on_update hook of all documents
 		# we dont want the update to fail if file cannot be attached for some reason
@@ -359,8 +385,8 @@ def attach_files_to_document(doc: "Document", event) -> None:
 			"File",
 			{
 				"file_url": value,
-				"attached_to_name": doc.name,
-				"attached_to_doctype": doc.doctype,
+				"attached_to_name": parent_doc.name,
+				"attached_to_doctype": parent_doc.doctype,
 				"attached_to_field": df.fieldname,
 			},
 		):
@@ -382,10 +408,9 @@ def attach_files_to_document(doc: "Document", event) -> None:
 				"File",
 				unattached_file,
 				field={
-					"attached_to_name": doc.name,
-					"attached_to_doctype": doc.doctype,
+					"attached_to_name": parent_doc.name,
+					"attached_to_doctype": parent_doc.doctype,
 					"attached_to_field": df.fieldname,
-					"is_private": cint(value.startswith("/private")),
 				},
 			)
 			continue
@@ -393,11 +418,12 @@ def attach_files_to_document(doc: "Document", event) -> None:
 		file: File = frappe.get_doc(
 			doctype="File",
 			file_url=value,
-			attached_to_name=doc.name,
-			attached_to_doctype=doc.doctype,
+			attached_to_name=parent_doc.name,
+			attached_to_doctype=parent_doc.doctype,
 			attached_to_field=df.fieldname,
 			folder="Home/Attachments",
 		)
+		file.flags.is_copied = True
 		messages = len(frappe.local.message_log)
 		try:
 			file.insert(ignore_permissions=True)
@@ -493,9 +519,22 @@ def find_file_by_url(path: str, name: str | None = None) -> "File" | None:
 	# if the file is accessible from any one of those documents
 	# then it should be downloadable
 	for file_data in files:
+		# the database collation ignores case, the filesystem does not
+		if file_data.file_url != filters["file_url"]:
+			continue
 		file: File = frappe.get_doc(doctype="File", **file_data)
 		if file.is_downloadable():
 			return file
+
+
+def get_file_local_path(file_url):
+	if file_url.startswith("/private"):
+		file_url_path = (file_url.lstrip("/"),)
+	else:
+		file_url_path = ("public", file_url.lstrip("/"))
+
+	file_path = frappe.get_site_path(*file_url_path)
+	return file_path
 
 
 def get_safe_file_name(file_name: str) -> str:

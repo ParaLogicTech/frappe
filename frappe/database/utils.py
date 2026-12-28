@@ -23,6 +23,8 @@ NestedSetHierarchy = (
 	"descendants of",
 	"not ancestors of",
 	"not descendants of",
+	"subtree of",
+	"not subtree of",
 	"descendants of (inclusive)",
 )
 # split when non-alphabetical character is found

@@ -78,6 +78,10 @@
 	{{ include_script(include) }}
 	{% endfor %}
 
+	{% if google_api_key and google_map_geolocation %}
+		<script src="https://maps.googleapis.com/maps/api/js?key={{ google_api_key }}&libraries=places"></script>
+	{% endif %}
+
 	{% include "templates/includes/app_analytics/google_analytics.html" %}
 
 		{% for sound in (sounds or []) %}

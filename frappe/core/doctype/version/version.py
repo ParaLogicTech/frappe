@@ -10,6 +10,7 @@ from frappe.model.document import Document
 from frappe.utils import cstr
 
 FIELDTYPES_TO_IGNORE = frozenset(fieldtype for fieldtype in no_value_fields if fieldtype not in table_fields)
+STANDARD_VERSIONED_FIELDS = ("name", "docstatus")
 
 
 class Version(Document):
@@ -140,9 +141,7 @@ def get_diff(old, new, for_child=False, compare_cancelled=False):
 		if df.fieldtype in FIELDTYPES_TO_IGNORE or getattr(df, "is_virtual", False):
 			continue
 
-		old_value, new_value = old.get(df.fieldname), new.get(df.fieldname)
-		if df.fieldtype in ("Link", "Dynamic Link"):
-			old_value, new_value = cstr(old_value), cstr(new_value)
+		old_value, new_value = old.get_value(df.fieldname), new.get_value(df.fieldname)
 
 		if df.fieldtype in datetime_fields:
 			if old_value is None and new_value == "":
@@ -178,11 +177,14 @@ def get_diff(old, new, for_child=False, compare_cancelled=False):
 					out.removed.append([df.fieldname, d.as_dict()])
 
 		elif old_value != new_value:
-			if df.fieldtype not in blacklisted_fields:
-				old_value = old.get_formatted(df.fieldname) if old_value else old_value
-				new_value = new.get_formatted(df.fieldname) if new_value else new_value
+			# Do not check for None values
+			if df.fieldtype in blacklisted_fields:
+				old_data, new_data = old_value, new_value
+			else:
+				old_data = old.get_formatted(df.fieldname)
+				new_data = new.get_formatted(df.fieldname)
 
-			if old_value != new_value:
+			if old_data != new_data:
 				doctype = new.doctype or old.doctype
 				if doctype:
 					meta = frappe.get_meta(doctype)
@@ -207,11 +209,11 @@ def get_diff(old, new, for_child=False, compare_cancelled=False):
 									new_title_val = r[1]
 							out.changed.append((df.fieldname, old_title_val, new_title_val))
 							continue
-				out.changed.append((df.fieldname, old_value, new_value))
+				out.changed.append((df.fieldname, old_data, new_data))
 
 	# name & docstatus
 	if not for_child:
-		for key in ("name", "docstatus"):
+		for key in STANDARD_VERSIONED_FIELDS:
 			old_value = getattr(old, key)
 			new_value = getattr(new, key)
 
