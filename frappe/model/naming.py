@@ -369,8 +369,6 @@ def parse_naming_series(
 						doc.set(series_value_field, cint(part))
 
 				series_set = True
-		elif method := has_custom_parser(e):
-			part = frappe.get_attr(method[0])(doc, e)
 		elif e == "YY":
 			part = today.strftime("%y")
 		elif e == "MM":

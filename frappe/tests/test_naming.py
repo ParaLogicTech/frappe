@@ -455,6 +455,11 @@ class TestNaming(IntegrationTestCase):
 			expected_name = "TODO-" + nowdate().split("-")[1] + "-" + "0001"
 			self.assertEqual(name, expected_name)
 
+	def test_custom_parser_without_document(self):
+		variables = {"DT": ["frappe.tests.test_naming.parse_doctype_variable"]}
+		with self.patch_hooks({"naming_series_variables": variables}):
+			self.assertEqual(NamingSeries("TODO-.DT.-.####").get_prefix(), "TODO-None-")
+
 	@retry(
 		retry=retry_if_exception_type(AssertionError),
 		stop=stop_after_attempt(3),
@@ -517,6 +522,10 @@ class TestNaming(IntegrationTestCase):
 def parse_naming_series_variable(doc, variable):
 	if variable == "PM":
 		return nowdate().split("-")[1]
+
+
+def parse_doctype_variable(doc, variable):
+	return str(doc.get("doctype"))
 
 
 def make_invalid_todo():
