@@ -257,9 +257,10 @@ frappe.ui.form.QuickEntryForm = class QuickEntryForm extends frappe.ui.Dialog {
 								});
 							},
 						]);
-					} else {
-						me.process_after_insert(r);
+						// fork: not resolved, so the dialog stays open for Submit
+						return;
 					}
+					me.process_after_insert(r);
 					resolve(me.dialog.doc);
 				},
 				error: function () {
@@ -282,6 +283,7 @@ frappe.ui.form.QuickEntryForm = class QuickEntryForm extends frappe.ui.Dialog {
 				doc: doc,
 			},
 			callback: function (r) {
+				me.dialog.hide();
 				me.process_after_insert(r);
 				cur_frm && cur_frm.reload_doc();
 			},

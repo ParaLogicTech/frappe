@@ -68,8 +68,8 @@ test.describe("Fork desk helpers", () => {
 		expect(values).toEqual(["2026-12-24 13:30:05", "2026-12-24 13:30:05"]);
 	});
 
-	test("read-only link fields get the user's default", async ({ page }) => {
-		const value = await page.evaluate(() => {
+	test("read-only link fields get the user's default only when mandatory", async ({ page }) => {
+		const values = await page.evaluate(() => {
 			const df = {
 				fieldname: "language",
 				fieldtype: "Link",
@@ -80,11 +80,259 @@ test.describe("Fork desk helpers", () => {
 			const previous = defaults.language;
 			defaults.language = "en";
 			try {
-				return frappe.model.get_default_value(df, { doctype: "ToDo" });
+				return [0, 1].map(
+					(reqd) =>
+						frappe.model.get_default_value({ ...df, reqd }, { doctype: "ToDo" }) || ""
+				);
 			} finally {
 				defaults.language = previous;
 			}
 		});
-		expect(value).toBe("en");
+		expect(values).toEqual(["", "en"]);
+	});
+
+	test("fetched fields are filled in dialogs", async ({ page, desk }) => {
+		const dialog = await desk.dialog({
+			title: "Fetch",
+			fields: [
+				{
+					fieldtype: "Link",
+					fieldname: "language",
+					label: "Language",
+					options: "Language",
+				},
+				{
+					fieldtype: "Data",
+					fieldname: "language_name",
+					label: "Language Name",
+					fetch_from: "language.language_name",
+				},
+			],
+		});
+		await dialog.evaluate((d) => d.set_value("language", "en"));
+		await expect
+			.poll(() => dialog.evaluate((d) => d.get_value("language_name")))
+			.toBe("English");
+	});
+
+	test("a link field keeps working after its query throws", async ({ page, desk }) => {
+		await page.goto("/desk/todo/new");
+		await desk.ready();
+		await page.waitForFunction(() => window.cur_frm?.doctype === "ToDo");
+		const values = await page.evaluate(async () => {
+			const field = cur_frm.fields_dict.role;
+			const set = async (value) => {
+				await Promise.resolve(field.parse_validate_and_set_in_model(value));
+				return cur_frm.doc.role || "";
+			};
+			const output = [];
+			cur_frm.doc.role = "Guest";
+			field.get_query = () => frappe.throw("Test");
+			output.push(await set(""));
+			try {
+				await set("Guest");
+			} catch {
+				output.push("thrown");
+			}
+			field.get_query = null;
+			output.push(await set("System Manager"));
+			return output;
+		});
+		expect(values).toEqual(["", "thrown", "System Manager"]);
+	});
+
+	test("select dialogs send the dialog's filters over the query's", async ({ page }) => {
+		const output = await page.evaluate(async () => {
+			const open = async (get_query) => {
+				const msd = new frappe.ui.form.MultiSelectDialog({
+					doctype: "ToDo",
+					target: {},
+					setters: [{ fieldtype: "Data", fieldname: "sender", label: "Sender" }],
+					get_query,
+					perform_search: async () => [[], 0],
+				});
+				await new Promise((resolve) => {
+					const timer = setInterval(() => {
+						if (!msd.dialog?.fields_dict.results_area || !msd.$results) return;
+						clearInterval(timer);
+						resolve();
+					}, 50);
+				});
+				return msd;
+			};
+			const filters = {
+				sender: "old",
+				role: undefined,
+				status: ["!=", "Closed"],
+				priority: "High",
+			};
+			const msd = await open(() => ({ filters }));
+			const cleared = msd.get_args_for_search().filters;
+			await msd.dialog.set_value("sender", "new");
+			const changed = msd.get_args_for_search().filters;
+			msd.dialog.hide();
+
+			const custom = await open(() => ({
+				query: "test",
+				filters: { rows: ["a", "b", "c"] },
+			}));
+			const rows = custom.get_args_for_search().filters;
+			custom.dialog.hide();
+			return { cleared, changed, rows };
+		});
+		const base = [
+			["ToDo", "status", "!=", "Closed"],
+			["ToDo", "priority", "=", "High"],
+		];
+		expect(output.cleared).toEqual(base);
+		expect(output.changed).toEqual([["ToDo", "sender", "like", "%new%"], ...base]);
+		expect(output.rows).toEqual({ rows: ["a", "b", "c"] });
+	});
+
+	test("moving a calendar event keeps its length", async ({ page }) => {
+		const ends = await page.evaluate(async () => {
+			await frappe.require("calendar.bundle.js").catch(() => {});
+			const calendar = {
+				field_map: { start: "from_date", end: "to_date" },
+				doctype: "ToDo",
+				get_system_datetime: (value) => moment(value).format("YYYY-MM-DD HH:mm:ss"),
+			};
+			const get_end = (allDay, end) =>
+				frappe.views.Calendar.prototype.get_update_args.call(calendar, {
+					id: "test",
+					start: new Date(2026, 11, 6),
+					end,
+					allDay,
+				}).args.to_date;
+			return [
+				get_end(true, new Date(2026, 11, 7)),
+				get_end(true, new Date(2026, 11, 9)),
+				get_end(false, new Date(2026, 11, 6, 15)),
+			];
+		});
+		expect(ends).toEqual([
+			"2026-12-06 23:59:59",
+			"2026-12-08 23:59:59",
+			"2026-12-06 15:00:00",
+		]);
+	});
+
+	test("deletes linked documents only from forms that ask for it", async ({ page, desk }) => {
+		await page.goto("/desk/todo/new");
+		await desk.ready();
+		await page.waitForFunction(() => window.cur_frm?.doctype === "ToDo");
+		const calls = await page.evaluate(() => {
+			const calls = [];
+			const call = frappe.call;
+			cur_frm._delete = () => calls.push("delete");
+			frappe.call = (opts) => {
+				calls.push(opts.method.split(".").pop());
+				return Promise.resolve({ message: { docs: [] } });
+			};
+			try {
+				cur_frm.savetrash();
+				cur_frm.delete_all_linked_docs = true;
+				cur_frm.savetrash();
+			} finally {
+				frappe.call = call;
+			}
+			return calls;
+		});
+		expect(calls).toEqual(["delete", "get_linked_docs_to_delete"]);
+	});
+
+	test("a comment shows without realtime", async ({ page, desk, admin }) => {
+		const todo = await admin.insert_doc("ToDo", { description: "Comment target" });
+		await page.goto(`/desk/todo/${todo.name}`);
+		await desk.ready();
+		await page.waitForFunction(() => window.cur_frm?.comment_box && cur_frm.timeline);
+		await page.evaluate(() => {
+			frappe.realtime.socket?.disconnect();
+			frappe.realtime.off("docinfo_update");
+			cur_frm.comment_box.on_submit("<p>Shown at once</p>");
+		});
+		await expect(page.locator(".form-footer .timeline-items").last()).toContainText(
+			"Shown at once"
+		);
+		await expect(page.locator(".form-footer .comment-count")).toContainText("(1)");
+		await admin.remove_doc("ToDo", todo.name);
+	});
+
+	test("read-only grids don't offer to duplicate rows", async ({ page, desk }) => {
+		await page.goto("/desk/contact/new");
+		await desk.ready();
+		await page.waitForFunction(() => window.cur_frm?.fields_dict.phone_nos?.grid);
+		const hidden = await page.evaluate(() => {
+			const grid = cur_frm.fields_dict.phone_nos.grid;
+			grid._any_rows_checked = () => true;
+			return ["Read", "Write"].map((status) => {
+				grid.display_status = status;
+				grid.refresh_remove_rows_button();
+				grid.refresh_duplicate_rows_button();
+				return grid.duplicate_rows_button.hasClass("hidden");
+			});
+		});
+		expect(hidden).toEqual([true, false]);
+	});
+
+	test("a list keeps a filter on a disabled record", async ({ page, desk, admin }) => {
+		const user = "test-disabled-filter@example.com";
+		await admin.create_records({
+			doctype: "User",
+			email: user,
+			first_name: "Test",
+			enabled: 0,
+			send_welcome_email: 0,
+		});
+		await page.goto(`/desk/todo/view/list?allocated_to=${encodeURIComponent(user)}`);
+		await desk.ready();
+		await page.waitForFunction(() => window.cur_list?.doctype === "ToDo" && cur_list.data);
+		await expect
+			.poll(() =>
+				page.evaluate(() =>
+					cur_list.filter_area
+						.get()
+						.map((f) => f.slice(1, 4))
+						.flat()
+				)
+			)
+			.toEqual(["allocated_to", "=", user]);
+	});
+
+	test("quick entry of a submittable document stays open for Submit", async ({
+		page,
+		desk,
+		admin,
+	}) => {
+		const doctype = "Test Submit Quick Entry";
+		await admin.insert_doc(
+			"DocType",
+			{
+				name: doctype,
+				module: "Custom",
+				custom: 1,
+				is_submittable: 1,
+				quick_entry: 1,
+				fields: [{ fieldname: "title", label: "Title", fieldtype: "Data", reqd: 1 }],
+				permissions: [
+					{ role: "System Manager", read: 1, write: 1, create: 1, submit: 1, cancel: 1 },
+				],
+			},
+			true
+		);
+		await page.goto("/desk/todo");
+		await desk.ready();
+		await page.evaluate(
+			(doctype) => frappe.ui.form.make_quick_entry(doctype, (doc) => (window.entered = doc)),
+			doctype
+		);
+		const dialog = desk.get_open_dialog();
+		await dialog.locator('input[data-fieldname="title"]').fill("Test");
+		await dialog.getByRole("button", { name: "Save", exact: true }).click();
+		const submit = dialog.getByRole("button", { name: "Submit", exact: true });
+		await expect(submit).toBeVisible();
+		await submit.click();
+		await expect.poll(() => page.evaluate(() => window.entered?.docstatus)).toBe(1);
+		await expect(dialog).toBeHidden();
 	});
 });

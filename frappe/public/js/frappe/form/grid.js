@@ -451,7 +451,10 @@ export default class Grid {
 		this.remove_rows_button.toggleClass("hidden", !(has_checked && this.is_editable()));
 		this.duplicate_rows_button.toggleClass(
 			"hidden",
-			!has_checked || this.cannot_add_rows || (this.df && this.df.cannot_add_rows)
+			!has_checked ||
+				!this.is_editable() ||
+				this.cannot_add_rows ||
+				(this.df && this.df.cannot_add_rows)
 		);
 
 		const all_checked = !!this.wrapper.find(".grid-heading-row .grid-row-check:checked:first")
@@ -493,7 +496,10 @@ export default class Grid {
 			return;
 		}
 
-		this.duplicate_rows_button.toggleClass("hidden", !this._any_rows_checked());
+		this.duplicate_rows_button.toggleClass(
+			"hidden",
+			!(this._any_rows_checked() && this.is_editable())
+		);
 	}
 
 	debounced_duplicate_rows_button = frappe.utils.debounce(

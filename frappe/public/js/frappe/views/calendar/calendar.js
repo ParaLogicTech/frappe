@@ -397,7 +397,7 @@ frappe.views.Calendar = class Calendar {
 			displayEventEnd: true,
 			eventClick: function (info) {
 				// edit event description or delete
-				var doctype = info.doctype || me.doctype;
+				var doctype = info.event.extendedProps.doctype || me.doctype;
 				if (frappe.model.can_read(doctype)) {
 					frappe.set_route("Form", doctype, info.event.id);
 				}
@@ -664,21 +664,17 @@ frappe.views.Calendar = class Calendar {
 		args[this.field_map.start] = me.get_system_datetime(event.start);
 
 		if (this.field_map.allDay) {
-			args[this.field_map.allDay] = event.end - event.start === 86400000 ? 1 : 0;
+			args[this.field_map.allDay] = event.allDay ? 1 : 0;
 		}
 
 		if (this.field_map.end) {
-			if (!event.end) {
-				event.end = event.start.add(1, "hour");
-			}
-
-			args[this.field_map.end] = me.get_system_datetime(event.end);
-			if (args[this.field_map.allDay]) {
-				args[this.field_map.end] = me.get_system_datetime(new Date(event.end - 1000));
-			}
+			let end = event.end || new Date(event.start.getTime() + 60 * 60 * 1000);
+			// fork: an all-day event ends at the start of the next day in the calendar, whatever its length
+			if (event.allDay) end = new Date(end - 1000);
+			args[this.field_map.end] = me.get_system_datetime(end);
 		}
 
-		args.doctype = event.doctype || this.doctype;
+		args.doctype = event.extendedProps?.doctype || this.doctype;
 
 		return { args: args, field_map: this.field_map };
 	}
