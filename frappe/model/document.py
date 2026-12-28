@@ -577,6 +577,8 @@ class Document(_DocumentBase):
 		"""Copy attachments from `amended_from`"""
 		from frappe.desk.form.load import get_attachments
 
+		failed_files = []
+
 		# loop through attachments
 		for attach_item in get_attachments(self.doctype, self.amended_from):
 			# save attachments to new doc
@@ -593,10 +595,23 @@ class Document(_DocumentBase):
 			)
 			_file.flags.is_amended = True
 
+			messages = frappe.get_message_log()
 			try:
 				_file.save()
 			except Exception:
 				self.log_error("Error Attaching File")
+				# one message below instead of each file's error
+				frappe.local.message_log = messages
+				failed_files.append(frappe.utils.escape_html(attach_item.file_name or attach_item.file_url))
+
+		if failed_files:
+			frappe.msgprint(
+				_("These attachments could not be copied from {0}:").format(frappe.bold(self.amended_from))
+				+ "<br>"
+				+ "<br>".join(failed_files),
+				title=_("Attachments Not Copied"),
+				indicator="orange",
+			)
 
 	def update_children(self):
 		"""update child tables"""

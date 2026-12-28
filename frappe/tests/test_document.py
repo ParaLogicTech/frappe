@@ -1,5 +1,6 @@
 # Copyright (c) 2022, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
+import os
 from contextlib import contextmanager
 from datetime import timedelta
 from unittest.mock import Mock, patch
@@ -875,6 +876,43 @@ class TestDocumentValues(FrappeTestCase):
 		stale._original_modified = stale.modified
 		self.assertRaises(frappe.ValidationError, stale.check_if_latest)
 		stale.check_if_latest(check_docstatus_transition=False)
+
+	def test_amend_lists_attachments_not_copied(self):
+		doc = self.make_doc().insert()
+		files = []
+		for file_name in ("copied.txt", "missing.txt"):
+			files.append(
+				frappe.get_doc(
+					doctype="File",
+					file_name=file_name,
+					content=file_name,
+					attached_to_doctype=doc.doctype,
+					attached_to_name=doc.name,
+				).insert()
+			)
+		doc.submit()
+		doc.cancel()
+		os.remove(files[1].get_full_path())
+
+		amended = frappe.copy_doc(doc)
+		amended.docstatus = 0
+		amended.amended_from = doc.name
+		frappe.clear_messages()
+		amended.insert()
+
+		self.assertEqual(
+			frappe.get_all(
+				"File",
+				{"attached_to_doctype": amended.doctype, "attached_to_name": amended.name},
+				pluck="file_name",
+			),
+			[files[0].file_name],
+		)
+		messages = frappe.get_message_log()
+		self.assertEqual(len(messages), 1)
+		self.assertEqual(messages[0].get("indicator"), "orange")
+		self.assertIn(files[1].file_name, messages[0].get("message"))
+		self.assertNotIn(files[0].file_name, messages[0].get("message"))
 
 	def test_failed_background_action(self):
 		def fail(error):
