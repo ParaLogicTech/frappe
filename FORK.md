@@ -146,6 +146,8 @@ Read this first: these differences are the most likely to surprise someone who k
   check for a name already taken now looks at that saved name. Upstream checks the name as uploaded, which is never
   on disk, so a different file uploaded under the same name overwrote the earlier one in place, at the same URL.
   (`core/doctype/file/utils.py`, `generate_file_name`)
+- **Amending a document** lists the attachments that couldn't be copied from the cancelled one. Upstream only logs an
+  error. (`model/document.py`)
 - **Deleting a document with attachments** keeps the messages added earlier in the request. Upstream clears them all
   along with the deleted document's own "not found" messages; the fork clears only those.
   (`core/doctype/file/file.py`, `validate_protected_file`, `add_comment_in_reference_doc`)
