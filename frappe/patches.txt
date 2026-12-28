@@ -350,3 +350,4 @@ frappe.patches.v16_0.fork_restrict_public_uploads
 frappe.patches.v16_0.fork_set_homepage_from_app_to_desk
 frappe.patches.v16_0.fork_delete_welcome_workspace
 frappe.patches.v16_0.fork_keep_oauth_client_secret_in_body
+frappe.patches.v16_0.fork_hide_empty_read_only_fields

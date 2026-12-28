@@ -4,6 +4,7 @@ import frappe
 from frappe.patches.v16_0 import (
 	fork_check_offsite_backups,
 	fork_delete_welcome_workspace,
+	fork_hide_empty_read_only_fields,
 	fork_keep_oauth_client_secret_in_body,
 	fork_set_homepage_from_app_to_desk,
 	fork_time_format_strings,
@@ -75,6 +76,14 @@ class TestTimeFormatStrings(IntegrationTestCase):
 	def test_new_country_has_a_time_format_system_settings_takes(self):
 		options = frappe.get_meta("System Settings").get_field("time_format").options.split("\n")
 		self.assertIn(frappe.new_doc("Country").time_format, options)
+
+
+class TestEmptyReadOnlyFields(IntegrationTestCase):
+	def test_hidden_after_migrate(self):
+		frappe.db.set_single_value("System Settings", "hide_empty_read_only_fields", 0)
+		fork_hide_empty_read_only_fields.execute()
+		self.assertTrue(frappe.db.get_single_value("System Settings", "hide_empty_read_only_fields"))
+		self.assertEqual(frappe.defaults.get_defaults().hide_empty_read_only_fields, "1")
 
 
 class TestHomePage(IntegrationTestCase):
