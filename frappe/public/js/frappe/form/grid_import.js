@@ -1302,6 +1302,7 @@ export default class GridImport {
 			});
 		});
 
+		this.grid.frm.trigger(this.grid.df.fieldname + "_after_bulk_upload");
 		this.grid.frm.refresh_field(this.grid.df.fieldname);
 		frappe.ui.toast({ message: apply_summary(import_type, counts), type: "success" });
 

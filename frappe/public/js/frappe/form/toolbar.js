@@ -363,7 +363,7 @@ frappe.ui.form.Toolbar = class Toolbar {
 
 	make_menu_items() {
 		this.add_print();
-		this.add_discard();
+		// fork: no Discard, it leaves child rows as drafts and skips on_cancel and on_trash
 		this.add_open_sidebar();
 		this.add_email();
 		this.add_rename();

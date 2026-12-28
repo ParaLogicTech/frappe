@@ -67,4 +67,24 @@ test.describe("Fork desk helpers", () => {
 		});
 		expect(values).toEqual(["2026-12-24 13:30:05", "2026-12-24 13:30:05"]);
 	});
+
+	test("read-only link fields get the user's default", async ({ page }) => {
+		const value = await page.evaluate(() => {
+			const df = {
+				fieldname: "language",
+				fieldtype: "Link",
+				options: "Language",
+				read_only: 1,
+			};
+			const defaults = frappe.boot.user.defaults;
+			const previous = defaults.language;
+			defaults.language = "en";
+			try {
+				return frappe.model.get_default_value(df, { doctype: "ToDo" });
+			} finally {
+				defaults.language = previous;
+			}
+		});
+		expect(value).toBe("en");
+	});
 });
