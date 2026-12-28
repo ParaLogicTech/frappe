@@ -140,6 +140,7 @@ exports write ` a` as `AM/PM`.
   - `get_mapped_doc(explicit_child_tables=)`, and `from_docname` may be a Document, used as it is without reloading.
   - Table-map `condition` / `filter` get `(source_d, source_doc, target_doc)`; `postprocess` gets `target_parent`;
     `table_maps["postprocess"]`.
+  - Fields marked No Copy on the source or the target aren't copied. Upstream looks at the source only.
   - `map_child_doc(target_d=)` maps into an existing row; `map_docs(method_supports_list=)`.
   - Args in `frappe.flags.args`; `frappe.flags.postprocess_after_mapping`.
 - **`get_system_managers()`** (`utils/user.py`) returns plain addresses from the User's `email` field;
@@ -193,6 +194,12 @@ exports write ` a` as `AM/PM`.
   (upstream: a 600 px card when there's a header).
 - **`get_print_settings`** (`public/js/frappe/form/print_utils.js`) takes `orientation` as a 9th argument, after
   upstream's `can_include_filters`.
+- **Discard** isn't offered on draft documents. Upstream's sets only the document's own docstatus: child rows stay drafts,
+  and `on_cancel` and `on_trash` don't run. (`public/js/frappe/form/toolbar.js`)
+- **Amounts in words** (`money_in_words`) use the currency's number format for million or lakh, then the system's.
+  Upstream uses only the system's.
+- **New documents** get user defaults in read-only Link fields too, e.g. a read-only Company. Upstream skips them.
+  (`public/js/frappe/model/create_new.js`)
 - **Grid paste** (`form/controls/table.js`) also fills tables in dialogs, and reads dates typed in the user's order
   with any separator (`frappe.datetime.guess_to_str`).
 
@@ -217,6 +224,7 @@ exports write ` a` as `AM/PM`.
   Notification), with last scheduled/sent times. Desk: `frappe.get_notification_count(_str)`.
 - **Notification** fields: `notification_key` (defaults to the name), `send_only_once`, `timeline_field`,
   `with_container`; jinja `recipient` on recipient rows. `email_template` alone selects the template (upstream v16),
+  which also gets the notification's context (`{{ doc.field }}`; upstream: bare fields only),
   and system notifications use the Subject and Message like upstream v16.
 - Controller hooks `validate_notification(notification_key, child_doctype, child_name, throw)` (block any channel) and
   `get_notification_attachment(notification_key)`; `has_notification()`.
@@ -334,7 +342,7 @@ exports write ` a` as `AM/PM`.
   includes the list's `or_filters`; `?selected_page_count=` sets the page size; `frappe.views.custom_view_classes`.
 - **Grids**: `move_selected_rows`, per-row field properties, Delete shows the row count, rows selectable on read-only
   grids, Shift+Tab goes to the previous row's last column, `<table>_before_row_focused` / `_row_focused` /
-  `_before_row_blurred` / `_row_blurred` triggers, template rows with the check and index columns (erpnext's
+  `_before_row_blurred` / `_row_blurred` / `_after_bulk_upload` triggers, template rows with the check and index columns (erpnext's
   `form_grid_templates`), `do_not_refresh` on property setters, `disable_sorting`, larger default page (500).
 - **Forms**: linked documents are offered for cancelling only when `frm.cancel_all_submitted_linked_docs` is set;
   email replies go to the timeline's recipient and CC (`frm.email_cc_field`); new documents made from a form set only
