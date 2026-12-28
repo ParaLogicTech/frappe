@@ -249,6 +249,20 @@ class TestClient(IntegrationTestCase):
 		with self.set_user("Guest"), self.assertRaises(frappe.PermissionError):
 			validate_link_and_fetch("Role", "System Manager")
 
+	def test_validate_link_of_a_filter(self):
+		from frappe.client import validate_link_and_fetch
+
+		role = frappe.get_doc(doctype="Role", role_name="Test Disabled Role", disabled=1).insert()
+		self.assertEqual(validate_link_and_fetch("Role", role.name), {})
+		self.assertEqual(validate_link_and_fetch("Role", role.name, is_filter=True), {"name": role.name})
+		self.assertEqual(validate_link_and_fetch("Role", "Non Existent Role", is_filter=True), {})
+		# as a GET request sends it
+		args = {"reference_doctype": "ToDo", "link_fieldname": "role", "ignore_user_permissions": "0"}
+		self.assertTrue(validate_link_and_fetch("Role", role.name, is_filter=True, **args))
+
+		with self.set_user("Guest"), self.assertRaises(frappe.PermissionError):
+			validate_link_and_fetch("Role", role.name, is_filter=True)
+
 	def test_validate_link_and_fetch_for_child_table(self):
 		"""
 		Test validate_link_and_fetch works for child table doctypes with field fetch.

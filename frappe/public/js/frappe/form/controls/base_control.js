@@ -257,10 +257,19 @@ frappe.ui.form.Control = class BaseControl {
 				() => me?.after_set_value?.(),
 			]);
 		}
-		value = this.validate(value);
+		// fork: a failed validation doesn't block later changes
+		const reset = (error) => {
+			me.inside_change_event = false;
+			throw error;
+		};
+		try {
+			value = this.validate(value);
+		} catch (error) {
+			reset(error);
+		}
 		if (value && value.then) {
 			// got a promise
-			return value.then((value) => set(value));
+			return value.then((value) => set(value), reset);
 		} else {
 			// all clear
 			return set(value);

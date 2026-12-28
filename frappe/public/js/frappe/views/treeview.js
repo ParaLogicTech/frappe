@@ -275,6 +275,7 @@ frappe.views.TreeView = class TreeView {
 			// accepted for backward compatibility but no longer changes
 			// placement. Fields still register in page.fields_dict, which
 			// apps read (e.g. page.fields_dict.company.get_value()).
+			filter.is_filter = 1;
 			var field = me.page.add_field(filter, me.$filter_area || me.page.filters);
 
 			if (filter.default) {

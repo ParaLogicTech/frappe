@@ -133,7 +133,9 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 					this.refresh();
 				} else {
 					let alert_message = `Report ${this.report_name} generated.
-						<a href="#query-report/${this.report_name}/?prepared_report_name=${data.name}">View</a>`;
+						<a href="/desk/query-report/${encodeURIComponent(this.report_name)}?prepared_report_name=${
+						data.name
+					}">View</a>`;
 					frappe.show_alert({ message: alert_message, indicator: "orange" });
 				}
 			}
@@ -631,6 +633,7 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 		this.filters = filters
 			.map((df, index) => {
 				if (df.fieldtype === "Break") return;
+				df.is_filter = 1;
 				let f;
 				if (df.fieldtype === "Check" && this.check_filter_area) {
 					f = this.page.add_field(df, this.check_filter_area);

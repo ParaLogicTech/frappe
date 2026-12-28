@@ -440,7 +440,7 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 		return [estimated_size > max_get_size, filters_str];
 	}
 
-	get_search_args(txt) {
+	get_search_args(txt, use_query = true) {
 		const doctype = this.get_options();
 		if (!doctype) return;
 
@@ -462,7 +462,7 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 			link_fieldname: this.df.fieldname,
 		};
 
-		this.set_custom_query(args);
+		if (use_query) this.set_custom_query(args);
 		return args;
 	}
 
@@ -956,12 +956,11 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 	}
 	after_set_value() {
 		for (const target_field of Object.keys(this.fetch_map)) {
-			this.frm.refresh_field(target_field);
+			this.frm?.refresh_field(target_field);
 		}
 	}
 	validate_link_and_fetch(value) {
-		const args = this.get_search_args(value);
-		if (!args) return;
+		if (!this.get_options()) return;
 
 		const columns_to_fetch = Object.values(this.fetch_map);
 
@@ -973,8 +972,8 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 		const update_dependant_fields = (response) => {
 			if (!columns_to_fetch.length) return;
 
-			const layout_set_value = this.layout?.set_value;
-			if (!layout_set_value && (!this.frm || !this.docname)) {
+			const has_layout_setter = Boolean(this.layout?.set_value);
+			if (!has_layout_setter && (!this.frm || !this.docname)) {
 				return;
 			}
 
@@ -982,8 +981,8 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 			for (const [target_field, source_field] of Object.entries(this.fetch_map)) {
 				const field_value = has_value ? response[source_field] : "";
 
-				if (layout_set_value) {
-					layout_set_value(target_field, field_value);
+				if (has_layout_setter) {
+					this.layout.set_value(target_field, field_value);
 				} else {
 					frappe.model.set_value(
 						this.df.parent,
@@ -1001,6 +1000,12 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 			update_dependant_fields();
 			return value;
 		}
+
+		// fork: the query isn't built for an empty value, as it can throw. A filter can hold a record
+		// its dropdown leaves out, e.g. a disabled one
+		const is_filter = Boolean(this.df.is_filter);
+		const args = this.get_search_args(value, !is_filter);
+		if (is_filter) args.is_filter = 1;
 
 		// if there is a search_link call scheduled, cancel it
 		// validation will do it
@@ -1031,7 +1036,7 @@ frappe.ui.form.ControlLink = class ControlLink extends frappe.ui.form.ControlDat
 				if (!response) return;
 
 				const has_filters = !!(args.filters && Object.keys(args.filters).length);
-				if (!response.name && has_filters) {
+				if (!response.name && (has_filters || is_filter)) {
 					frappe.show_alert({
 						message: __("{0}: {1} did not match any results.", [
 							__(this.df.label || this.df.fieldname),
