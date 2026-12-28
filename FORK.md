@@ -107,7 +107,7 @@ Read this first: these differences are the most likely to surprise someone who k
 ### Changed semantics and signatures
 
 - **Mapper** (`model/mapper.py`):
-  - `get_mapped_doc(explicit_child_tables=)`, and `source_doc` may be a Document.
+  - `get_mapped_doc(explicit_child_tables=)`, and `from_docname` may be a Document, used as it is without reloading.
   - Table-map `condition` / `filter` get `(source_d, source_doc, target_doc)`; `postprocess` gets `target_parent`;
     `table_maps["postprocess"]`.
   - `map_child_doc(target_d=)` maps into an existing row; `map_docs(method_supports_list=)`.

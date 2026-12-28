@@ -98,7 +98,7 @@ def get_mapped_doc(
 	if isinstance(from_docname, Document):
 		source_doc = from_docname
 		from_docname = source_doc.name
-	if cached:
+	elif cached:
 		source_doc = frappe.get_cached_doc(from_doctype, from_docname)
 	else:
 		source_doc = frappe.get_doc(from_doctype, from_docname)
