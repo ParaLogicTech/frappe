@@ -362,6 +362,8 @@ how under **Differs from upstream**.
   `4ce5a5bf93` (#41369; only its `data-label` lines, the rest is a dropdown redesign). It also lets
   `frm.remove_custom_button` remove the button's copy from the small-screen menu. **Differs from upstream:** an
   existing item is returned as its `<a>`, like a new one, not as its label `<span>`. (`public/js/frappe/ui/page.js`)
+- The Patch workflow downloads its v13 database from docs.frappe.io, as frappeframework.com is gone, from
+  version-15-hotfix `ca4d4170af` (#50005). (`.github/workflows/patch-mariadb-tests.yml`)
 
 "(backport #…)" commits in older history are from v14 and already in upstream v15.
 
