@@ -8,6 +8,7 @@ from frappe.patches.v16_0 import (
 	fork_keep_oauth_client_secret_in_body,
 	fork_set_homepage_from_app_to_desk,
 	fork_time_format_strings,
+	fork_update_notification_fields,
 )
 from frappe.tests import IntegrationTestCase
 
@@ -100,6 +101,33 @@ class TestHomePage(IntegrationTestCase):
 	def test_other_home_pages_stay(self):
 		for home_page in ("", "login", "/apply", "about/app"):
 			self.assertEqual(self.migrated(home_page), home_page)
+
+	def test_portal_and_role_home_pages(self):
+		frappe.db.set_single_value("Portal Settings", "default_portal_home", "/app/todo")
+		frappe.db.set_value("Role", "Desk User", "home_page", "app")
+		frappe.db.set_value("Role", "Guest", "home_page", "/apply")
+		fork_set_homepage_from_app_to_desk.execute()
+		self.assertEqual(frappe.db.get_single_value("Portal Settings", "default_portal_home"), "/desk/todo")
+		self.assertEqual(frappe.db.get_value("Role", "Desk User", "home_page"), "/desk")
+		self.assertEqual(frappe.db.get_value("Role", "Guest", "home_page"), "/apply")
+
+
+class TestNotificationFields(IntegrationTestCase):
+	def make_notification(self, **values):
+		doc = frappe.new_doc("Notification")
+		doc.update(
+			{"name": frappe.generate_hash(), "subject": "New subject", "message": "New message", **values}
+		)
+		doc.db_insert()
+		return doc
+
+	def test_email_template_stays_only_on_the_email_channel(self):
+		email = self.make_notification(channel="Email", email_template="_Test Template")
+		sms = self.make_notification(channel="SMS", email_template="_Test Template")
+		fork_update_notification_fields.execute()
+		self.assertEqual(email.db_get("email_template"), "_Test Template")
+		self.assertIsNone(sms.db_get("email_template"))
+		self.assertEqual(sms.db_get("subject"), "New subject")
 
 
 class TestWelcomeWorkspace(IntegrationTestCase):

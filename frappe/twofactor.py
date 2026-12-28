@@ -312,7 +312,11 @@ def send_token_via_sms(otpsecret, token=None, phone_no=None):
 		return frappe.get_attr(send_token_hook_methods[-1])(otpsecret, token, phone_no)
 
 	try:
-		from frappe.core.doctype.sms_settings.sms_settings import clean_receiver_number, send_via_gateway
+		from frappe.core.doctype.sms_settings.sms_settings import (
+			clean_receiver_number,
+			is_sms_configured,
+			send_via_gateway,
+		)
 	except Exception:
 		return False
 
@@ -320,8 +324,7 @@ def send_token_via_sms(otpsecret, token=None, phone_no=None):
 	if not phone_no:
 		return False
 
-	ss = frappe.get_cached_doc("SMS Settings", "SMS Settings")
-	if not ss.sms_gateway_url:
+	if not is_sms_configured():
 		return False
 
 	hotp = pyotp.HOTP(otpsecret)

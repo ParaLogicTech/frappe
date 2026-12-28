@@ -231,7 +231,7 @@ exports write ` a` as `AM/PM`.
   on parameters.
 - **`send_sms`** takes a notification key, reference and party documents, a promotional flag and queueing options
   (send later, priority), via `queue_or_send_sms`. It creates a Communication per SMS and reports status per number.
-  Upstream's `send_sms` hook is called by `send_via_gateway`.
+  Upstream's `send_sms` hook is called by `send_via_gateway`, and SMS counts as set up with it, without a gateway URL.
 - Hook `update_sms_request_params`; site config `enable_automated_sms`, `mute_sms` (`frappe.are_sms_muted()`);
   Desk `sms_manager.js`. OTP SMS use the same gateway and formatter, and the log hides the OTP. A gateway that
   doesn't answer within 60 seconds counts as failed.
@@ -243,7 +243,7 @@ exports write ` a` as `AM/PM`.
 - **Notification** fields: `notification_key` (defaults to the name), `send_only_once`, `timeline_field`,
   `with_container`; jinja `recipient` on recipient rows. `email_template` alone selects the template (upstream v16),
   which also gets the notification's context (`{{ doc.field }}`; upstream: bare fields only),
-  and system notifications use the Subject and Message like upstream v16.
+  and system notifications use the Subject and Message like upstream v16. Changing the channel from Email clears it.
 - Controller hooks `validate_notification(notification_key, child_doctype, child_name, throw)` (block any channel) and
   `get_notification_attachment(notification_key)`; `has_notification()`.
 - Child-row notifications: `doc.run_method(..., context=)`; `frappe.sendmail`, Email Queue and
@@ -281,13 +281,15 @@ exports write ` a` as `AM/PM`.
 - Print view: a Sign button; Print Settings `print_as_primary_button` (PDF is the primary button otherwise) and
   Ctrl+P runs the primary button. Print Now is in the menu when PDF is primary.
   It opens with the default print format. Upstream opens with the one the user last picked.
+  Changing the format keeps the letter head on screen, unless one of the two formats has its own.
 - Print Format `css_file_path`, `signatories`; hook `print_include_css` (before upstream's page-size CSS).
 - PDF: wkhtmltopdf options as `.print-format` rules in CSS comments, `footer-spacing`, Custom page size fix. File names
   include the document title; multi-PDF downloads take `filename`; raw printing gets `args`.
 - `pypdf` 7.2.0 (upstream: 6.21.4). `utils/pdf_generator/pdf_merge.py` adds pages to the writer before merging headers
   and footers, which `pypdf` 7 requires.
 - Templates are looked up in the print format's module first. Letter heads render with jinja in boot.
-  `get_print_settings` goes through `run_method` and can show the document's fields.
+  `get_print_settings` goes through `run_method`, also for the settings a print may override, and can show the
+  document's fields.
 - **Report printing** uses upstream's report print page; a report's `orientation` and `no_letterhead` filters set its
   defaults. (`printing/page/report_print/report_print.js`)
 
@@ -433,8 +435,8 @@ exports write ` a` as `AM/PM`.
   upstream packages (same bases as upstream v16); `frappe-quill-image-resize` is dropped (see Backports).
 - Fork patches in `patches.txt`, including the `notification_type` → `notification_key` rename, plus
   `v16_0.fork_restrict_public_uploads`, `v16_0.fork_time_format_strings`,
-  `v16_0.fork_set_homepage_from_app_to_desk` and `v16_0.fork_delete_welcome_workspace`, which deletes the workspace
-  v15 leaves behind.
+  `v16_0.fork_set_homepage_from_app_to_desk`, `v16_0.fork_update_notification_fields` (leftover Email Templates, and
+  System Notification text) and `v16_0.fork_delete_welcome_workspace`, which deletes the workspace v15 leaves behind.
 - **Offsite backups**: v16 moved Google Drive, S3 and Dropbox backups to the `offsite_backups` app. The first patch,
   `v16_0.fork_check_offsite_backups`, marks the app as installed when a site has one of them enabled, so the settings
   stay and migrate creates the app's DocTypes. It stops migrate, even with `--skip-failing`, when the app isn't on the

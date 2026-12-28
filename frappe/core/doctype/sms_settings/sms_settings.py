@@ -149,7 +149,7 @@ def queue_or_send_sms(
 def process_and_send(sms_args):
 	from frappe.email.doctype.notification.notification import get_doc_for_notification_triggers
 
-	if not frappe.get_cached_value("SMS Settings", None, "sms_gateway_url"):
+	if not is_sms_configured():
 		frappe.throw(_("Please Update SMS Settings"))
 
 	sms_args = frappe._dict(sms_args)
@@ -248,6 +248,12 @@ def run_after_send_methods(
 			child_doctype=child_doctype,
 			child_name=child_name,
 		)
+
+
+def is_sms_configured() -> bool:
+	return bool(
+		frappe.get_hooks("send_sms") or frappe.get_cached_value("SMS Settings", None, "sms_gateway_url")
+	)
 
 
 def send_via_gateway(sms_args):

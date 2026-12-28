@@ -4,11 +4,16 @@
 import importlib.util
 import json
 import unittest
+from unittest.mock import patch
 
 import frappe
 from frappe.printing.layout import iter_layout_columns
 from frappe.tests import IntegrationTestCase
 from frappe.utils.print_utils import convert_uom
+
+
+def hooked_get_print_settings(doc, method=None):
+	return ["repeat_header_footer"]
 
 
 class TestPrintFormatGenerator(IntegrationTestCase):
@@ -1717,3 +1722,14 @@ class TestPrintFormatGenerator(IntegrationTestCase):
 			),
 			{"repeat_header_footer": 1},
 		)
+
+	def test_print_settings_override_from_hooks(self):
+		from frappe.www.printview import get_allowed_print_settings_override
+
+		hook = "frappe.utils.test_print_format_generator.hooked_get_print_settings"
+		hooks = {"ToDo": {"get_print_settings": [hook]}}
+		with patch.object(frappe, "get_doc_hooks", return_value=hooks):
+			self.assertEqual(
+				get_allowed_print_settings_override(self._make_todo(), {"repeat_header_footer": 1}),
+				{"repeat_header_footer": 1},
+			)

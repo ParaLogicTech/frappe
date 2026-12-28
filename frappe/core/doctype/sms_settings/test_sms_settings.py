@@ -12,6 +12,7 @@ from frappe.core.doctype.sms_settings.sms_settings import (
 	check_sms_permission,
 	clean_receiver_nos,
 	get_contact_number,
+	is_sms_configured,
 	process_and_send,
 	queue_or_send_sms,
 	send_sms,
@@ -402,6 +403,16 @@ class TestSMSSending(IntegrationTestCase):
 		self.assertEqual(
 			frappe.get_last_doc("SMS Log", {"reference_name": "_Test Hook"}).sent_to, "+971501234567"
 		)
+
+	def test_send_sms_hook_needs_no_gateway_url(self):
+		self.update_settings(sms_gateway_url="")
+		self.assertFalse(is_sms_configured())
+		hook = "frappe.core.doctype.sms_settings.test_sms_settings.hooked_send_sms"
+		hooked_sms.clear()
+		with self.patch_hooks({"send_sms": [hook]}):
+			self.assertTrue(is_sms_configured())
+			process_and_send(self.get_sms_args())
+		self.assertEqual(len(hooked_sms), 1)
 
 	def test_clean_receiver_nos(self):
 		self.assertEqual(

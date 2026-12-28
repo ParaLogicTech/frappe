@@ -1851,7 +1851,12 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 			applied_filters = {};
 			for (const [fieldname, value] of Object.entries(filters)) {
 				const docfield = this.get_filter(fieldname).df;
-				if (frappe.utils.is_empty(value) || docfield.hidden_due_to_dependency) continue;
+				if (
+					frappe.utils.is_empty(value) ||
+					docfield.hidden_due_to_dependency ||
+					docfield.print_hide
+				)
+					continue;
 
 				applied_filters[__(docfield.label, null, docfield.parent)] =
 					docfield.fieldtype === "Check"
@@ -2224,13 +2229,12 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 		return rows.map((row) => {
 			const standard_column_count = this.datatable.datamanager.getStandardColumnCount();
 			return row.slice(standard_column_count).map((cell, i) => {
-				if (cell.column.fieldtype === "Duration") {
-					cell.content = frappe.utils.get_formatted_duration(cell.content);
-				}
+				// the server formats durations. The cell itself stays as it is, since it's also on screen
+				const content = cell.content ?? "";
 				if (include_indentation && i === 0) {
-					cell.content = "   ".repeat(row.meta?.indent || 0) + (cell.content ?? "");
+					return "   ".repeat(row.meta?.indent || 0) + content;
 				}
-				return cell.content ?? "";
+				return content;
 			});
 		});
 	}
