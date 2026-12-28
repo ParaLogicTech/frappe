@@ -204,7 +204,7 @@ Read this first: these differences are the most likely to surprise someone who k
 
 - **Signed Document**, **Signed Document Signatory**, **Print Format Signatory**, **Digital Signature Settings**
   (`printing/doctype/`): signatures drawn in the print view and stamped into the PDF; optional digital signing
-  (pyhanko).
+  (pyhanko). Every signatory not marked optional has to sign.
 - Print Format `css_file_path`, `signatories`; hook `print_include_css`; Print Settings `print_as_primary_button`.
 - PDF: wkhtmltopdf options as `.print-format` rules in CSS comments, `footer-spacing`, Custom page size fix. File names
   include the document title; multi-PDF downloads take `filename`; raw printing gets `args`.

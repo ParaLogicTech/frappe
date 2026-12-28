@@ -124,6 +124,7 @@ class TestSignedDocument(FrappeTestCase):
 				"cannot be in the future",
 			),
 			([], "No signature data provided"),
+			(self.get_signature_data(signatory="Manager"), "Customer.* Signature is mandatory"),
 		):
 			with self.subTest(error=error):
 				self.assertRaisesRegex(frappe.ValidationError, error, self.sign, signature_data)
