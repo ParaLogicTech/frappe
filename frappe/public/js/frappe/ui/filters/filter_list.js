@@ -38,7 +38,10 @@ frappe.ui.FilterGroup = class {
 		if (df.fieldtype === "Check" && !cint(value)) return false;
 		// don't set like filter on link fields (gets reset)
 		if (condition === "like") return df.fieldtype != "Link";
-		if (condition === "descendants of (inclusive)") return df.fieldtype == "Link";
+		// fork: v15 saved these as "subtree of"
+		if (["descendants of (inclusive)", "subtree of"].includes(condition)) {
+			return df.fieldtype == "Link";
+		}
 		// fork: the list's Document Status box
 		if (condition === "in") return df.fieldname == "docstatus" && df.fieldtype == "Select";
 		return condition === "=";

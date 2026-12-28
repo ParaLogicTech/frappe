@@ -405,6 +405,7 @@ frappe.views.BaseList = class BaseList {
 			value: this.selected_page_count,
 			on_change: (value) => {
 				this.selected_page_count = value;
+				if (this.page_length === value) return; // fork: 0 would fetch every row
 				if (this.page_length > value) {
 					this.start = 0;
 					this.page_length = value;
@@ -778,7 +779,10 @@ class FilterArea {
 				);
 			})
 			.then(() => {
-				refresh && this.list_view.refresh();
+				if (!refresh) return;
+				// fork: a pending "load more" leaves start at the next page
+				this.list_view.start = 0;
+				this.list_view.refresh();
 			});
 	}
 
@@ -1155,12 +1159,19 @@ class FilterArea {
 		let cleared;
 		if (fieldname in fields_dict) {
 			cleared = fields_dict[fieldname].set_value("");
+			this.reset_match_type(fields_dict[fieldname]);
 		}
 
 		let filter = this.filter_list.get_filter(fieldname);
 		if (filter) filter.remove();
 		this.filter_list.apply();
 		return Promise.resolve(cleared);
+	}
+
+	// fork: a cleared "=" filter doesn't leave the box on exact match
+	reset_match_type(field) {
+		const { df } = field;
+		if (df.match_type) df.match_type = df.own_match_type || df.condition || "=";
 	}
 
 	clear(refresh = true) {
@@ -1173,6 +1184,7 @@ class FilterArea {
 		for (let key in fields_dict) {
 			const field = this.list_view.page.fields_dict[key];
 			promises.push(() => field.set_value(""));
+			this.reset_match_type(field);
 		}
 		return frappe.run_serially(promises).then(() => {
 			// last, so the filter count drops once, after the toolbar boxes are empty
@@ -1378,6 +1390,7 @@ class FilterArea {
 					frappe.get_user_settings(this.list_view.doctype, this.list_view.view_name)
 						.filter_conditions || {};
 				df.match_type = saved_conditions[df.fieldname] || df.condition || "=";
+				df.own_match_type = df.match_type;
 				this.filter_field_with_match_type(df);
 			}
 		});
@@ -1434,6 +1447,7 @@ class FilterArea {
 				if (new_type === current_type) return;
 
 				field.df.match_type = new_type;
+				field.df.own_match_type = new_type;
 				$dropdown.find("button").html(getIcon(new_type));
 
 				const saved_conditions =

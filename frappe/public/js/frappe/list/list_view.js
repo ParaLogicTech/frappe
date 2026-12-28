@@ -1913,7 +1913,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 				)}" style="${style}">${tag}</div>`;
 			}
 		};
-		user_tags = (user_tags || "").split(",");
+		user_tags = (user_tags || "").split(",").filter(Boolean); // fork: it starts with a comma
 		if (limit !== null) {
 			// if there is a limit apply it
 			user_tags = user_tags.slice(0, limit);
@@ -2217,7 +2217,7 @@ frappe.views.ListView = class ListView extends frappe.views.BaseList {
 
 	setup_keyboard_navigation() {
 		let focus_first_row = () => {
-			this.$result.find(".list-row-container:first").focus();
+			this.$result.find(".list-row-container[tabindex]:first").focus(); // fork: not the header
 		};
 		let focus_next = () => {
 			$(document.activeElement).next().focus();
