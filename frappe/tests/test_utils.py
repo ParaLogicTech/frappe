@@ -465,6 +465,12 @@ class TestMoney(IntegrationTestCase):
 					f"{words} is not the same as {expected_words}",
 				)
 
+	@IntegrationTestCase.change_settings("System Settings", {"number_format": "#,###.##"})
+	def test_money_in_words_follows_the_currency(self):
+		frappe.db.set_value("Currency", "INR", "number_format", "#,##,###.##")
+		self.assertIn("Twelve Lakh", money_in_words(1234567, "INR"))
+		self.assertIn("One Million", money_in_words(1234567, "USD"))
+
 	def test_money_in_words_without_fraction(self):
 		# VND doesn't have fractions
 		words = money_in_words("42.01", "VND")

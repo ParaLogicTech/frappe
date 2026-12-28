@@ -1632,7 +1632,10 @@ def money_in_words(
 	if not fraction_currency:
 		fraction_currency = frappe.db.get_value("Currency", main_currency, "fraction", cache=True)
 
-	number_format = get_number_format()
+	number_format = (
+		frappe.db.get_value("Currency", main_currency, "number_format", cache=True)
+		or get_number_format().string
+	)
 
 	fraction_units = frappe.db.get_value("Currency", main_currency, "fraction_units", cache=True)
 	if fraction_units:
@@ -1650,7 +1653,7 @@ def money_in_words(
 		fraction += zeros
 
 	in_million = True
-	if number_format.string == "#,##,###.##":
+	if number_format == "#,##,###.##":
 		in_million = False
 
 	def fraction_in_words() -> str:
