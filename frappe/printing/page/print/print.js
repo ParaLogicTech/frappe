@@ -404,6 +404,10 @@ frappe.ui.form.PrintView = class {
 	setup_menu() {
 		this.page.clear_menu();
 
+		// fork: browser printing stays in the menu when PDF is the primary button
+		if (!this.print_is_primary()) {
+			this.page.add_menu_item(__("Print Now"), () => this.printit());
+		}
 		this.page.add_menu_item(__("Full Page"), () => this.render_page("/printview?"));
 		this.page.add_menu_item(
 			__("Refresh"),
@@ -722,7 +726,8 @@ frappe.ui.form.PrintView = class {
 		const key = e.key.toLowerCase();
 		if (key === "p") {
 			e.preventDefault();
-			e.shiftKey ? this.render_pdf() : this.printit();
+			// fork: Ctrl+P runs the primary button
+			this.print_is_primary() === e.shiftKey ? this.render_pdf() : this.printit();
 		} else if (key === "e" && e.shiftKey) {
 			e.preventDefault();
 			this.email_doc();

@@ -208,6 +208,14 @@ exports write ` a` as `AM/PM`.
   "undefined" or "null". (`public/js/frappe/router.js`)
 - **Link dropdowns with a custom query** always ask the server. Upstream lets the browser reuse the list for up to 6
   minutes, which can show old stock quantities. (`form/controls/link.js`)
+- **Ctrl+P** prints the form or report on screen. Upstream binds it for every page, to the form set up last.
+  (`form/form.js`, `views/reports/query_report.js`)
+- **Report Builder** edits and copies the plain text of Data cells, not the escaped HTML. (`views/reports/report_view.js`)
+- **Lists**: clearing a filter puts its box back on its own match type, "subtree of" filters show in their box, a filter
+  added while more rows load starts at the first row, the arrow keys start at the first row. (`list/`,
+  `ui/filters/filter_list.js`)
+- **Report print view** has "Insert Page Breaks Between Groups", read by the reports' templates.
+  (`printing/page/report_print/report_print.js`)
 - **Deleting a document** deletes only that one, and fails if it's still linked. Upstream offers to delete all linked
   documents: here only forms that set `frm.delete_all_linked_docs` do. (`public/js/frappe/form/form.js`)
 - **Grid paste** (`form/controls/table.js`) also fills tables in dialogs, and reads dates typed in the user's order
@@ -271,7 +279,7 @@ exports write ` a` as `AM/PM`.
   (`printing/doctype/`): signatures drawn in the print view and stamped into the PDF; optional digital signing
   (pyhanko). Every signatory not marked optional has to sign.
 - Print view: a Sign button; Print Settings `print_as_primary_button` (PDF is the primary button otherwise) and
-  Ctrl+P runs the primary button.
+  Ctrl+P runs the primary button. Print Now is in the menu when PDF is primary.
 - Print Format `css_file_path`, `signatories`; hook `print_include_css` (before upstream's page-size CSS).
 - PDF: wkhtmltopdf options as `.print-format` rules in CSS comments, `footer-spacing`, Custom page size fix. File names
   include the document title; multi-PDF downloads take `filename`; raw printing gets `args`.

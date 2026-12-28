@@ -191,6 +191,16 @@ frappe.views.ReportPrintView = class ReportPrintView {
 			},
 			$page
 		);
+		// fork: read by the report's own template
+		this.page_break_groups_field = this.add_control(
+			{
+				fieldtype: "Check",
+				fieldname: "page_break_groups",
+				label: __("Insert Page Breaks Between Groups"),
+				change: () => this.refresh(),
+			},
+			$page
+		);
 		this.pick_columns_field = this.add_control(
 			{
 				fieldtype: "Check",
@@ -253,6 +263,7 @@ frappe.views.ReportPrintView = class ReportPrintView {
 		return {
 			...locals[":Print Settings"]?.["Print Settings"],
 			print_format,
+			page_break_groups: this.page_break_groups_field.get_value(),
 			// fork: a report's "orientation" filter sets the default
 			orientation: this.orientation_set_by_user
 				? this.orientation_field.get_value()

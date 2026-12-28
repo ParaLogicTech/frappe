@@ -385,4 +385,132 @@ test.describe("Fork desk helpers", () => {
 		await expect.poll(() => page.evaluate(() => window.entered?.docstatus)).toBe(1);
 		await expect(dialog).toBeHidden();
 	});
+
+	test("Ctrl+P prints the form on screen, and does nothing on a list", async ({
+		page,
+		desk,
+		admin,
+	}) => {
+		const todo = await admin.insert_doc("ToDo", { description: "ctrl p" });
+		await page.goto(`/desk/todo/${todo.name}`);
+		await page.waitForFunction(() => window.cur_frm?.doctype === "ToDo" && cur_frm.doc);
+		// another form set up later used to take over the shortcut
+		await page.evaluate(() => frappe.set_route("Form", "User", "Administrator"));
+		await page.waitForFunction(() => window.cur_frm?.doctype === "User" && cur_frm.doc);
+
+		await page.evaluate(() => frappe.set_route("List", "Note", "List"));
+		await page.waitForFunction(() => window.cur_list?.doctype === "Note" && cur_list.data);
+		await page.keyboard.press("Control+p");
+		await page.waitForTimeout(500);
+		expect(await page.evaluate(() => frappe.get_route()[0])).toBe("List");
+
+		await page.evaluate((name) => frappe.set_route("Form", "ToDo", name), todo.name);
+		await page.waitForFunction(
+			() => window.cur_frm?.doctype === "ToDo" && frappe.get_route()[0] === "Form"
+		);
+		await page.evaluate(() => document.activeElement?.blur());
+		await page.keyboard.press("Control+p");
+		await expect
+			.poll(() => page.evaluate(() => frappe.get_route()))
+			.toEqual(["print", "ToDo", todo.name]);
+		await expect(page.locator("#page-print .menu-btn-group")).toContainText("Print Now");
+	});
+
+	test("Report Builder edits and copies the plain text", async ({ page, desk, admin }) => {
+		const title = `A & B "test" ${Date.now()}`;
+		await admin.insert_doc("Note", { title });
+		await page.goto(`/desk/note/view/report?title=${encodeURIComponent(title)}`);
+		await desk.ready();
+		await expect(
+			page.locator(".dt-row-0 .dt-cell__content", { hasText: title })
+		).toBeVisible();
+		const contents = await page.evaluate(() =>
+			cur_list.datatable.datamanager.getRow(0).map((cell) => cell.content)
+		);
+		expect(contents).toContain(title);
+		const shown = await page.evaluate(() => {
+			const col = cur_list.columns.find((c) => c.field === "title");
+			const row = cur_list.build_row({ name: "x", title: "<img src=x>" });
+			return row[cur_list.columns.indexOf(col)].format("<img src=x>");
+		});
+		expect(shown).not.toContain("<img");
+	});
+
+	test("clearing a filter puts the box back on its own match type", async ({ page, desk }) => {
+		await page.goto("/desk/todo/view/list?name=some-todo");
+		await desk.ready();
+		const match_type = () =>
+			page.evaluate(
+				() => window.cur_list?.filter_area?.get_standard_field("name")?.df.match_type
+			);
+		await expect.poll(match_type).toBe("=");
+		await page.evaluate(() => cur_list.filter_area.clear(false));
+		expect(await match_type()).toBe("like");
+	});
+
+	test("small list helpers", async ({ page, desk, admin }) => {
+		await admin.insert_doc("ToDo", { description: "arrow keys" });
+		await page.goto("/desk/todo/view/list");
+		await desk.ready();
+		await page.evaluate(() => cur_list.filter_area.clear());
+		await expect(page.locator(".list-row-container[tabindex]").first()).toBeVisible();
+		const result = await page.evaluate(() => ({
+			tags: $(cur_list.get_tags_html(",one,two,three", 2)).length,
+			subtree: frappe.ui.FilterGroup.fits_box(
+				{ df: { fieldtype: "Link" } },
+				"subtree of",
+				"x"
+			),
+		}));
+		expect(result).toEqual({ tags: 2, subtree: true });
+
+		// again if a refresh redraws the rows
+		await expect(async () => {
+			await page.evaluate(() => document.activeElement?.blur());
+			await page.keyboard.press("ArrowDown");
+			await expect(page.locator(".list-row-container[tabindex]:focus")).toHaveCount(1, {
+				timeout: 500,
+			});
+		}).toPass();
+
+		// the page size equal to what's loaded used to ask for every row
+		const page_length = await page.evaluate(() => {
+			cur_list.page_length = 500;
+			cur_list.paging_button_group.opts.on_change(500);
+			return cur_list.page_length;
+		});
+		expect(page_length).toBe(500);
+	});
+
+	test("a report prints with page breaks between groups", async ({ page, desk, admin }) => {
+		const report = "Test Page Break Report";
+		await admin.insert_doc("ToDo", { description: "page break" });
+		await admin.insert_doc(
+			"Report",
+			{
+				report_name: report,
+				ref_doctype: "ToDo",
+				report_type: "Query Report",
+				is_standard: "No",
+				query: "select name, status from `tabToDo` limit 5",
+			},
+			true
+		);
+		await page.goto(`/desk/query-report/${report}`);
+		await desk.ready();
+		await page.waitForFunction(() => window.frappe?.query_report?.data?.length);
+		await page.evaluate(() => {
+			const get_print_html = frappe.query_report.get_print_html;
+			frappe.query_report.get_print_html = function (settings) {
+				window.page_breaks = settings.page_break_groups;
+				return get_print_html.apply(this, arguments);
+			};
+			document.activeElement?.blur();
+		});
+		await page.keyboard.press("Control+p");
+		const check = page.locator('#page-report-print input[data-fieldname="page_break_groups"]');
+		await expect(check).toBeVisible();
+		await check.check();
+		await expect.poll(() => page.evaluate(() => window.page_breaks)).toBe(1);
+	});
 });

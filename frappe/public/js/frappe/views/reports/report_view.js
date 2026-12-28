@@ -1398,17 +1398,23 @@ frappe.views.ReportView = class ReportView extends frappe.views.ListView {
 					};
 				}
 			} else if (col.field in d) {
-				let rendered_value = d[col.field];
-				if (col.docfield.fieldtype == "Data") {
-					rendered_value = frappe.utils.escape_html(rendered_value);
-				}
-				const value = rendered_value;
-				return {
+				const cell = {
 					name: d.name,
 					doctype: col.docfield.parent,
-					content: value,
+					content: d[col.field],
 					editable: this.is_editable(col.docfield, d),
 				};
+				if (col.docfield.fieldtype == "Data") {
+					// fork: escape only what's shown, as the editor and Ctrl+C use the content
+					cell.format = (value) =>
+						frappe.format(
+							frappe.utils.escape_html(value),
+							col.docfield,
+							{ always_show_decimals: true },
+							d
+						);
+				}
+				return cell;
 			}
 			return {
 				content: "",

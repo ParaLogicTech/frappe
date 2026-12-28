@@ -245,8 +245,9 @@ frappe.ui.form.Form = class FrappeForm {
 		frappe.ui.keys.add_shortcut({
 			shortcut: "ctrl+p",
 			action: () => this.print_doc(),
+			page: this.page, // fork: only on this form
 			description: __("Print document"),
-			condition: () => frappe.model.can_print(this.doctype, this) && !this.meta.issingle,
+			condition: () => frappe.model.can_print_doc(this),
 		});
 
 		let grid_shortcut_keys = [

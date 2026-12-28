@@ -44,12 +44,6 @@ frappe.ui.get_print_settings = function (
 			default: letter_head === "no_letterhead" ? 0 : 1,
 			hidden: letter_head === "no_letterhead" ? 1 : 0,
 		},
-		{
-			fieldtype: "Check",
-			fieldname: "page_break_groups",
-			label: __("Insert Page Breaks Between Groups"),
-			default: 0,
-		},
 	];
 
 	// Print format only applies to query/script reports.

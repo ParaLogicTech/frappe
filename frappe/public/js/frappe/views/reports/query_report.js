@@ -2296,6 +2296,7 @@ frappe.views.QueryReport = class QueryReport extends frappe.views.BaseList {
 				label: __("Print"),
 				action: () => this.open_print_view(),
 				condition: () => frappe.model.can_print(this.report_doc.ref_doctype),
+				shortcut: "Ctrl+P",
 				standard: true,
 			},
 			{
