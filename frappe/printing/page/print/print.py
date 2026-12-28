@@ -24,17 +24,12 @@ def get_print_settings_to_show(doctype: str, docname: str):
 
 	print_settings_fields = []
 	for fieldname in fields:
-		df = doc.meta.get_field(fieldname)
-		if df:
-			df.default = doc.get(fieldname)
-
-		if not df:
-			df = print_settings.meta.get_field(fieldname)
-			df.default = print_settings.get(fieldname)
-
+		source = doc if doc.meta.get_field(fieldname) else print_settings
+		df = source.meta.get_field(fieldname)
 		if not df:
 			continue
 
-		print_settings_fields.append(df)
+		# meta is cached across requests, so the default is set on a copy
+		print_settings_fields.append({**df.as_dict(), "default": source.get(fieldname)})
 
 	return print_settings_fields

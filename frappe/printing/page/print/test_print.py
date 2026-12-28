@@ -1,9 +1,25 @@
+from unittest.mock import patch
+
 import frappe
 from frappe.printing.page.print.print import get_print_settings_to_show
 from frappe.tests import IntegrationTestCase
 
 
+def print_settings_hook(doc, method=None):
+	return ["priority", "with_letterhead", "not_a_field"]
+
+
 class TestPrintPage(IntegrationTestCase):
+	def test_print_settings_leave_the_meta_alone(self):
+		todo = frappe.get_doc(doctype="ToDo", description="Test print settings", priority="High").insert()
+		hooks = {"ToDo": {"get_print_settings": [f"{__name__}.print_settings_hook"]}}
+		with patch.dict(frappe.get_doc_hooks(), hooks):
+			fields = get_print_settings_to_show("ToDo", todo.name)
+
+		self.assertEqual([df["fieldname"] for df in fields], ["priority", "with_letterhead"])
+		self.assertEqual(fields[0]["default"], "High")
+		self.assertEqual(frappe.get_meta("ToDo").get_field("priority").default, "Medium")
+
 	def test_print_settings_hide_whether_document_exists(self):
 		error_log = frappe.get_doc({"doctype": "Error Log", "error": "test print settings"}).insert(
 			ignore_permissions=True
