@@ -1,9 +1,10 @@
 import base64
+import binascii
 import datetime
 import hashlib
 import hmac
 import re
-from urllib.parse import urljoin, urlparse
+from urllib.parse import unquote_plus, urljoin, urlparse
 
 from oauthlib.common import Request
 from oauthlib.openid import RequestValidator
@@ -11,7 +12,10 @@ from oauthlib.openid import RequestValidator
 import frappe
 from frappe.integrations.doctype.oauth_client.oauth_client import OAuthClient
 from frappe.mcp import access
-from frappe.utils.data import cstr, get_system_timezone, now_datetime
+from frappe.utils.data import add_to_date, cstr, get_system_timezone, now_datetime
+
+# RFC 6749 §4.1.2 recommends a maximum authorization code lifetime of 10 minutes.
+AUTHORIZATION_CODE_EXPIRY_SECONDS = 600
 
 
 class OAuthWebRequestValidator(RequestValidator):
@@ -25,6 +29,9 @@ class OAuthWebRequestValidator(RequestValidator):
 				request.client = client.as_dict()
 				return True
 		return False
+
+	def is_pkce_required(self, client_id, request):
+		return frappe.db.get_value("OAuth Client", client_id, "token_endpoint_auth_method") == "None"
 
 	def validate_redirect_uri(self, client_id, redirect_uri, request, *args, **kwargs):
 		# Is the client allowed to use the supplied redirect_uri? i.e. has
@@ -81,6 +88,9 @@ class OAuthWebRequestValidator(RequestValidator):
 		oac.client = client_id
 		oac.user = frappe.session.user
 		oac.authorization_code = code["code"]
+		oac.expiration_time = add_to_date(
+			now_datetime(), seconds=AUTHORIZATION_CODE_EXPIRY_SECONDS, as_datetime=True
+		)
 
 		if request.nonce:
 			oac.nonce = request.nonce
@@ -93,123 +103,133 @@ class OAuthWebRequestValidator(RequestValidator):
 		frappe.db.commit()
 
 	def authenticate_client(self, request: Request, *args, **kwargs) -> bool | None:
-		"""Authenticate the client of a token request by its client_secret.
-
-		Token requests (any grant type) must send client_secret in the body. HTTP Basic client
-		credentials aren't supported: frappe reads a Basic header as API key authentication.
-		A refresh request without client_id is matched to the client of its refresh token, and still
-		needs that client's secret. Revocation has no grant type and keeps identifying the client by
-		the token alone: whoever holds a token may give it up.
-		"""
-		if not request.grant_type:
-			return self.load_client_from_request(request)
-
-		client_id, client_secret = request.client_id, request.client_secret
-		if not client_id and request.refresh_token:
-			client_id = frappe.db.get_value(
-				"OAuth Bearer Token", {"refresh_token": request.refresh_token}, "client"
-			)
-
-		if not client_id or not client_secret:
+		try:
+			basic_credentials = self.get_basic_auth_credentials(request)
+		except ValueError:
+			return False
+		if basic_credentials and (
+			request.client_secret or (request.client_id and basic_credentials[0] != request.client_id)
+		):
+			return False
+		client_name = basic_credentials[0] if basic_credentials else request.client_id
+		if not client_name:
+			token_field = "refresh_token" if request.refresh_token else "access_token"
+			token = request.refresh_token or request.token
+			if token:
+				client_name = frappe.db.get_value(
+					"OAuth Bearer Token",
+					{token_field: token},
+					"client",
+				)
+		if not client_name:
 			return False
 
-		stored_secret = frappe.db.get_value("OAuth Client", client_id, "client_secret")
-		if not stored_secret or not hmac.compare_digest(
-			client_secret.encode("utf-8"), stored_secret.encode("utf-8")
+		try:
+			client: OAuthClient = frappe.get_cached_doc("OAuth Client", client_name)
+		except frappe.DoesNotExistError:
+			frappe.clear_last_message()
+			return False
+
+		if client.token_endpoint_auth_method == "None":
+			if basic_credentials or request.client_secret:
+				return False
+			request.client_id = client.client_id
+			request.client = client.as_dict()
+			return True
+
+		if client.token_endpoint_auth_method == "Client Secret Basic":
+			if not basic_credentials or basic_credentials[0] != client.client_id:
+				return False
+			client_secret = basic_credentials[1]
+		elif client.token_endpoint_auth_method == "Client Secret Post":
+			if basic_credentials or not request.client_id or not request.client_secret:
+				return False
+			client_secret = request.client_secret
+		else:
+			return False
+
+		if not client_secret or not hmac.compare_digest(
+			client_secret.encode("utf-8"), client.client_secret.encode("utf-8")
 		):
 			return False
 
-		request.client_id = client_id
-		request.client = frappe.get_doc("OAuth Client", client_id).as_dict()
+		request.client_id = client.client_id
+		request.client = client.as_dict()
 		return True
 
-	def load_client_from_request(self, request: Request) -> bool | None:
-		"""
-		Loads the client based on request parameters and sets in oauth request.
-		Returns True on success, None on error.
-		"""
-		# Get ClientID in URL
-		if request.client_id:
-			client_name = request.client_id
-		else:
-			# Extract token, instantiate OAuth Bearer Token and use clientid from there.
-			if "refresh_token" in frappe.form_dict:
-				token_filters = {"refresh_token": frappe.form_dict["refresh_token"]}
-			elif "token" in frappe.form_dict:
-				token_filters = {"name": frappe.form_dict["token"]}
-			else:
-				token_filters = {"name": frappe.get_request_header("Authorization").split(" ")[1]}
-
-			client_name = frappe.db.get_value("OAuth Bearer Token", filters=token_filters, fieldname="client")
-
-		oc: OAuthClient = frappe.get_doc("OAuth Client", client_name)
+	@staticmethod
+	def get_basic_auth_credentials(request: Request) -> tuple[str, str] | None:
+		scheme, _, credentials = request.headers.get("Authorization", "").partition(" ")
+		if scheme.lower() != "basic":
+			return None
 		try:
-			request.client = request.client or oc.as_dict()
-		except Exception as e:
-			return generate_json_error_response(e)
-
-		return True
+			if not credentials:
+				raise ValueError
+			client_id, client_secret = base64.b64decode(credentials, validate=True).decode().split(":", 1)
+			if any(re.search(r"%(?![0-9a-fA-F]{2})", value) for value in (client_id, client_secret)):
+				raise ValueError
+			return unquote_plus(client_id, errors="strict"), unquote_plus(client_secret, errors="strict")
+		except (binascii.Error, UnicodeDecodeError, ValueError):
+			raise ValueError("Malformed Basic credentials") from None
 
 	def authenticate_client_id(self, client_id, request, *args, **kwargs):
-		cli_id = frappe.db.get_value("OAuth Client", client_id, "name")
-		if not cli_id:
-			# Don't allow public (non-authenticated) clients
+		# Unreachable while `client_authentication_required` is oauthlib's default (always True):
+		# public clients are authenticated in `authenticate_client` instead. Kept correct because
+		# the base class raises NotImplementedError.
+		try:
+			client = frappe.get_cached_doc("OAuth Client", client_id)
+		except frappe.DoesNotExistError:
+			frappe.clear_last_message()
 			return False
-		else:
-			request["client"] = frappe.get_doc("OAuth Client", cli_id)
-			return True
+
+		if not client.is_public_client():
+			return False
+		request.client = client.as_dict()
+		return True
+
+	def get_code_challenge(self, code, request):
+		return frappe.db.get_value("OAuth Authorization Code", code, "code_challenge")
+
+	def get_code_challenge_method(self, code, request):
+		method = frappe.db.get_value("OAuth Authorization Code", code, "code_challenge_method")
+		return "S256" if method == "s256" else method
 
 	def validate_code(self, client_id, code, client, request, *args, **kwargs):
 		# Validate the code belongs to the client. Add associated scopes,
 		# state and user to request.scopes and request.user.
+		# PKCE is validated by oauthlib via get_code_challenge / get_code_challenge_method.
 
-		validcodes = frappe.get_all(
+		code_details = frappe.db.get_value(
 			"OAuth Authorization Code",
-			filters={"client": client_id, "validity": "Valid"},
+			{"name": code, "client": client_id, "validity": "Valid"},
+			("scopes", "user", "expiration_time", "code_challenge"),
+			as_dict=True,
 		)
 
-		if code in [vcode["name"] for vcode in validcodes]:
-			request.scopes = frappe.db.get_value("OAuth Authorization Code", code, "scopes").split(
-				get_url_delimiter()
-			)
-			request.user = frappe.db.get_value("OAuth Authorization Code", code, "user")
-			code_challenge_method = frappe.db.get_value(
-				"OAuth Authorization Code", code, "code_challenge_method"
-			)
-			code_challenge = frappe.db.get_value("OAuth Authorization Code", code, "code_challenge")
+		if not code_details:
+			return False
 
-			if code_challenge and not request.code_verifier:
-				if frappe.db.exists("OAuth Authorization Code", code):
-					frappe.delete_doc("OAuth Authorization Code", code, ignore_permissions=True, force=True)
-					frappe.db.commit()
-				return False
+		if code_details.expiration_time and now_datetime() > code_details.expiration_time:
+			frappe.db.set_value("OAuth Authorization Code", code, "validity", "Invalid")
+			frappe.db.commit()  # nosemgrep: frappe-semgrep-rules.rules.frappe-manual-commit
+			return False
 
-			if code_challenge_method == "s256":
-				m = hashlib.sha256()
-				m.update(bytes(request.code_verifier, "utf-8"))
-				code_verifier = base64.b64encode(m.digest()).decode("utf-8")
-				code_verifier = re.sub(r"\+", "-", code_verifier)
-				code_verifier = re.sub(r"\/", "_", code_verifier)
-				code_verifier = re.sub(r"=", "", code_verifier)
-				return code_challenge == code_verifier
+		# RFC 9700 §2.1.1: oauthlib ignores code_verifier when no code_challenge was stored.
+		if request.code_verifier is not None and not code_details.code_challenge:
+			return False
 
-			elif code_challenge_method == "plain":
-				return code_challenge == request.code_verifier
-
-			return True
-
-		return False
+		request.scopes = code_details.scopes.split(get_url_delimiter())
+		request.user = code_details.user
+		return True
 
 	def confirm_redirect_uri(self, client_id, code, redirect_uri, client, *args, **kwargs):
-		saved_redirect_uri = frappe.db.get_value("OAuth Client", client_id, "default_redirect_uri")
-
-		redirect_uris = frappe.db.get_value("OAuth Client", client_id, "redirect_uris")
-
-		if redirect_uris:
-			redirect_uris = redirect_uris.split(get_url_delimiter())
-			return redirect_uri in redirect_uris
-
-		return saved_redirect_uri == redirect_uri
+		# The redirect_uri presented at the token endpoint must match the exact
+		# redirect_uri the authorization code was issued for (RFC 6749 §4.1.3),
+		# not merely be one of the client's registered redirect_uris.
+		bound_redirect_uri = frappe.db.get_value(
+			"OAuth Authorization Code", code, "redirect_uri_bound_to_authorization_code"
+		)
+		return bool(bound_redirect_uri) and bound_redirect_uri == redirect_uri
 
 	def validate_grant_type(self, client_id, grant_type, client, request, *args, **kwargs):
 		# Clients should only be allowed to use one type of grant.
@@ -241,7 +261,10 @@ class OAuthWebRequestValidator(RequestValidator):
 				if request.user
 				else frappe.db.get_value(
 					"OAuth Bearer Token",
-					{"refresh_token": request.body.get("refresh_token")},
+					{
+						"refresh_token": request.body.get("refresh_token"),
+						"client": request.client["name"],
+					},
 					"user",
 				)
 			)
@@ -295,7 +318,10 @@ class OAuthWebRequestValidator(RequestValidator):
 		# return its scopes, these will be passed on to the refreshed
 		# access token if the client did not specify a scope during the
 		# request.
-		obearer_token = frappe.get_doc("OAuth Bearer Token", {"refresh_token": refresh_token})
+		obearer_token = frappe.get_doc(
+			"OAuth Bearer Token",
+			{"refresh_token": refresh_token, "client": request.client["name"]},
+		)
 		return obearer_token.scopes
 
 	def revoke_token(self, token, token_type_hint, request, *args, **kwargs):
@@ -308,12 +334,20 @@ class OAuthWebRequestValidator(RequestValidator):
 		Method is used by:
 		- Revocation Endpoint
 		"""
-		if token_type_hint == "access_token":
-			frappe.db.set_value("OAuth Bearer Token", token, "status", "Revoked")
-		elif token_type_hint == "refresh_token":
-			frappe.db.set_value("OAuth Bearer Token", {"refresh_token": token}, "status", "Revoked")
-		else:
-			frappe.db.set_value("OAuth Bearer Token", token, "status", "Revoked")
+		token_fields = ["access_token", "refresh_token"]
+		if token_type_hint == "refresh_token":
+			token_fields.reverse()
+
+		for token_field in token_fields:
+			token_name = frappe.db.get_value(
+				"OAuth Bearer Token",
+				{token_field: token, "client": request.client["name"]},
+				"name",
+			)
+			if token_name:
+				frappe.db.set_value("OAuth Bearer Token", token_name, "status", "Revoked")
+				break
+
 		frappe.db.commit()
 
 	def validate_refresh_token(self, refresh_token, client, request, *args, **kwargs):
@@ -333,17 +367,22 @@ class OAuthWebRequestValidator(RequestValidator):
 		- Refresh Token Grant
 		"""
 
-		otoken = frappe.get_doc(
+		if not refresh_token:
+			return False
+
+		otoken = frappe.db.get_value(
 			"OAuth Bearer Token",
 			{"refresh_token": refresh_token, "status": "Active"},
+			("user", "client"),
+			as_dict=True,
 		)
 
-		if not otoken:
+		if not otoken or not client or otoken.client != client.client_id:
 			return False
-		else:
-			# Set request.user to the user associated with the refresh token
-			request.user = otoken.user
-			return True
+
+		# Set request.user to the user associated with the refresh token
+		request.user = otoken.user
+		return True
 
 	# OpenID Connect
 
@@ -557,6 +596,9 @@ def calculate_at_hash(access_token, hash_alg):
 
 def delete_oauth2_data():
 	frappe.db.delete("OAuth Authorization Code", {"validity": "Invalid"})
+	frappe.db.delete(
+		"OAuth Authorization Code", {"validity": "Valid", "expiration_time": ("<", now_datetime())}
+	)
 	frappe.db.delete("OAuth Bearer Token", {"status": "Revoked"})
 
 

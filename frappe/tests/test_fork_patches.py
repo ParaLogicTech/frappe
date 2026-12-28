@@ -4,6 +4,7 @@ import frappe
 from frappe.patches.v16_0 import (
 	fork_check_offsite_backups,
 	fork_delete_welcome_workspace,
+	fork_keep_oauth_client_secret_in_body,
 	fork_set_homepage_from_app_to_desk,
 	fork_time_format_strings,
 )
@@ -105,3 +106,28 @@ class TestWelcomeWorkspace(IntegrationTestCase):
 		fork_delete_welcome_workspace.execute()
 		self.assertFalse(frappe.db.exists("Workspace", "Welcome Workspace"))
 		fork_delete_welcome_workspace.execute()
+
+
+class TestKeepOAuthClientSecretInBody(IntegrationTestCase):
+	def test_public_clients_stay_public(self):
+		clients = {}
+		for method in ("Client Secret Basic", "None"):
+			client = frappe.get_doc(
+				doctype="OAuth Client",
+				app_name=f"_Test {method}",
+				default_redirect_uri="http://localhost",
+				redirect_uris="http://localhost",
+				scopes="all",
+				token_endpoint_auth_method=method,
+			).insert()
+			clients[method] = client.name
+
+		fork_keep_oauth_client_secret_in_body.execute()
+
+		self.assertEqual(
+			{
+				method: frappe.db.get_value("OAuth Client", name, "token_endpoint_auth_method")
+				for method, name in clients.items()
+			},
+			{"Client Secret Basic": "Client Secret Post", "None": "None"},
+		)
