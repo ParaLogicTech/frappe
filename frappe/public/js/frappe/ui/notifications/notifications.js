@@ -369,7 +369,7 @@ class NotificationsView extends BaseNotificationsView {
 		);
 	}
 
-	play_notification_sound() {
+	async play_notification_sound() {
 		// at most one sound every 10 seconds across all tabs
 		const key = "notification_sound_played_at";
 		const play = async () => {
@@ -387,8 +387,14 @@ class NotificationsView extends BaseNotificationsView {
 			if (!played) localStorage.removeItem(key);
 		};
 
-		// locks need HTTPS or localhost
-		return navigator.locks ? navigator.locks.request(key, play) : play();
+		if (navigator.locks) return navigator.locks.request(key, play);
+
+		// no locks on plain HTTP: the last tab to claim the sound plays it
+		const claim_key = "notification_sound_claimed_by";
+		const claim = frappe.utils.get_random(10);
+		localStorage.setItem(claim_key, claim);
+		await frappe.timeout(0.1);
+		if (localStorage.getItem(claim_key) === claim) return play();
 	}
 
 	setup_notification_listeners() {
