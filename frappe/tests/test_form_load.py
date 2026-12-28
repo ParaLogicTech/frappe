@@ -209,6 +209,17 @@ class TestFormLoad(IntegrationTestCase):
 
 		self.assertEqual(len(docinfo.communications), 1)
 		self.assertIn("email", docinfo.communications[0].content)
+
+		frappe.get_doc(
+			doctype="Communication",
+			communication_type="Feedback",
+			content="test feedback",
+			reference_doctype=note.doctype,
+			reference_name=note.name,
+		).insert()
+		get_docinfo(note)
+		communication_types = [c.communication_type for c in frappe.response["docinfo"].communications]
+		self.assertCountEqual(communication_types, ["Communication", "Feedback"])
 		note.delete()
 
 
