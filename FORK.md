@@ -169,7 +169,8 @@ Read this first: these differences are the most likely to surprise someone who k
 - **`send_sms`** takes a notification key, reference and party documents, a promotional flag and queueing options
   (send later, priority), via `queue_or_send_sms`. It creates a Communication per SMS and reports status per number.
 - Hook `update_sms_request_params`; site config `enable_automated_sms`, `mute_sms` (`frappe.are_sms_muted()`);
-  Desk `sms_manager.js`. OTP SMS use the same gateway and formatter, and the log hides the OTP.
+  Desk `sms_manager.js`. OTP SMS use the same gateway and formatter, and the log hides the OTP. A gateway that
+  doesn't answer within 60 seconds counts as failed.
 
 ### Notifications
 
