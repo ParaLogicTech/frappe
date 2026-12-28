@@ -548,4 +548,152 @@ test.describe("Fork desk helpers", () => {
 		await page.waitForTimeout(500);
 		expect(await picked.inputValue()).not.toBe(format);
 	});
+
+	test("changing the print format keeps the letter head picked", async ({
+		page,
+		desk,
+		admin,
+	}) => {
+		const letter_head = "Test Picked Letter Head";
+		// a site's first letter head becomes the default, so the picked one comes second
+		for (const letter_head_name of ["Test Other Letter Head", letter_head]) {
+			await admin.insert_doc(
+				"Letter Head",
+				{ letter_head_name, source: "HTML", content: letter_head_name },
+				true
+			);
+		}
+		for (const [name, format_data] of [
+			["Test Plain Format", null],
+			["Test No Letter Head Format", JSON.stringify({ letter_head: "" })],
+		]) {
+			await admin.insert_doc(
+				"Print Format",
+				{
+					name,
+					doc_type: "ToDo",
+					standard: "No",
+					custom_format: 1,
+					html: name,
+					format_data,
+				},
+				true
+			);
+		}
+		const todo = await admin.insert_doc("ToDo", { description: "letter head" });
+		await page.goto(`/desk/todo/${todo.name}`);
+		await page.waitForFunction(() => window.cur_frm?.doctype === "ToDo" && cur_frm.doc);
+		await page.evaluate(() => cur_frm.print_doc());
+		await desk.ready();
+		await expect(page.locator("#page-print .preview-beta-wrapper iframe")).toBeVisible();
+
+		const pick = (fieldname, value) =>
+			page.evaluate(
+				async ([fieldname, value]) => {
+					const field = (name) =>
+						$(`#page-print .frappe-control[data-fieldname="${name}"]`)[0].fieldobj;
+					await field(fieldname).set_value(value);
+					await frappe.timeout(1);
+					return field("letterhead").get_value() || "";
+				},
+				[fieldname, value]
+			);
+		await pick("letterhead", letter_head);
+		expect(await pick("print_format", "Test Plain Format")).toBe(letter_head);
+		expect(await pick("print_format", "Test No Letter Head Format")).toBe("");
+	});
+
+	test("a report's CSV data keeps durations in seconds, and exporting leaves the cells alone", async ({
+		page,
+	}) => {
+		const result = await page.evaluate(() => {
+			const cells = [
+				{ content: "Task", column: { fieldtype: "Data" } },
+				{ content: 3700, column: { fieldtype: "Duration" } },
+			];
+			const row = Object.assign([...cells], { meta: { rowIndex: 0, indent: 1 } });
+			const report = {
+				raw_data: {},
+				datatable: {
+					bodyRenderer: { visibleRows: [row], visibleRowIndices: [0] },
+					datamanager: { getStandardColumnCount: () => 0 },
+				},
+			};
+			const get_data = frappe.views.QueryReport.prototype.get_data_for_csv;
+			return [get_data.call(report, 1), get_data.call(report, 1)];
+		});
+		expect(result).toEqual([[["   Task", 3700]], [["   Task", 3700]]]);
+	});
+
+	test("a report PDF made on the server leaves out filters hidden in print", async ({
+		page,
+	}) => {
+		const filters = await page.evaluate(() => {
+			const values = { company: "Test Company", secret: "hidden" };
+			const report = {
+				data: [],
+				raw_data: {},
+				get_filter_values: () => ({ ...values }),
+				get_filter: (fieldname) => ({
+					df: {
+						fieldname,
+						label: fieldname,
+						fieldtype: "Data",
+						print_hide: fieldname === "secret" ? 1 : 0,
+					},
+				}),
+				get_validated_visible_indexes: () => [],
+				get_pdf_filename: () => "test",
+			};
+			const original = frappe.download_report_pdf;
+			let args;
+			frappe.download_report_pdf = (opts) => (args = opts);
+			try {
+				frappe.views.QueryReport.prototype.download_pdf_from_server.call(
+					report,
+					{ include_filters: 1 },
+					{ type: "print_format", print_format: "Test" }
+				);
+			} finally {
+				frappe.download_report_pdf = original;
+			}
+			return Object.keys(args.applied_filters);
+		});
+		expect(filters).toEqual(["company"]);
+	});
+
+	test("changing a notification's channel from Email clears its email template", async ({
+		page,
+	}) => {
+		await page.evaluate(() => frappe.new_doc("Notification", { channel: "Email" }));
+		await page.waitForFunction(
+			() => window.cur_frm?.doctype === "Notification" && cur_frm.doc.channel === "Email"
+		);
+		const template = await page.evaluate(async () => {
+			cur_frm.doc.email_template = "Test Template";
+			await cur_frm.set_value("channel", "SMS");
+			await frappe.timeout(0.5);
+			return cur_frm.doc.email_template;
+		});
+		expect(template || "").toBe("");
+	});
+
+	test("a refused request on the website runs its error handler once", async ({ page }) => {
+		await page.goto("/about");
+		await page.waitForFunction(() => window.frappe?.call);
+		const calls = await page.evaluate(async () => {
+			let calls = 0;
+			await new Promise((resolve) => {
+				frappe
+					.call({
+						method: "frappe.client.insert",
+						args: { doc: { doctype: "ToDo" } },
+						error: () => calls++,
+					})
+					.always(() => setTimeout(resolve, 300));
+			});
+			return calls;
+		});
+		expect(calls).toBe(1);
+	});
 });

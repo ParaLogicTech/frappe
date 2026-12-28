@@ -135,6 +135,8 @@ $.extend(frappe, {
 				frappe.process_response(opts, data);
 			})
 			.fail(function (xhr) {
+				// fork: the 417 handler above has already run it
+				if (xhr.status === 417 && !opts.statusCode) return;
 				opts.error && opts.error(xhr);
 			});
 	},

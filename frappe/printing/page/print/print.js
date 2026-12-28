@@ -166,7 +166,9 @@ frappe.ui.form.PrintView = class {
 				};
 			},
 			change: () => {
-				this.update_letterhead_for_print_format().then(() => this.refresh_print_format());
+				this.update_letterhead_for_print_format({ keep_current: true }).then(() =>
+					this.refresh_print_format()
+				);
 			},
 		});
 		this.print_format_selector = this.print_format_field.$input;
@@ -617,23 +619,25 @@ frappe.ui.form.PrintView = class {
 		this.preview();
 	}
 
-	async update_letterhead_for_print_format() {
+	async update_letterhead_for_print_format(opts) {
 		const format_name = this.selected_format();
-		if (!format_name || format_name === "Standard") {
-			return this.set_default_letterhead();
-		}
-		const { format_data } = this.get_print_format(format_name);
 		let letter_head = null;
-		try {
-			letter_head = format_data ? JSON.parse(format_data)?.letter_head : null;
-		} catch (_) {
-			// malformed format_data — fall through to default letterhead
+		if (format_name && format_name !== "Standard") {
+			const { format_data } = this.get_print_format(format_name);
+			try {
+				letter_head = format_data ? JSON.parse(format_data)?.letter_head : null;
+			} catch (_) {
+				// malformed format_data — fall through to default letterhead
+			}
 		}
+		// fork: a format without its own letter head keeps the one on screen, unless the previous format set it
+		const from_format = this.format_letterhead === (this.selected_letterhead() || "");
+		this.format_letterhead = letter_head;
 		if (letter_head) {
 			this.set_letterhead_value(letter_head);
 		} else if (letter_head === "") {
 			this.set_letterhead_value("");
-		} else {
+		} else if (!opts?.keep_current || from_format) {
 			return this.set_default_letterhead();
 		}
 	}

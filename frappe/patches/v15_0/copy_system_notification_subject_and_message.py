@@ -7,6 +7,9 @@ def execute():
 	# System Notification rules now take their bell text from Notification Title and Notification Message,
 	# and the form hides Subject and Message for that channel. Copy the old values over so existing rules
 	# show them when edited, instead of an empty, mandatory title.
+	if not frappe.db.has_column("Notification", "notification_title"):
+		return
+
 	notification = frappe.qb.DocType("Notification")
 	is_system_notification = notification.channel == "System Notification"
 

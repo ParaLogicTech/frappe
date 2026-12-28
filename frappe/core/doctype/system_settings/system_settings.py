@@ -147,7 +147,9 @@ class SystemSettings(Document):
 		if self.has_value_changed("enable_two_factor_auth"):
 			if self.enable_two_factor_auth:
 				if self.two_factor_method == "SMS":
-					if not frappe.db.get_single_value("SMS Settings", "sms_gateway_url"):
+					from frappe.core.doctype.sms_settings.sms_settings import is_sms_configured
+
+					if not is_sms_configured():
 						frappe.throw(
 							_(
 								"Please setup SMS before setting it as an authentication method, via SMS Settings"

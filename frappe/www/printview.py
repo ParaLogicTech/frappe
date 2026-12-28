@@ -590,7 +590,8 @@ def get_allowed_print_settings_override(doc: "Document", settings: dict | None) 
 	toggles, never flags like allow_print_for_draft that the docstatus guard reads."""
 	if not settings:
 		return {}
-	doc_settings = set(doc.get_print_settings() or []) if hasattr(doc, "get_print_settings") else set()
+	# fork: through run_method, so toggles added by hooks count too
+	doc_settings = set(doc.run_method("get_print_settings") or [])
 	page_sizes = frappe.get_meta("Print Settings").get_field("pdf_page_size").options.split("\n")
 	allowed = {}
 	for key, value in settings.items():
