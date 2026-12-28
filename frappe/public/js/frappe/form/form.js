@@ -1317,6 +1317,10 @@ frappe.ui.form.Form = class FrappeForm {
 	savetrash() {
 		const me = this;
 		this.validate_form_action("Delete");
+		// fork: linked documents are deleted only from forms that ask for it
+		if (!this.delete_all_linked_docs) {
+			return this._delete();
+		}
 		frappe
 			.call({
 				method: "frappe.desk.form.linked_with.get_linked_docs_to_delete",
@@ -2511,7 +2515,7 @@ frappe.ui.form.Form = class FrappeForm {
 				return old_doc.name === doc.name;
 			});
 
-			if (action === "add") {
+			if (action === "add" && docindex === -1) {
 				frappe.model.docinfo[doctype][docname][key].push(doc);
 			}
 			if (docindex > -1) {
