@@ -127,12 +127,12 @@ class Notification(Document):
 	def preview_message(self, preview_document: str | int):
 		try:
 			doc = frappe.get_cached_doc(self.document_type, preview_document)
-			template_content = self.get_email_template_content(doc)
+			context = get_context(doc)
+			context.update({"alert": self, "comments": get_comments_for_context(doc)})
+			template_content = self.get_email_template_content(doc, context)
 			if template_content:
 				msg = template_content["message"]
 			else:
-				context = get_context(doc)
-				context.update({"alert": self, "comments": get_comments_for_context(doc)})
 				if self.is_standard:
 					self.load_standard_properties(context)
 				msg = frappe.render_template(self.message, context, restrict_globals=True)
@@ -146,11 +146,11 @@ class Notification(Document):
 	def preview_subject(self, preview_document: str | int):
 		try:
 			doc = frappe.get_cached_doc(self.document_type, preview_document)
-			template_content = self.get_email_template_content(doc)
-			if template_content:
-				return template_content["subject"] or _("No subject")
 			context = get_context(doc)
 			context.update({"alert": self, "comments": get_comments_for_context(doc)})
+			template_content = self.get_email_template_content(doc, context)
+			if template_content:
+				return template_content["subject"] or _("No subject")
 			if self.is_standard:
 				self.load_standard_properties(context)
 			if not self.subject:
@@ -456,7 +456,7 @@ def get_context(context):
 	def send_notification_by_channel(self, doc, context):
 		"""Send notification based on the specified channel."""
 		try:
-			template_content = self.get_email_template_content(doc)
+			template_content = self.get_email_template_content(doc, context)
 
 			if self.channel == "Email":
 				self.send_an_email(doc, context, template_content)
@@ -478,16 +478,17 @@ def get_context(context):
 				reference_name=get_reference_name(doc),
 			)
 
-	def get_email_template_content(self, doc):
+	def get_email_template_content(self, doc, context=None):
 		"""Return {"subject", "message"} from `email_template`, or None.
 
-		Uses EmailTemplate's own renderer since its content expects bare `{{ field }}`, not `{{ doc.field }}`.
+		The content can use bare `{{ field }}`, as in the email composer, or the notification's context
+		(`{{ doc.field }}`).
 		"""
 		if not self.email_template:
 			return None
 
 		email_template = frappe.get_cached_doc("Email Template", self.email_template)
-		doc_dict = doc.as_dict()
+		doc_dict = frappe._dict({**(context or get_context(doc)), **doc.as_dict(), "doc": doc})
 		if email_template.use_html:
 			doc_dict = email_template.inject_email_account(doc_dict, self.sender_email)
 
@@ -510,7 +511,7 @@ def get_context(context):
 			)
 
 		if template_content is None:
-			template_content = self.get_email_template_content(doc)
+			template_content = self.get_email_template_content(doc, context)
 		if template_content:
 			subject = template_content["subject"]
 			email_content = template_content["message"]
@@ -568,7 +569,7 @@ def get_context(context):
 		from frappe.core.doctype.communication.email import _make as make_communication
 
 		if template_content is None:
-			template_content = self.get_email_template_content(doc)
+			template_content = self.get_email_template_content(doc, context)
 		if template_content:
 			subject, message = template_content["subject"], template_content["message"]
 		else:

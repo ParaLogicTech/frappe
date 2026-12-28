@@ -1187,6 +1187,34 @@ class TestNotification(IntegrationTestCase):
 		notification.delete()
 		email_template.delete()
 
+	def test_email_template_gets_the_notification_context(self):
+		from frappe.email.doctype.notification.notification import evaluate_alert
+
+		email_template = frappe.get_doc(
+			doctype="Email Template",
+			name="_Test Notification Context Template",
+			subject="ToDo {{ doc.name }}",
+			response="{{ doc.description }}, {{ priority }}, {{ extra }}",
+		).insert()
+		self.addCleanup(email_template.delete)
+
+		config = {
+			"name": "_Test Notification Context Template",
+			"document_type": "ToDo",
+			"event": "Method",
+			"method": "_test_never_called",
+			"channel": "Email",
+			"email_template": email_template.name,
+			"recipients": [{"receiver_by_document_field": "owner"}],
+		}
+		with get_test_notification(config) as notification:
+			todo = frappe.get_doc(doctype="ToDo", description="Test template", priority="High").insert()
+			evaluate_alert(todo, notification.name, notification.event, context={"extra": "Extra"})
+
+			communication = self.get_communications_for("ToDo", todo.name)[0]
+			self.assertIn("Test template, High, Extra", communication.content)
+			self.assertEqual(notification.preview_subject(todo.name), f"ToDo {todo.name}")
+
 	def test_email_template_with_no_content_is_rejected_on_save(self):
 		"""A Notification pointing at an empty Email Template should fail at save, not silently fall back."""
 		frappe.delete_doc_if_exists("Email Template", "Test Empty Email Template")
