@@ -168,6 +168,11 @@ Read this first: these differences are the most likely to surprise someone who k
   (send later, priority), via `queue_or_send_sms`. It creates a Communication per SMS and reports status per number.
 - Hook `update_sms_request_params`; site config `enable_automated_sms`, `mute_sms` (`frappe.are_sms_muted()`);
   Desk `sms_manager.js`. OTP SMS use the same gateway and formatter, and the log hides the OTP.
+- **Blocked Phone Number** (new): numbers that aren't sent SMS or WhatsApp, in any local or international form. Hook
+  `get_blocked_recipients` lets apps block recipients of a message by its reference and party documents, except Desk
+  users (`frappe/utils/blocked_recipients.py`). SMS, queued SMS and emails check both when they are created, and
+  queued SMS again before sending (status Blocked). Automated messages comment on the document instead of failing. OTP
+  SMS aren't checked.
 
 ### Notifications
 

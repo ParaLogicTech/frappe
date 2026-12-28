@@ -19,6 +19,7 @@ from frappe.model.base_document import get_controller
 from frappe.model.document import Document
 from frappe.modules.utils import export_module_json, get_doc_module
 from frappe.utils import add_to_date, cast, cint, cstr, nowdate, validate_email_address
+from frappe.utils.blocked_recipients import add_blocked_recipients_comment, get_blocked_recipients
 from frappe.utils.jinja import validate_template
 from frappe.utils.safe_exec import expression_safe_globals_with_reads
 
@@ -364,6 +365,23 @@ def get_context(context):
 		if not (recipients or cc or bcc):
 			return
 
+		timeline_doctype, timeline_name = self.get_timeline_doctype_and_name(doc)
+		blocked = get_blocked_recipients(
+			[*recipients, *cc, *bcc],
+			"Email",
+			get_reference_doctype(doc),
+			get_reference_name(doc),
+			party_doctype=timeline_doctype,
+			party=timeline_name,
+		)
+		if blocked:
+			add_blocked_recipients_comment(
+				blocked, "Email", get_reference_doctype(doc), get_reference_name(doc)
+			)
+			recipients, cc, bcc = ([r for r in d if r not in blocked] for d in (recipients, cc, bcc))
+			if not (recipients or cc or bcc):
+				return
+
 		sender = None
 		if self.sender and self.sender_email:
 			sender = formataddr((self.sender, self.sender_email))
@@ -372,8 +390,6 @@ def get_context(context):
 		# Add mail notification to communication list
 		# No need to add if it is already a communication.
 		if doc.doctype != "Communication":
-			timeline_doctype, timeline_name = self.get_timeline_doctype_and_name(doc)
-
 			communication = make_communication(
 				doctype=get_reference_doctype(doc),
 				name=get_reference_name(doc),

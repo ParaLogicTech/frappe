@@ -6,6 +6,7 @@ from frappe import _
 from frappe.core.doctype.sms_settings.sms_settings import process_and_send
 from frappe.model.document import Document
 from frappe.utils import now_datetime
+from frappe.utils.blocked_recipients import get_blocked_recipients
 
 
 class SMSQueue(Document):
@@ -35,7 +36,14 @@ class SMSQueue(Document):
 		send_after: DF.Datetime | None
 		sender: DF.Data | None
 		status: DF.Literal[
-			"Not Sent", "Sending", "Partially Sent", "Partially Errored", "Sent", "Error", "Expired"
+			"Not Sent",
+			"Sending",
+			"Partially Sent",
+			"Partially Errored",
+			"Sent",
+			"Error",
+			"Expired",
+			"Blocked",
 		]
 
 	# end: auto-generated types
@@ -88,7 +96,7 @@ def send_one(sms_queue, auto_commit=True, now=False, from_test=False):
 	sms_queue = frappe.db.sql(
 		"""
 		select name, status, message, sender, reference_doctype, reference_name, retry, party_doctype, party,
-			child_doctype, child_name, notification_key, communication
+			child_doctype, child_name, notification_key, communication, is_promotional
 		from `tabSMS Queue`
 		where name = %s
 		for update
@@ -126,8 +134,27 @@ def send_one(sms_queue, auto_commit=True, now=False, from_test=False):
 		frappe.get_doc("Communication", sms_queue.communication).set_delivery_status(commit=auto_commit)
 
 	try:
+		# they can be blocked after the SMS was queued
+		blocked = get_blocked_recipients(
+			[r.recipient for r in recipients_list if r.status == "Not Sent"],
+			"SMS",
+			sms_queue.reference_doctype,
+			sms_queue.reference_name,
+			party_doctype=sms_queue.party_doctype,
+			party=sms_queue.party,
+		)
+
 		for recipient in recipients_list:
 			if recipient.status != "Not Sent":
+				continue
+
+			if recipient.recipient in blocked:
+				recipient.status = "Blocked"
+				frappe.db.sql(
+					"""update `tabSMS Queue Recipient` set status='Blocked', modified=%s where name=%s""",
+					(now_datetime(), recipient.name),
+					auto_commit=auto_commit,
+				)
 				continue
 
 			sms_args = prepare_sms(sms_queue, recipient.recipient)
@@ -141,10 +168,16 @@ def send_one(sms_queue, auto_commit=True, now=False, from_test=False):
 			)
 
 		sms_sent_to_any_recipient = any(s.status == "Sent" for s in recipients_list)
-		sms_sent_to_all_recipients = all(s.status == "Sent" for s in recipients_list)
+		sms_sent_to_all_recipients = all(s.status in ("Sent", "Blocked") for s in recipients_list)
 
 		# if all are sent set status
-		if sms_sent_to_all_recipients:
+		if sms_sent_to_all_recipients and not sms_sent_to_any_recipient and recipients_list:
+			frappe.db.sql(
+				"""update `tabSMS Queue` set status='Blocked', modified=%s where name=%s""",
+				(now_datetime(), sms_queue.name),
+				auto_commit=auto_commit,
+			)
+		elif sms_sent_to_all_recipients:
 			frappe.db.sql(
 				"""update `tabSMS Queue` set status='Sent', modified=%s where name=%s""",
 				(now_datetime(), sms_queue.name),

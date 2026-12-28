@@ -10,6 +10,7 @@ from frappe.desk.doctype.notification_settings.notification_settings import (
 from frappe.desk.doctype.todo.todo import ToDo
 from frappe.email.doctype.email_account.email_account import EmailAccount
 from frappe.utils import escape_html, get_formatted_email, get_url, get_url_to_form, parse_addr
+from frappe.utils.blocked_recipients import get_blocked_recipients
 
 
 class CommunicationEmailMixin:
@@ -238,7 +239,9 @@ class CommunicationEmailMixin:
 			)
 		)
 
-		return list(set(all_ids) - set(final_ids))
+		blocked_ids = get_blocked_recipients(final_ids, "Email", self.reference_doctype, self.reference_name)
+
+		return list((set(all_ids) - set(final_ids)) | set(blocked_ids))
 
 	def get_assignees(self):
 		"""Get owners of the reference document."""

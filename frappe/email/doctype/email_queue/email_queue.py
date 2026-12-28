@@ -37,6 +37,7 @@ from frappe.utils import (
 	sbool,
 	split_emails,
 )
+from frappe.utils.blocked_recipients import add_blocked_recipients_comment, get_blocked_recipients
 from frappe.utils.deprecations import deprecated
 from frappe.utils.verified_command import get_signed_params
 
@@ -675,6 +676,7 @@ class QueueBuilder:
 		self._attachments = attachments
 
 		self._unsubscribed_user_emails = None
+		self._blocked_emails = []
 		self._email_account = None
 
 		self.unsubscribe_params = unsubscribe_params
@@ -809,7 +811,10 @@ class QueueBuilder:
 		else:
 			unsubscribed = None
 
-		self._unsubscribed_user_emails = unsubscribed or []
+		self._blocked_emails = get_blocked_recipients(
+			all_ids, "Email", self.reference_doctype, self.reference_name
+		)
+		self._unsubscribed_user_emails = [*(unsubscribed or []), *self._blocked_emails]
 		return self._unsubscribed_user_emails
 
 	def final_recipients(self):
@@ -897,6 +902,9 @@ class QueueBuilder:
 		Sends email incase if it is requested to send now.
 		"""
 		final_recipients = self.final_recipients()
+		add_blocked_recipients_comment(
+			self._blocked_emails, "Email", self.reference_doctype, self.reference_name
+		)
 		queue_separately = (final_recipients and self.queue_separately) or (
 			len(final_recipients) > 100 and not self.is_notification
 		)

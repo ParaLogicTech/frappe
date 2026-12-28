@@ -455,6 +455,9 @@ class Communication(Document, CommunicationEmailMixin):
 		elif status_counts.get("Sent"):
 			delivery_status = "Sent"
 
+		elif status_counts.get("Blocked"):
+			delivery_status = "Recipient Unsubscribed"
+
 		if delivery_status:
 			self.db_set("delivery_status", delivery_status)
 			self.notify_change("update")
