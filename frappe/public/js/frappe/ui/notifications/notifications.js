@@ -369,11 +369,34 @@ class NotificationsView extends BaseNotificationsView {
 		);
 	}
 
+	play_notification_sound() {
+		// at most one sound every 10 seconds across all tabs
+		const key = "notification_sound_played_at";
+		const play = async () => {
+			if (Math.abs(Date.now() - localStorage.getItem(key)) < 10000) return;
+			localStorage.setItem(key, Date.now());
+
+			// browsers can block or hold back sound in an unused tab: let another tab play it
+			const played = await Promise.race([
+				Promise.resolve(frappe.utils.play_sound("notification")).then(
+					() => true,
+					() => false
+				),
+				frappe.timeout(1),
+			]);
+			if (!played) localStorage.removeItem(key);
+		};
+
+		// locks need HTTPS or localhost
+		return navigator.locks ? navigator.locks.request(key, play) : play();
+	}
+
 	setup_notification_listeners() {
+		frappe.realtime.on("notification", () => this.play_notification_sound());
+
 		frappe.realtime.on(
 			"notification",
 			frappe.utils.debounce(() => {
-				frappe.utils.play_sound("alert");
 				this.toggle_notification_icon(false);
 				this.update_dropdown();
 			}, 500)
