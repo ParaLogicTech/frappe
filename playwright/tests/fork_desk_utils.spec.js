@@ -513,4 +513,39 @@ test.describe("Fork desk helpers", () => {
 		await check.check();
 		await expect.poll(() => page.evaluate(() => window.page_breaks)).toBe(1);
 	});
+
+	test("the print view opens with the default format, not the last one used", async ({
+		page,
+		api,
+		desk,
+		admin,
+	}) => {
+		const format = "Test Last Used Format";
+		await admin.insert_doc(
+			"Print Format",
+			{
+				name: format,
+				doc_type: "ToDo",
+				standard: "No",
+				custom_format: 1,
+				html: "last used",
+			},
+			true
+		);
+		const todo = await admin.insert_doc("ToDo", { description: "default format" });
+		// as saved by earlier versions
+		await api.call("frappe.model.utils.user_settings.save", {
+			doctype: "ToDo",
+			user_settings: JSON.stringify({ print_format: format }),
+		});
+		await page.goto(`/desk/todo/${todo.name}`);
+		await page.waitForFunction(() => window.cur_frm?.doctype === "ToDo" && cur_frm.doc);
+		await page.evaluate(() => cur_frm.print_doc());
+		await desk.ready();
+		const picked = page.locator('#page-print input[data-fieldname="print_format"]');
+		await expect(picked).toBeVisible();
+		await expect(page.locator("#page-print .preview-beta-wrapper iframe")).toBeVisible();
+		await page.waitForTimeout(500);
+		expect(await picked.inputValue()).not.toBe(format);
+	});
 });

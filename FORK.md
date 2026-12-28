@@ -280,6 +280,7 @@ exports write ` a` as `AM/PM`.
   (pyhanko). Every signatory not marked optional has to sign.
 - Print view: a Sign button; Print Settings `print_as_primary_button` (PDF is the primary button otherwise) and
   Ctrl+P runs the primary button. Print Now is in the menu when PDF is primary.
+  It opens with the default print format. Upstream opens with the one the user last picked.
 - Print Format `css_file_path`, `signatories`; hook `print_include_css` (before upstream's page-size CSS).
 - PDF: wkhtmltopdf options as `.print-format` rules in CSS comments, `footer-spacing`, Custom page size fix. File names
   include the document title; multi-PDF downloads take `filename`; raw printing gets `args`.

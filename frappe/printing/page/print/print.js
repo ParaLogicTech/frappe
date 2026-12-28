@@ -166,11 +166,6 @@ frappe.ui.form.PrintView = class {
 				};
 			},
 			change: () => {
-				frappe.model.user_settings.save(
-					this.frm.doctype,
-					"print_format",
-					this.selected_format()
-				);
 				this.update_letterhead_for_print_format().then(() => this.refresh_print_format());
 			},
 		});
@@ -1389,9 +1384,8 @@ frappe.ui.form.PrintView = class {
 		)
 			return;
 
-		const remembered = frappe.model.user_settings[this.frm.doctype]?.print_format;
-		const usable = frappe.meta.get_print_formats(this.frm.doctype).includes(remembered);
-		const default_format = (usable ? remembered : this.frm.meta.default_print_format) || "";
+		// fork: the default, not the format the user last printed with
+		const default_format = this.frm.meta.default_print_format || "";
 		const restricted = frappe.meta.get_restricted_print_formats(this.frm.doctype);
 		this.set_print_format_value(
 			restricted.includes(default_format) || default_format === "Standard"
