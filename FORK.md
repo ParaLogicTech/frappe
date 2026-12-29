@@ -63,7 +63,9 @@ Read this first: these differences are the most likely to surprise someone who k
   Settings, Blog Settings, Web Form, Website Settings, Website Slideshow: `WEBSITE_ATTACHMENT_DOCTYPES`) let
   anyone who can edit them choose too. The uploader hides the Private checkbox and "Set all
   public" in that case. Uploads start public wherever attachments may be public, including those website settings
-  and a file dropped on a form; upstream starts them private there. Upstream lets anyone choose. (`core/doctype/file/file.py`,
+  and a file dropped on a form; upstream starts them private there. Upstream lets anyone choose. A file sent with both
+  content and a URL is a new upload, and stays private if asked for as private; upstream takes its privacy from the
+  URL. (`core/doctype/file/file.py`,
   `keep_private_outside_public_attachments`; `public/js/frappe/file_uploader/file_uploader.bundle.js`)
 - **Print settings** give the same error for a missing document as for one the user can't read.
   (`printing/page/print/print.py`)
@@ -97,7 +99,6 @@ Read this first: these differences are the most likely to surprise someone who k
 | Time format (System Settings) | `12 Hour` / `24 Hour`, default `12 Hour` | format strings |
 | `link_field_results_limit`, search page length | 20 | 10 |
 | PDF margins (`utils/pdf.py`) | 8 mm | 15 mm |
-| Alert sound volume | 0.5 | 0.2 |
 | `make_property_setter(is_system_generated=)` | `False` | `True` |
 | `bootinfo.error_report_email` (`boot.py`) | falls back to ParaLogic's address | no fallback |
 | Contact / Address names | series `CONT-.#####` / `ADDR-.#####` | person or party name |
@@ -105,7 +106,7 @@ Read this first: these differences are the most likely to surprise someone who k
 ### Changed semantics and signatures
 
 - **Mapper** (`model/mapper.py`):
-  - `get_mapped_doc(explicit_child_tables=)`, and `source_doc` may be a Document.
+  - `get_mapped_doc(explicit_child_tables=)`, and `from_docname` may be a Document, used as it is without reloading.
   - Table-map `condition` / `filter` get `(source_d, source_doc, target_doc)`; `postprocess` gets `target_parent`;
     `table_maps["postprocess"]`.
   - `map_child_doc(target_d=)` maps into an existing row; `map_docs(method_supports_list=)`.
@@ -144,6 +145,14 @@ Read this first: these differences are the most likely to surprise someone who k
   check for a name already taken now looks at that saved name. Upstream checks the name as uploaded, which is never
   on disk, so a different file uploaded under the same name overwrote the earlier one in place, at the same URL.
   (`core/doctype/file/utils.py`, `generate_file_name`)
+- **Amending a document** lists the attachments that couldn't be copied from the cancelled one. Upstream only logs an
+  error. (`model/document.py`)
+- **Deleting a document with attachments** keeps the messages added earlier in the request. Upstream clears them all
+  along with the deleted document's own "not found" messages; the fork clears only those.
+  (`core/doctype/file/file.py`, `validate_protected_file`, `add_comment_in_reference_doc`)
+- **Failed background actions** (`Document.queue_action`) add an Error Log linked to the document, and the comment on
+  the document has only the error message. Upstream puts the full traceback in the comment and logs nothing.
+  (`model/document.py`, `execute_action`)
 - **Email template** (`templates/emails/standard.html`, `public/scss/email.bundle.scss`): the brand logo is 60 px
   high and isn't a link (upstream: 40 px, linked to the site URL). The email container is always full width (upstream:
   600 px with a header) with less padding, and paragraphs in it keep their normal margins (upstream: 5 px).
@@ -159,7 +168,8 @@ Read this first: these differences are the most likely to surprise someone who k
 - **`send_sms`** takes a notification key, reference and party documents, a promotional flag and queueing options
   (send later, priority), via `queue_or_send_sms`. It creates a Communication per SMS and reports status per number.
 - Hook `update_sms_request_params`; site config `enable_automated_sms`, `mute_sms` (`frappe.are_sms_muted()`);
-  Desk `sms_manager.js`. OTP SMS use the same gateway and formatter, and the log hides the OTP.
+  Desk `sms_manager.js`. OTP SMS use the same gateway and formatter, and the log hides the OTP. A gateway that
+  doesn't answer within 60 seconds counts as failed.
 
 ### Notifications
 
@@ -167,6 +177,7 @@ Read this first: these differences are the most likely to surprise someone who k
   Notification), with last scheduled/sent times. Desk: `frappe.get_notification_count(_str)`.
 - **Notification** fields: `notification_key` (defaults to the name), `use_email_template` + `email_template`,
   `send_only_once`, `timeline_field`, `with_container`; jinja `recipient` on recipient rows.
+- Desk plays a sound (`notification.wav`) when a notification arrives, at most once every 10 seconds across tabs.
 - Controller hooks `validate_notification(notification_key, child_doctype, child_name, throw)` (block any channel) and
   `get_notification_attachment(notification_key)`; `has_notification()`.
 - Child-row notifications: `doc.run_method(..., context=)`; `frappe.sendmail`, Email Queue and
@@ -193,7 +204,7 @@ Read this first: these differences are the most likely to surprise someone who k
 
 - **Signed Document**, **Signed Document Signatory**, **Print Format Signatory**, **Digital Signature Settings**
   (`printing/doctype/`): signatures drawn in the print view and stamped into the PDF; optional digital signing
-  (pyhanko).
+  (pyhanko). Every signatory not marked optional has to sign.
 - Print Format `css_file_path`, `signatories`; hook `print_include_css`; Print Settings `print_as_primary_button`.
 - PDF: wkhtmltopdf options as `.print-format` rules in CSS comments, `footer-spacing`, Custom page size fix. File names
   include the document title; multi-PDF downloads take `filename`; raw printing gets `args`.
@@ -222,8 +233,11 @@ Read this first: these differences are the most likely to surprise someone who k
 ### Reports, lists and Desk
 
 - **Grouped reports**: `group_report_data`, `flatten_grouped_report_data`, `hide_columns_if_filtered`,
-  `group_report_data_in_printable_format`; `with_total_row`, `_excludeFromTotal` rows, columns with
-  `ignore_user_permissions`.
+  `group_report_data_in_printable_format`; `with_total_row`, `_excludeFromTotal` rows.
+- **Link columns with `ignore_user_permissions`**: the report's rows aren't filtered by the user's User Permissions on
+  that column, and users who can't read its DocType can still run the report. Another column of the same DocType
+  without it is still checked. Only the report itself can set it: in saved and custom columns it's ignored.
+  (`desk/query_report.py`)
 - **Export** sends the data on screen (`report_data` / `visible_columns`) instead of re-running the report; Excel gets
   number and date formats and a frozen header. Report view cells can be edited inline.
 - **Dashboard Chart**: child-table charts (`parent_document_type`), group-by limit.
@@ -260,8 +274,8 @@ Read this first: these differences are the most likely to surprise someone who k
 - **Desk-only methods:** `@frappe.whitelist(desk_only=True)` refuses website users (logged-in users who aren't
   System Users). An app whose `hooks.py` sets `desk_only_whitelist = True` makes all its whitelisted methods
   desk-only, except those marked `allow_website=True` or `allow_guest=True`. Checked in `is_whitelisted`, so it covers
-  every request route (method calls, doc methods, dropdown queries, tree methods) but not Python calls.
-  `whitelist_for_tests` passes these options on. (`__init__.py`, `is_desk_only`)
+  every request route (method calls, doc methods, dropdown queries, tree methods, document mappers) but not Python
+  calls. `whitelist_for_tests` passes these options on. (`__init__.py`, `is_desk_only`)
 - Integration Request: `ip_address`, `url` index, empty JSON stored as NULL.
 - Role `bypass_two_factor_auth`. Role "Impersonation User" may `impersonate` (not yourself, Administrator or Guest).
 - Site config `allowed_embedding_domains` (CSP `frame-ancestors`), `default_cookie_samesite`; `get_url` honours
@@ -342,11 +356,17 @@ how under **Differs from upstream**.
   an SSL certificate (upstream v15 fails every PDF on such a site with a TypeError), from version-16 `2bdd126d25`
   (#44483), and its test from `48d0f5bfbe` as version-16 has it now (calling `_pdf_bypass_proxy_hosts`).
   (`utils/pdf.py`, `tests/test_printview.py`)
+- Methods called through dropdown queries, tree views and document mappers run only for the HTTP methods they allow, as
+  direct calls do, from develop `cd2126089d` and its version-15 backport (`056892caaa`, `bbfa681ce0`). As on develop,
+  mappers are checked with `is_whitelisted`, which upstream v15 doesn't do. (`handler.py`, `desk/search.py`,
+  `desk/treeview.py`, `model/mapper.py`)
 - Page menu items carry `data-label`, so adding a label that's already in the menu returns the existing item instead
   of adding it again (upstream v15 repeats "New <DocType>" in the list view menu on every refresh), from develop
   `4ce5a5bf93` (#41369; only its `data-label` lines, the rest is a dropdown redesign). It also lets
   `frm.remove_custom_button` remove the button's copy from the small-screen menu. **Differs from upstream:** an
   existing item is returned as its `<a>`, like a new one, not as its label `<span>`. (`public/js/frappe/ui/page.js`)
+- The Patch workflow downloads its v13 database from docs.frappe.io, as frappeframework.com is gone, from
+  version-15-hotfix `ca4d4170af` (#50005). (`.github/workflows/patch-mariadb-tests.yml`)
 
 "(backport #…)" commits in older history are from v14 and already in upstream v15.
 

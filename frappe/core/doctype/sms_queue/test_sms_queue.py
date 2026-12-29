@@ -53,7 +53,7 @@ class TestSMSQueue(FrappeTestCase):
 	@patch("frappe.are_sms_muted", return_value=False)
 	@patch("frappe.core.doctype.sms_queue.sms_queue.process_and_send")
 	def test_send_one(self, process_and_send, are_sms_muted):
-		sms_queue = self.make_sms_queue("Test send one")
+		sms_queue = self.make_sms_queue("Test send one", is_promotional=1)
 		send_one(sms_queue.name, auto_commit=False)
 
 		self.assertEqual(self.get_status(sms_queue), ("Sent", ["Sent", "Sent"]))
@@ -64,6 +64,7 @@ class TestSMSQueue(FrappeTestCase):
 		sms_args = process_and_send.call_args.args[0]
 		self.assertEqual(sms_args.sms_queue, sms_queue.name)
 		self.assertEqual(sms_args.notification_key, "_Test Key")
+		self.assertTrue(sms_args.is_promotional)
 		self.assertFalse(sms_args.success_msg)
 
 		# a sent queue isn't sent again

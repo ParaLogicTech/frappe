@@ -4,6 +4,7 @@ import json
 
 import frappe
 from frappe import _
+from frappe.handler import is_valid_http_method
 from frappe.model import child_table_fields, default_fields, table_fields
 from frappe.model.document import Document
 from frappe.utils import cint, cstr
@@ -20,8 +21,8 @@ def make_mapped_doc(
 	resolved_method_path = frappe.override_whitelisted_method(method)
 	method = frappe.get_attr(resolved_method_path)
 
-	if method not in frappe.whitelisted:
-		raise frappe.PermissionError
+	frappe.is_whitelisted(method)
+	is_valid_http_method(method)
 
 	if selected_children:
 		selected_children = json.loads(selected_children)
@@ -49,8 +50,8 @@ def map_docs(
 	E.g. args: "{ 'supplier': 'XYZ' }"'''
 	resolved_method_path = frappe.override_whitelisted_method(method)
 	method = frappe.get_attr(resolved_method_path)
-	if method not in frappe.whitelisted:
-		raise frappe.PermissionError
+	frappe.is_whitelisted(method)
+	is_valid_http_method(method)
 
 	if args:
 		frappe.flags.args = frappe._dict(json.loads(args))
@@ -97,7 +98,7 @@ def get_mapped_doc(
 	if isinstance(from_docname, Document):
 		source_doc = from_docname
 		from_docname = source_doc.name
-	if cached:
+	elif cached:
 		source_doc = frappe.get_cached_doc(from_doctype, from_docname)
 	else:
 		source_doc = frappe.get_doc(from_doctype, from_docname)

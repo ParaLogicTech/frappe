@@ -1,4 +1,4 @@
-import { test, expect } from "../support";
+import { test, expect, GUEST } from "../support";
 
 async function set_web_form_fields_without_fieldname(api, fields) {
 	const { data } = await api.get_doc("Web Form", "note");
@@ -322,5 +322,101 @@ test.describe("Web Form", () => {
 
 		await page.locator(".web-form-actions .btn-primary").click();
 		await expect(page).toHaveURL(/\/me/);
+	});
+});
+
+test.describe("Web Form Table", () => {
+	const GRID_ROUTE = "grid-slideshow";
+
+	test.use({ storageState: GUEST });
+
+	test.beforeEach(async ({ admin }) => {
+		await admin.remove_doc("Web Form", GRID_ROUTE, true);
+		await admin.insert_doc("Web Form", {
+			title: GRID_ROUTE,
+			route: GRID_ROUTE,
+			doc_type: "Website Slideshow",
+			module: "Website",
+			published: 1,
+			login_required: 0,
+			web_form_fields: [
+				{ fieldname: "slideshow_name", fieldtype: "Data", label: "Name", reqd: 1 },
+				{
+					fieldname: "slideshow_items",
+					fieldtype: "Table",
+					label: "Slides",
+					options: "Website Slideshow Item",
+				},
+			],
+		});
+	});
+
+	test("Adds rows to a new document, deletes one and saves the rest", async ({
+		page,
+		desk,
+		admin,
+	}) => {
+		const name = `Grid Delete ${Date.now()}`;
+		await page.goto(`/${GRID_ROUTE}/new`);
+		await desk.fill_field("slideshow_name", name);
+
+		const table = page.locator('.web-form [data-fieldname="slideshow_items"]');
+		for (const [i, heading] of ["One", "Two", "Three"].entries()) {
+			const input = table.locator(
+				`.grid-row[data-idx="${i + 1}"] [data-fieldname="heading"] input`
+			);
+			await table.locator(".grid-add-row").click();
+			// the new row gets focus after a delay, and typing before it lands is lost
+			await expect(input).toBeFocused();
+			await input.pressSequentially(heading);
+		}
+
+		await table.locator('.grid-row[data-idx="2"] .btn-open-row').click();
+		await table.locator(".grid-row-open .grid-delete-row").click();
+		await expect(table.locator(".grid-body .grid-row")).toHaveCount(2);
+
+		await submit_web_form(page);
+
+		const doc = await admin.call("frappe.client.get", { doctype: "Website Slideshow", name });
+		expect(doc.message.slideshow_items.map((row) => row.heading)).toEqual(["One", "Three"]);
+	});
+
+	test("Duplicates a row and inserts one above it", async ({ page, desk, admin }) => {
+		const name = `Grid Insert ${Date.now()}`;
+		await page.goto(`/${GRID_ROUTE}/new`);
+		await desk.fill_field("slideshow_name", name);
+
+		const table = page.locator('.web-form [data-fieldname="slideshow_items"]');
+		const open_row = table.locator(".grid-row-open");
+		const heading = open_row.locator('.form-in-grid [data-fieldname="heading"] input');
+		for (const [i, value] of ["One", "Two"].entries()) {
+			const input = table.locator(
+				`.grid-row[data-idx="${i + 1}"] [data-fieldname="heading"] input`
+			);
+			await table.locator(".grid-add-row").click();
+			await expect(input).toBeFocused();
+			await input.pressSequentially(value);
+		}
+
+		await table.locator('.grid-row[data-idx="1"] .btn-open-row').click();
+		await open_row.locator(".grid-duplicate-row").click();
+		await expect(open_row).toHaveAttribute("data-idx", "2");
+		await expect(heading).toHaveValue("One");
+
+		await open_row.locator(".grid-insert-row").click();
+		await expect(open_row).toHaveAttribute("data-idx", "2");
+		await expect(heading).toHaveValue("");
+		await heading.fill("New");
+		await open_row.locator(".grid-collapse-row").click();
+
+		await submit_web_form(page);
+
+		const doc = await admin.call("frappe.client.get", { doctype: "Website Slideshow", name });
+		expect(doc.message.slideshow_items.map((row) => row.heading)).toEqual([
+			"One",
+			"New",
+			"One",
+			"Two",
+		]);
 	});
 });

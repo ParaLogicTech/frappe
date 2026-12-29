@@ -184,12 +184,8 @@ export default class GridRow {
 						console.trace(e);
 					});
 			} else {
-				let data = null;
-				if (this.grid.df.get_data) {
-					data = this.grid.df.get_data();
-				} else {
-					data = this.grid.df.data;
-				}
+				// the rows the grid shows (Grid.get_data): a web form's get_data returns a new list
+				const data = this.grid.df.data || this.grid.df.get_data?.() || [];
 
 				const index = data.findIndex((d) => d.name === me.doc.name);
 

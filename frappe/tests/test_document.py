@@ -1,5 +1,6 @@
 # Copyright (c) 2022, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
+import os
 from contextlib import contextmanager
 from datetime import timedelta
 from unittest.mock import Mock, patch
@@ -9,7 +10,7 @@ from frappe.app import make_form_dict
 from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.desk.doctype.note.note import Note
 from frappe.model.base_document import BaseDocument
-from frappe.model.document import Document
+from frappe.model.document import Document, execute_action
 from frappe.model.naming import make_autoname, parse_naming_series, revert_series_if_last
 from frappe.tests.utils import FrappeTestCase, timeout
 from frappe.utils import cint, fmt_money, get_datetime, now_datetime, set_request
@@ -875,6 +876,65 @@ class TestDocumentValues(FrappeTestCase):
 		stale._original_modified = stale.modified
 		self.assertRaises(frappe.ValidationError, stale.check_if_latest)
 		stale.check_if_latest(check_docstatus_transition=False)
+
+	def test_amend_lists_attachments_not_copied(self):
+		doc = self.make_doc().insert()
+		files = []
+		for file_name in ("copied.txt", "missing.txt"):
+			files.append(
+				frappe.get_doc(
+					doctype="File",
+					file_name=file_name,
+					content=file_name,
+					attached_to_doctype=doc.doctype,
+					attached_to_name=doc.name,
+				).insert()
+			)
+		doc.submit()
+		doc.cancel()
+		os.remove(files[1].get_full_path())
+
+		amended = frappe.copy_doc(doc)
+		amended.docstatus = 0
+		amended.amended_from = doc.name
+		frappe.clear_messages()
+		amended.insert()
+
+		self.assertEqual(
+			frappe.get_all(
+				"File",
+				{"attached_to_doctype": amended.doctype, "attached_to_name": amended.name},
+				pluck="file_name",
+			),
+			[files[0].file_name],
+		)
+		messages = frappe.get_message_log()
+		self.assertEqual(len(messages), 1)
+		self.assertEqual(messages[0].get("indicator"), "orange")
+		self.assertIn(files[1].file_name, messages[0].get("message"))
+		self.assertNotIn(files[0].file_name, messages[0].get("message"))
+
+	def test_failed_background_action(self):
+		def fail(error):
+			todo = frappe.get_doc(doctype="ToDo", description="Test").insert()
+			# execute_action rolls back
+			with (
+				patch.object(frappe.db, "rollback"),
+				patch.object(type(todo), "_test_action", side_effect=error, create=True),
+			):
+				execute_action("ToDo", todo.name, "_test_action")
+
+			reference = {"reference_doctype": "ToDo", "reference_name": todo.name}
+			comment = frappe.get_last_doc("Comment", {**reference, "comment_type": "Comment"}).content
+			self.assertNotIn("Traceback", comment)
+			self.assertIn("Traceback", frappe.get_last_doc("Error Log", reference).error)
+			return comment
+
+		comment = fail(frappe.ValidationError("Not enough <b>stock</b>"))
+		self.assertIn("Not enough <b>stock</b>", comment)
+		self.assertNotIn("ValidationError", comment)
+
+		self.assertIn("KeyError: ", fail(KeyError("item_code")))
 
 	def test_has_method(self):
 		self.assertTrue(Document.has_method("ToDo", "validate"))

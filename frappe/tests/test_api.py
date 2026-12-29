@@ -803,6 +803,21 @@ def desk_only_query(
 	return []
 
 
+@whitelist_for_tests(desk_only=True)
+def desk_only_mapper(source_name: str, target_doc: dict | str | None = None):
+	return {"source": source_name}
+
+
+@whitelist_for_tests
+def plain_mapper(source_name: str, target_doc: dict | str | None = None):
+	return {"source": source_name}
+
+
+@whitelist_for_tests(allow_website=True)
+def website_mapper(source_name: str, target_doc: dict | str | None = None):
+	return {"source": source_name}
+
+
 class TestDeskOnlyWhitelist(FrappeAPITestCase):
 	user = "api.websiteuser@example.com"
 
@@ -876,6 +891,25 @@ class TestDeskOnlyWhitelist(FrappeAPITestCase):
 		frappe.set_user("Administrator")
 		search_widget("ToDo", "x", query="frappe.tests.test_api.desk_only_query")
 		self.assertEqual(desk_only_query_calls, ["x"])
+
+	def test_desk_only_mapper(self):
+		from frappe.model.mapper import make_mapped_doc, map_docs
+
+		def make(mapper):
+			return make_mapped_doc(f"frappe.tests.test_api.{mapper}", "x")
+
+		def map_all(mapper):
+			return map_docs(f"frappe.tests.test_api.{mapper}", '["x"]', {})
+
+		for call in (make, map_all):
+			with self.subTest(call=call.__name__), patch.dict(frappe._desk_only_apps, {"frappe": True}):
+				frappe.set_user(self.user)
+				self.assertRaises(frappe.PermissionError, call, "desk_only_mapper")
+				self.assertRaises(frappe.PermissionError, call, "plain_mapper")
+				self.assertEqual(call("website_mapper"), {"source": "x"})
+
+				frappe.set_user("Administrator")
+				self.assertEqual(call("desk_only_mapper"), {"source": "x"})
 
 	def test_desk_only_request(self):
 		path = "/api/method/frappe.tests.test_api.desk_only_method"

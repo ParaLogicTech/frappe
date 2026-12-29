@@ -88,7 +88,7 @@ def send_one(sms_queue, auto_commit=True, now=False, from_test=False):
 	sms_queue = frappe.db.sql(
 		"""
 		select name, status, message, sender, reference_doctype, reference_name, retry, party_doctype, party,
-			child_doctype, child_name, notification_key, communication
+			child_doctype, child_name, notification_key, communication, is_promotional
 		from `tabSMS Queue`
 		where name = %s
 		for update

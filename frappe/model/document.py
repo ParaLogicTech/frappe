@@ -577,6 +577,8 @@ class Document(_DocumentBase):
 		"""Copy attachments from `amended_from`"""
 		from frappe.desk.form.load import get_attachments
 
+		failed_files = []
+
 		# loop through attachments
 		for attach_item in get_attachments(self.doctype, self.amended_from):
 			# save attachments to new doc
@@ -593,10 +595,23 @@ class Document(_DocumentBase):
 			)
 			_file.flags.is_amended = True
 
+			messages = frappe.get_message_log()
 			try:
 				_file.save()
 			except Exception:
 				self.log_error("Error Attaching File")
+				# one message below instead of each file's error
+				frappe.local.message_log = messages
+				failed_files.append(frappe.utils.escape_html(attach_item.file_name or attach_item.file_url))
+
+		if failed_files:
+			frappe.msgprint(
+				_("These attachments could not be copied from {0}:").format(frappe.bold(self.amended_from))
+				+ "<br>"
+				+ "<br>".join(failed_files),
+				title=_("Attachments Not Copied"),
+				indicator="orange",
+			)
 
 	def update_children(self):
 		"""update child tables"""
@@ -3202,11 +3217,14 @@ def execute_action(__doctype, __name, __action, **kwargs):
 	doc.unlock()
 	try:
 		getattr(doc, __action)(**kwargs)
-	except Exception:
+	except Exception as e:
 		frappe.db.rollback()
+		doc.log_error(title=f"{__doctype}: {__action} failed")
 
-		# add a comment (?)
-		msg = "<pre><code>" + frappe.get_traceback() + "</pre></code>"
+		if isinstance(e, frappe.ValidationError) and str(e):
+			msg = str(e)
+		else:
+			msg = frappe.utils.escape_html(f"{type(e).__name__}: {e}")
 		doc.add_comment("Comment", _("Action Failed") + "<br><br>" + msg)
 	doc.notify_update()
 

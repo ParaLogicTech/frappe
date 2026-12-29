@@ -3,7 +3,7 @@
 from functools import partial
 
 import frappe
-from frappe.contacts.doctype.address.address import address_query, get_address_display
+from frappe.contacts.doctype.address.address import address_query, get_address_display, get_default_address
 from frappe.permissions import add_permission, update_permission_property
 from frappe.tests.utils import FrappeTestCase
 
@@ -89,3 +89,27 @@ class TestAddress(FrappeTestCase):
 		with self.set_user(user.name):
 			results = address_query("Address", address.name, "name", 0, 10, filters)
 		self.assertEqual(results[0][0], address.name)
+
+	def test_default_address_is_not_a_disabled_one(self):
+		todo = frappe.get_doc({"doctype": "ToDo", "description": "_Test default address"}).insert()
+
+		def make_address(**kwargs):
+			return frappe.get_doc(
+				{
+					"doctype": "Address",
+					"address_title": "_Test Default Address",
+					"address_type": "Billing",
+					"address_line1": "Line 1",
+					"city": "City",
+					"country": "India",
+					"links": [{"link_doctype": "ToDo", "link_name": todo.name}],
+					**kwargs,
+				}
+			).insert()
+
+		disabled = make_address(is_primary_address=1)
+		disabled.db_set("disabled", 1)
+		self.assertIsNone(get_default_address("ToDo", todo.name))
+
+		enabled = make_address()
+		self.assertEqual(get_default_address("ToDo", todo.name), enabled.name)
