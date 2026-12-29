@@ -120,7 +120,6 @@ Read this first: these differences are the most likely to surprise someone who k
 | "Only allow System Managers to upload public files" | on | off |
 | `link_field_results_limit`, search page length | 20 | 10 |
 | PDF margins (`utils/pdf.py`) | 8 mm | 15 mm |
-| Alert sound volume | 0.5 | 0.2 |
 | `make_property_setter(is_system_generated=)` | `False` | `True` |
 | `bootinfo.error_report_email` (`boot.py`) | falls back to ParaLogic's address | no fallback |
 | Contact / Address names | series `CONT-.#####` / `ADDR-.#####` | person or party name |
@@ -245,6 +244,7 @@ exports write ` a` as `AM/PM`.
   which also gets the notification's context (`{{ doc.field }}`; upstream: bare fields only),
   and system notifications use the Subject and Message like upstream v16. Saving clears it on other channels than
   Email, where upstream refuses to save.
+- Desk plays a sound (`notification.wav`) when a notification arrives, at most once every 10 seconds across tabs.
 - Controller hooks `validate_notification(notification_key, child_doctype, child_name, throw)` (block any channel) and
   `get_notification_attachment(notification_key)`; `has_notification()`.
 - Child-row notifications: `doc.run_method(..., context=)`; `frappe.sendmail`, Email Queue and
@@ -423,11 +423,9 @@ exports write ` a` as `AM/PM`.
 
 ### Packaging and patches
 
-- Version `<upstream>+pl.<n>`; releases via the Prepare Release workflow, which opens a release PR when there are
-  unreleased changes, and Publish Release, which publishes the release once that PR is merged. Tags are
-  `v16.*+pl.*`. GitHub runs schedules only from the default branch, so until that branch's workflow covers
-  version-16, run `gh workflow run prepare-release.yml --ref version-16`. Upstream's release and asset workflows and
-  `.releaserc` are deleted.
+- Version `<upstream>+pl.<n>`; releases via the Prepare Release workflow, run by hand, which opens a release PR
+  when there are unreleased changes, and Publish Release, which publishes the release once that PR is merged. Tags are
+  `v16.*+pl.*`. Upstream's release and asset workflows and `.releaserc` are deleted.
 - Update check: `pyproject.toml`'s Repository and Bug Reports point at ParaLogicTech/frappe, so the weekly "New
   updates are available" popup offers the fork's releases. A newer `+pl.<n>` of the same upstream version counts as a
   patch update, and the latest release is picked by it too (`get_fork_release` in `utils/change_log.py`), since

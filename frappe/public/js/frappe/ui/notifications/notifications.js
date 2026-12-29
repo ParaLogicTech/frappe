@@ -472,15 +472,52 @@ class NotificationsView extends BaseNotificationsView {
 		);
 	}
 
+	async play_notification_sound() {
+		// at most one sound every 10 seconds across all tabs
+		const key = "notification_sound_played_at";
+		const recently_played = () => Math.abs(Date.now() - localStorage.getItem(key)) < 10000;
+		const play = async () => {
+			if (recently_played()) return;
+			localStorage.setItem(key, Date.now());
+
+			// browsers can block or hold back sound in an unused tab: let another tab play it
+			const played = await Promise.race([
+				Promise.resolve(frappe.utils.play_sound("notification")).then(
+					() => true,
+					() => false
+				),
+				frappe.timeout(1),
+			]);
+			if (!played) localStorage.removeItem(key);
+		};
+
+		try {
+			if (navigator.locks) return await navigator.locks.request(key, play);
+
+			// no locks on plain HTTP: the last tab to claim the sound plays it
+			const claim_key = "notification_sound_claimed_by";
+			while (!recently_played()) {
+				const claim = frappe.utils.get_random(10);
+				localStorage.setItem(claim_key, claim);
+				await frappe.timeout(0.1);
+				if (localStorage.getItem(claim_key) === claim) return await play();
+
+				// claim again if that tab couldn't play it
+				await frappe.timeout(3);
+			}
+		} catch {
+			// localStorage is full or unavailable
+			frappe.utils.play_sound("notification");
+		}
+	}
+
 	setup_notification_listeners() {
-		const play_sound_and_refresh = frappe.utils.debounce(() => {
-			frappe.utils.play_sound("alert");
-			this.update_dropdown();
-		}, 500);
+		const refresh = frappe.utils.debounce(() => this.update_dropdown(), 500);
 		frappe.realtime.on("notification", () => {
 			this.settings.seen = 0;
 			this.update_count_badge(this.unread_count + 1);
-			play_sound_and_refresh();
+			this.play_notification_sound();
+			refresh();
 		});
 
 		frappe.realtime.on("indicator_hide", () => {
