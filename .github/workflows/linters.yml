@@ -82,4 +82,4 @@ jobs:
         run: |
           pip install pip-audit
           cd ${GITHUB_WORKSPACE}
-          pip-audit --desc on --ignore-vuln GHSA-4xqq-73wg-5mjp --ignore-vuln PYSEC-2023-312 --ignore-vuln CVE-2025-26240 --ignore-vuln CVE-2026-137940 --ignore-vuln GHSA-g75f-g53v-794x .
+          pip-audit --desc on --ignore-vuln CVE-2025-26240 --ignore-vuln CVE-2026-137940 --ignore-vuln GHSA-g75f-g53v-794x .
