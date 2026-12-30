@@ -259,6 +259,9 @@ Read this first: these differences are the most likely to surprise someone who k
 
 ### Website
 
+- **Shared Desk links** preview with the page they point to, the app name and the app logo (upstream: "Login"). The
+  text comes only from the link itself, never from the document. A Website Route Meta for `login` overrides it.
+  (`www/login.py`, `get_link_preview_tags`)
 - **Contact Us**: query options table (Contact Query Option), map iframe/URL, confirmation email template, extra
   fields (escaped) in the forwarded email, `send_message` POST only, `process_contact_message`; settings reach every
   page via `update_website_context`.

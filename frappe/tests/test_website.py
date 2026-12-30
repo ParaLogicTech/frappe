@@ -146,6 +146,37 @@ class TestWebsite(FrappeTestCase):
 		self.assertTrue("// login.js" in html)
 		self.assertTrue("<!-- login.html -->" in html)
 
+	def test_desk_link_preview(self):
+		from frappe.www.login import get_desk_page_title, get_link_preview_tags
+
+		for path, title in {
+			"/app/sales-invoice/SINV-0001": "Sales Invoice SINV-0001",
+			"/app/sales-invoice/SINV/2024/01": "Sales Invoice SINV/2024/01",
+			"/app/sales-invoice/new-sales-invoice-abcdef": "New Sales Invoice",
+			"/app/sales-invoice": "Sales Invoice",
+			"/app/sales-invoice/view/report": "Sales Invoice",
+			"/app/query-report/General Ledger": "General Ledger",
+			"/app/print/Sales Invoice/SINV-0001": "Sales Invoice SINV-0001",
+			"/app/private/my-page": "My Page",
+			"/app": None,
+			"/me": None,
+			"": None,
+		}.items():
+			self.assertEqual(get_desk_page_title(path), title, path)
+
+		self.assertEqual(
+			get_link_preview_tags(None, "Test App", "/files/my logo.png")["image"], "/files/my%20logo.png"
+		)
+		self.assertNotIn("image", get_link_preview_tags(None, "Test App", "/files/logo.svg?v=1"))
+
+		frappe.set_user("Guest")
+		self.addCleanup(frappe.set_user, "Administrator")
+		set_request(method="GET", path="/login", query_string={"redirect-to": '/app/todo/"><script>x'})
+		html = frappe.safe_decode(get_response().get_data())
+		self.assertIn('property="og:title" content="Todo', html)
+		self.assertNotIn("<script>x", html)
+		self.assertIn("<title>Login</title>", html)
+
 	def test_app(self):
 		frappe.set_user("Administrator")
 		set_request(method="GET", path="/app")

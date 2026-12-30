@@ -12,7 +12,7 @@ from frappe.auth import LoginManager
 from frappe.core.doctype.navbar_settings.navbar_settings import get_app_logo
 from frappe.rate_limiter import rate_limit
 from frappe.utils import cint, get_request_host, get_url
-from frappe.utils.data import escape_html
+from frappe.utils.data import escape_html, quoted
 from frappe.utils.html_utils import get_icon_html
 from frappe.utils.jinja import guess_is_path
 from frappe.utils.oauth import get_oauth2_authorize_url, get_oauth_keys, redirect_post_login
@@ -52,6 +52,8 @@ def get_context(context):
 	context["app_name"] = (
 		frappe.get_website_settings("app_name") or frappe.get_system_settings("app_name") or _("Frappe")
 	)
+
+	context["metatags"] = get_link_preview_tags(redirect_to, context["app_name"], context["logo"])
 
 	signup_form_template = frappe.get_hooks("signup_form_template")
 	if signup_form_template and len(signup_form_template):
@@ -119,6 +121,50 @@ def get_context(context):
 	)
 
 	return context
+
+
+def get_link_preview_tags(redirect_to: str | None, app_name: str, logo: str | None) -> dict:
+	"""Describe the Desk page a shared link points to, using only the link's own text."""
+	page_title = get_desk_page_title(urlparse(redirect_to or "").path)
+
+	tags = {
+		"title": page_title or app_name,
+		"description": (
+			_("Log in to {0} to view this page").format(app_name)
+			if page_title
+			else _("Login to {0}").format(app_name)
+		),
+	}
+
+	# link previews don't support SVG
+	if logo and not urlparse(logo).path.lower().endswith(".svg"):
+		tags["image"] = quoted(logo)
+
+	return tags
+
+
+def get_desk_page_title(path: str) -> str | None:
+	app, *route = path.strip("/").split("/")
+	if app != "app" or not route:
+		return None
+
+	view = route[0].lower()
+	if len(route) > 1:
+		if view in ("query-report", "dashboard-view"):
+			return route[1]
+		if view in ("private", "list", "tree"):
+			return frappe.unscrub(route[1])
+		if view in ("form", "print"):
+			route = route[1:]
+
+	doctype, *name = route
+	title = frappe.unscrub(doctype)
+	if not name or name[0] == "view":
+		return title
+	if name[0].startswith(f"new-{doctype.lower().replace(' ', '-')}"):
+		return _("New {0}").format(title)
+
+	return f"{title} {'/'.join(name)}"
 
 
 @frappe.whitelist(allow_guest=True)
