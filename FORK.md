@@ -294,8 +294,8 @@ Read this first: these differences are the most likely to surprise someone who k
 
 ### Packaging and patches
 
-- Version `<upstream>+pl.<n>`; releases via the Prepare Release workflow, which opens a release PR daily when
-  there are unreleased changes, and Publish Release, which publishes the release once that PR is merged. Upstream's
+- Version `<upstream>+pl.<n>`; releases via the Prepare Release workflow, run by hand, which opens a release PR
+  when there are unreleased changes, and Publish Release, which publishes the release once that PR is merged. Upstream's
   release workflows and `.releaserc` are deleted.
 - Update check: `pyproject.toml`'s Repository and Bug Reports point at ParaLogicTech/frappe, so the weekly "New
   updates are available" popup offers the fork's releases. A newer `+pl.<n>` of the same upstream version counts as a

@@ -1,14 +1,11 @@
-# Fork releases are versioned <upstream version>+pl.<n>. Daily, when version-15 has commits since the last fork
-# release and no release PR is open, this opens a PR that bumps __version__ to the next one; merging it publishes
-# the GitHub release (publish-release.yml).
+# Fork releases are versioned <upstream version>+pl.<n>. Run by hand. When version-15 has commits since the last
+# fork release and no release PR is open, this opens a PR that bumps __version__ to the next one; merging it
+# publishes the GitHub release (publish-release.yml).
 # After merging an upstream release, resolve the __version__ conflict to upstream's plain version, so the next
 # release becomes <new upstream version>+pl.1.
 name: Prepare Release
 
 on:
-  schedule:
-    # 03:00 UTC daily
-    - cron: "0 3 * * *"
   workflow_dispatch:
 
 permissions:
