@@ -78,7 +78,8 @@ jobs:
       - name: Install and run pip-audit
         # CVE-2025-26240: no fix available upstream, but vulnerable `_find_options_in_meta` is monkey-patched in frappe (b828efe)
         # CVE-2026-137940: Pillow ImageMath divide/modulo, no fixed release yet; frappe doesn't use ImageMath
+        # GHSA-g75f-g53v-794x: bleach.linkify(parse_email=True), bleach is unmaintained; frappe doesn't use linkify, v16 uses nh3
         run: |
           pip install pip-audit
           cd ${GITHUB_WORKSPACE}
-          pip-audit --desc on --ignore-vuln GHSA-4xqq-73wg-5mjp --ignore-vuln PYSEC-2023-312 --ignore-vuln CVE-2025-26240 --ignore-vuln CVE-2026-137940 .
+          pip-audit --desc on --ignore-vuln GHSA-4xqq-73wg-5mjp --ignore-vuln PYSEC-2023-312 --ignore-vuln CVE-2025-26240 --ignore-vuln CVE-2026-137940 --ignore-vuln GHSA-g75f-g53v-794x .
