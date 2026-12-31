@@ -296,7 +296,7 @@ Read this first: these differences are the most likely to surprise someone who k
 
 - Version `<upstream>+pl.<n>`; releases via the Prepare Release workflow, run by hand, which opens a release PR
   when there are unreleased changes, and Publish Release, which publishes the release once that PR is merged. Upstream's
-  release workflows and `.releaserc` are deleted.
+  release workflows are deleted.
 - Update check: `pyproject.toml`'s Repository and Bug Reports point at ParaLogicTech/frappe, so the weekly "New
   updates are available" popup offers the fork's releases. A newer `+pl.<n>` of the same upstream version counts as a
   patch update, and the latest release is picked by it too (`get_fork_release` in `utils/change_log.py`), since
@@ -341,11 +341,6 @@ how under **Differs from upstream**.
   `aff1ce224c` (its `handler.py` line only; the rest of that commit is about masked fields). **Differs from
   upstream:** strips a copy (`copy_with_fieldlevel_read_permissions`, as `frappe.client` does), so webhooks queued on
   the document during the method keep its values. (`handler.py`)
-- Version data sent with a form (`docinfo.versions`) leaves out changes to fields the user can't read at their
-  permlevel, keeping `name` and `docstatus`, from develop `eb3c578130`, `d1cffa010a`, `ca313e2e7a`, `1ffb02a84f`,
-  `dfc604807e`, `3a038dbac0` and `82e99a101e`. **Differs from upstream:** without develop's `mask_version_data` (a
-  separate feature), data written with `json.dumps` (v15 has no `orjson_dumps`), and tests on `FrappeTestCase`
-  using user emails as names. (`desk/form/load.py`, `core/doctype/version/version.py`, `tests/test_form_load.py`)
 - Webhook tests mock the request their sample webhook sends instead of sleeping through its retries, from develop
   `e137e36180`. **Differs from upstream:** imports `timeout` from `frappe.tests.utils`, its v15 location.
   (`integrations/doctype/webhook/test_webhook.py`)
@@ -355,21 +350,13 @@ how under **Differs from upstream**.
   permission on User, which v15 doesn't have. (`email/doctype/auto_email_report/auto_email_report.py`)
 - Monthly goal results aggregate the goal field's column instead of its name as a string, which summed to 0 on
   MariaDB (the Company dashboard's sales graph in ERPNext), from develop `181f1e079d`. (`utils/goal.py`)
-- PDFs read `domains` site config entries stored as dicts, which `bench setup add-domain` writes for a domain with
-  an SSL certificate (upstream v15 fails every PDF on such a site with a TypeError), from version-16 `2bdd126d25`
-  (#44483), and its test from `48d0f5bfbe` as version-16 has it now (calling `_pdf_bypass_proxy_hosts`).
-  (`utils/pdf.py`, `tests/test_printview.py`)
-- Methods called through dropdown queries, tree views and document mappers run only for the HTTP methods they allow, as
-  direct calls do, from develop `cd2126089d` and its version-15 backport (`056892caaa`, `bbfa681ce0`). As on develop,
-  mappers are checked with `is_whitelisted`, which upstream v15 doesn't do. (`handler.py`, `desk/search.py`,
-  `desk/treeview.py`, `model/mapper.py`)
+- Document mappers check the method they run with `is_whitelisted`, as on develop, from `cd2126089d`. Upstream v15 only
+  checks that the method is whitelisted, so rules such as `desk_only` wouldn't apply. (`model/mapper.py`)
 - Page menu items carry `data-label`, so adding a label that's already in the menu returns the existing item instead
   of adding it again (upstream v15 repeats "New <DocType>" in the list view menu on every refresh), from develop
   `4ce5a5bf93` (#41369; only its `data-label` lines, the rest is a dropdown redesign). It also lets
   `frm.remove_custom_button` remove the button's copy from the small-screen menu. **Differs from upstream:** an
   existing item is returned as its `<a>`, like a new one, not as its label `<span>`. (`public/js/frappe/ui/page.js`)
-- The Patch workflow downloads its v13 database from docs.frappe.io, as frappeframework.com is gone, from
-  version-15-hotfix `ca4d4170af` (#50005). (`.github/workflows/patch-mariadb-tests.yml`)
 
 "(backport #…)" commits in older history are from v14 and already in upstream v15.
 
