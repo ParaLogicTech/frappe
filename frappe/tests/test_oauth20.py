@@ -348,6 +348,7 @@ class TestOAuth20(FrappeRequestTestCase):
 						"code": query["code"][0],
 						"redirect_uri": self.redirect_uri,
 						"client_id": self.client_id,
+						"client_secret": self.client_secret,
 						"scope": self.scope,
 						"code_verifier": verifier,
 					},
