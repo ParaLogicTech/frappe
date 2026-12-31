@@ -135,7 +135,10 @@ def is_docs(file):
 def _selftest():
 	assert is_docs("frappe/locale/main.pot"), "translation template alone must skip tests"
 	assert not is_docs("frappe/locale/de.po"), "translations change output, must run tests"
-	bump = {"filename": "frappe/__init__.py", "patch": '@@ -55 +55 @@\n-__version__ = "16.67.0"\n+__version__ = "16.67.1"'}
+	bump = {
+		"filename": "frappe/__init__.py",
+		"patch": '@@ -55 +55 @@\n-__version__ = "16.67.0"\n+__version__ = "16.67.1"',
+	}
 	assert is_version_bump(bump), "a version bump alone runs nothing"
 	assert not is_version_bump({**bump, "patch": bump["patch"] + "\n+import os"}), "other edits run tests"
 	assert not queue_runs("ui", ["frappe/model/document.py"]), "python alone skips the UI suite"
