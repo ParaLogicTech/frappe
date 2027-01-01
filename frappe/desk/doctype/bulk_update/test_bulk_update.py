@@ -2,10 +2,19 @@
 # See LICENSE
 
 import time
+from unittest.mock import patch
+
+from rq.timeouts import JobTimeoutException
+from rq.utils import utcnow
 
 import frappe
 from frappe.core.doctype.doctype.test_doctype import new_doctype
-from frappe.desk.doctype.bulk_update.bulk_update import submit_cancel_or_update_docs
+from frappe.desk.doctype.bulk_update.bulk_update import (
+	_bulk_action,
+	_bulk_action_in_background,
+	submit_cancel_or_update_docs,
+)
+from frappe.model.document import Document
 from frappe.tests.utils import FrappeTestCase, timeout
 
 
@@ -46,6 +55,28 @@ class TestBulkUpdate(FrappeTestCase):
 		submitted = frappe.get_all(self.doctype, {"docstatus": 1}, limit=20, pluck="name")
 		submit_cancel_or_update_docs(self.doctype, submitted, action="cancel")
 		self.wait_for_assertion(lambda: check_docstatus(submitted, 2))
+
+	def test_background_failures_are_notified(self):
+		submitted, draft = frappe.get_all(self.doctype, {"docstatus": 0}, limit=2, pluck="name")
+		frappe.get_doc(self.doctype, submitted).submit()
+
+		with patch(
+			"frappe.utils.task_notification.get_current_job",
+			return_value=frappe._dict({"enqueued_at": utcnow()}),
+		):
+			_bulk_action_in_background(self.doctype, [submitted, draft], "submit", None)
+			frappe.db.after_commit.run()
+
+		notification = frappe.get_last_doc("Notification Log", {"for_user": frappe.session.user})
+		self.assertIn("1 of 2 documents submitted", notification.title)
+		self.assertIn(submitted, notification.description)
+		self.assertNotIn(draft, notification.description)
+
+	def test_time_limit_stops_bulk_action(self):
+		names = frappe.get_all(self.doctype, {"docstatus": 0}, limit=2, pluck="name")
+		with patch.object(Document, "submit", side_effect=JobTimeoutException) as submit:
+			self.assertRaises(JobTimeoutException, _bulk_action, self.doctype, names, "submit", None)
+		submit.assert_called_once()
 
 	def test_bulk_update_conditions(self):
 		"""Test the whitelisted bulk update method"""

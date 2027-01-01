@@ -151,8 +151,11 @@ Read this first: these differences are the most likely to surprise someone who k
   along with the deleted document's own "not found" messages; the fork clears only those.
   (`core/doctype/file/file.py`, `validate_protected_file`, `add_comment_in_reference_doc`)
 - **Failed background actions** (`Document.queue_action`) add an Error Log linked to the document, and the comment on
-  the document has only the error message. Upstream puts the full traceback in the comment and logs nothing.
-  (`model/document.py`, `execute_action`)
+  the document has only the error message. Upstream puts the full traceback in the comment and logs nothing. The user
+  who started it also gets a notification. (`model/document.py`, `execute_action`)
+- **Bulk submit, cancel and update in the background** (20 documents or more) tell the user the result, with the
+  documents that failed. Upstream shows them to nobody. The job also stops at its time limit; upstream counts the
+  document it was working on as failed and goes on. (`desk/doctype/bulk_update/bulk_update.py`)
 - **Email template** (`templates/emails/standard.html`, `public/scss/email.bundle.scss`): the brand logo is 60 px
   high and isn't a link (upstream: 40 px, linked to the site URL). The email container is always full width (upstream:
   600 px with a header) with less padding, and paragraphs in it keep their normal margins (upstream: 5 px).
@@ -178,6 +181,9 @@ Read this first: these differences are the most likely to surprise someone who k
 - **Notification** fields: `notification_key` (defaults to the name), `use_email_template` + `email_template`,
   `send_only_once`, `timeline_field`, `with_container`; jinja `recipient` on recipient rows.
 - Desk plays a sound (`notification.wav`) when a notification arrives, at most once every 10 seconds across tabs.
+- **Results of background tasks** (`utils/task_notification.py`): `notify_task_result` shows a message on screen, and
+  also creates a Notification Log if the task took over 60 seconds or wasn't fully done. `notify_if_task_fails` wraps a
+  task to do the same for its errors.
 - Controller hooks `validate_notification(notification_key, child_doctype, child_name, throw)` (block any channel) and
   `get_notification_attachment(notification_key)`; `has_notification()`.
 - Child-row notifications: `doc.run_method(..., context=)`; `frappe.sendmail`, Email Queue and

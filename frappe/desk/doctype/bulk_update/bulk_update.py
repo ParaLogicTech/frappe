@@ -3,13 +3,16 @@
 
 from typing import Any
 
+from rq.timeouts import JobTimeoutException
+
 import frappe
 from frappe import _
 from frappe.core.doctype.submission_queue.submission_queue import queue_submission
 from frappe.model.document import Document
-from frappe.utils import cint
+from frappe.utils import cint, get_link_to_form, slug
 from frappe.utils.deprecations import deprecated
 from frappe.utils.scheduler import is_scheduler_inactive
+from frappe.utils.task_notification import notify_if_task_fails, notify_task_result
 
 
 class BulkUpdate(Document):
@@ -66,7 +69,7 @@ def submit_cancel_or_update_docs(
 	elif len(docnames) <= 500:
 		frappe.msgprint(_("Bulk operation is enqueued in background."), alert=True)
 		frappe.enqueue(
-			_bulk_action,
+			_bulk_action_in_background,
 			doctype=doctype,
 			docnames=docnames,
 			action=action,
@@ -77,6 +80,32 @@ def submit_cancel_or_update_docs(
 		)
 	else:
 		frappe.throw(_("Bulk operations only support up to 500 documents."), title=_("Too Many Documents"))
+
+
+def _bulk_action_in_background(doctype, docnames, action, data, task_id=None):
+	with notify_if_task_fails(_("Bulk {0} of {1}").format(_(action), _(doctype))):
+		failed = _bulk_action(doctype, docnames, action, data, task_id)
+
+	message = _("{0} of {1} documents updated: {2}")
+	if action == "cancel":
+		message = _("{0} of {1} documents cancelled: {2}")
+	elif action == "submit":
+		message = _("{0} of {1} documents submitted: {2}")
+		if frappe.get_meta(doctype).queue_in_background and not is_scheduler_inactive():
+			message = _("{0} of {1} documents queued for submission: {2}")
+
+	done = len(docnames) - len(failed)
+	details = None
+	if failed:
+		links = "".join(f"<li>{get_link_to_form(doctype, name)}</li>" for name in failed)
+		details = _("Not done. Any errors are in the Error Log.") + f"<ul>{links}</ul>"
+
+	notify_task_result(
+		message.format(done, len(docnames), _(doctype)),
+		details=details,
+		indicator="green" if not failed else "orange" if done else "red",
+		link=None if failed else f"/app/{slug(doctype)}",
+	)
 
 
 def _bulk_action(doctype, docnames, action, data, task_id=None):
@@ -113,6 +142,9 @@ def _bulk_action(doctype, docnames, action, data, task_id=None):
 				description=docname,
 				task_id=task_id,
 			)
+
+		except JobTimeoutException:
+			raise
 
 		except Exception:
 			frappe.log_error("Bulk action failed")
