@@ -221,7 +221,7 @@ Read this first: these differences are the most likely to surprise someone who k
   insert and save, on parent and child rows.
 - **Document**: `flags.disallow_on_submit` + `get_fields_for_disallow_on_submit()` lock allow-on-submit fields per
   document; `before_validate_links` hook; `has_method(doctype, method)`; `update_if_missing(force_fields)`;
-  `round_floats_in(excluding=)`; `get_formatted(precision, negative_value)`; module-level `notify_doc_update()`;
+  `round_floats_in(excluding=)`; `get_formatted(precision, negative_value)`; module-level `notify_doc_update(notify_list=)`;
   `db.set_value(notify=True)`.
 - **Naming**: `()` allowed in series; `series_value_field` stores or reuses the number in a field; date parts from
   `doc.creation`; naming rules skip child tables.

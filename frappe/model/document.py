@@ -3229,7 +3229,7 @@ def execute_action(__doctype, __name, __action, **kwargs):
 	doc.notify_update()
 
 
-def notify_doc_update(doctype, name, modified):
+def notify_doc_update(doctype, name, modified, notify_list=True):
 	"""Publish realtime that the current document is modified"""
 	if frappe.flags.in_patch:
 		return
@@ -3244,7 +3244,7 @@ def notify_doc_update(doctype, name, modified):
 		after_commit=True,
 	)
 
-	if not meta.get("read_only") and not meta.get("issingle") and not meta.get("istable"):
+	if notify_list and not meta.get("read_only") and not meta.get("issingle") and not meta.get("istable"):
 		data = {"doctype": doctype, "name": name, "user": frappe.session.user}
 		frappe.publish_realtime("list_update", data, after_commit=True)
 
