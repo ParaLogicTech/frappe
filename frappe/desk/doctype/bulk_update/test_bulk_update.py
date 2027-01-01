@@ -9,6 +9,7 @@ from rq.timeouts import JobTimeoutException
 from rq.utils import utcnow
 
 import frappe
+from frappe import _
 from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.desk.doctype.bulk_update.bulk_update import (
 	_bulk_action,
@@ -25,7 +26,7 @@ class TestBulkUpdate(FrappeTestCase):
 		super().setUpClass()
 		cls.doctype = new_doctype(is_submittable=1, custom=1).insert().name
 		frappe.db.commit()
-		for _ in range(50):
+		for _i in range(50):
 			frappe.new_doc(cls.doctype, some_fieldname=frappe.mock("name")).insert()
 
 	@timeout()
@@ -77,12 +78,12 @@ class TestBulkUpdate(FrappeTestCase):
 	def test_bulk_action_returns_reasons(self):
 		names = [frappe.get_doc(doctype="ToDo", description=f"Test {i}").insert().name for i in range(3)]
 		frappe.db.set_value("ToDo", names[1], "description", "")
-		frappe.msgprint("Not about these documents")
+		frappe.msgprint(_("Not about these documents"))
 
 		failed = _bulk_action("ToDo", names, "update", {"priority": "High"})
 		self.assertEqual(list(failed), [names[1]])
 		self.assertIn("Value missing for ToDo: Description", failed[names[1]])
-		self.assertNotIn("Not about these documents", failed[names[1]])
+		self.assertNotIn(_("Not about these documents"), failed[names[1]])
 		self.assertTrue(frappe.db.exists("Error Log", {"reference_name": names[1]}))
 
 	def test_time_limit_stops_bulk_action(self):
