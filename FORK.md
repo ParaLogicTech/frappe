@@ -155,9 +155,10 @@ Read this first: these differences are the most likely to surprise someone who k
   the document has only the error message. Upstream puts the full traceback in the comment and logs nothing. The user
   who started it is also told. (`model/document.py`, `execute_action`)
 - **Bulk submit, cancel and update in the background** (20 documents or more) tell the user the result, with the
-  documents that failed and why. Upstream shows them to nobody, and says "Updated successfully" when an update is only
-  queued. The job also stops at its time limit; upstream counts the document it was working on as failed and goes on.
-  (`desk/doctype/bulk_update/bulk_update.py`, `public/js/frappe/list/bulk_operations.js`)
+  documents that failed and why. Upstream shows them to nobody, and the list and the Bulk Update form say "Updated
+  successfully" when an update is only queued. The job also stops at its time limit and lists the documents it didn't
+  get to; upstream counts the one it was working on as failed and goes on. (`desk/doctype/bulk_update/bulk_update.py`,
+  `bulk_update.js`, `public/js/frappe/list/bulk_operations.js`)
 - **Cancelling a document from its form, and workflow actions,** run `onload` again, as saving and submitting do, so
   messages and buttons that depend on it are right without a reload. Upstream leaves it out. (`desk/form/save.py`,
   `cancel`; `model/workflow.py`, `apply_workflow`)
@@ -187,8 +188,8 @@ Read this first: these differences are the most likely to surprise someone who k
   `send_only_once`, `timeline_field`, `with_container`; jinja `recipient` on recipient rows.
 - Desk plays a sound (`notification.wav`) when a notification arrives, at most once every 10 seconds across tabs.
 - **Results of background tasks** (`utils/task_notification.py`): `notify_task_result` shows a message on screen, and
-  also creates a Notification Log if the task took over 30 seconds. `notify_if_task_fails` wraps a task to do the same
-  for its errors.
+  also creates a Notification Log if it ended over 30 seconds after it was queued. `notify_if_task_fails` wraps a task
+  to do the same for its errors.
 - Controller hooks `validate_notification(notification_key, child_doctype, child_name, throw)` (block any channel) and
   `get_notification_attachment(notification_key)`; `has_notification()`.
 - Child-row notifications: `doc.run_method(..., context=)`; `frappe.sendmail`, Email Queue and

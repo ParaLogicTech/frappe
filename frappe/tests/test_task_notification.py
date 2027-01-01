@@ -5,8 +5,14 @@ from rq.timeouts import JobTimeoutException
 from rq.utils import utcnow
 
 import frappe
+from frappe import _
 from frappe.tests.utils import FrappeTestCase
-from frappe.utils.task_notification import LONG_TASK_SECONDS, notify_if_task_fails, notify_task_result
+from frappe.utils.task_notification import (
+	LONG_TASK_SECONDS,
+	get_error_message,
+	notify_if_task_fails,
+	notify_task_result,
+)
 
 
 class TestTaskNotification(FrappeTestCase):
@@ -84,6 +90,28 @@ class TestTaskNotification(FrappeTestCase):
 		self.assertIn("Not enough stock", fail_with(frappe.ValidationError("Not enough stock")))
 		self.assertIn("time limit", fail_with(JobTimeoutException("Task exceeded maximum timeout value")))
 		self.assertIn("KeyError", fail_with(KeyError("item_code")))
+
+	def test_error_message(self):
+		def fail(task):
+			frappe.clear_messages()
+			try:
+				task()
+			except Exception as e:
+				return get_error_message(e)
+
+		def without_permission():
+			frappe.msgprint(["Row 1", "Row 2"], as_list=True)
+			raise frappe.PermissionError
+
+		self.assertEqual(fail(without_permission), "Row 1<br>Row 2")
+		self.assertEqual(
+			fail(lambda: frappe.throw(_("Not allowed for <b>A</b>"), frappe.PermissionError)),
+			_("Not allowed for <b>A</b>"),
+		)
+		self.assertEqual(fail(lambda: frappe.throw(["A", "B"], as_list=True)), "A<br>B")
+
+		frappe.clear_messages()
+		self.assertEqual(get_error_message(frappe.PermissionError()), "PermissionError")
 
 	def test_outside_a_job(self):
 		notify_task_result("Done")

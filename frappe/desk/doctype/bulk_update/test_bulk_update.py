@@ -87,10 +87,18 @@ class TestBulkUpdate(FrappeTestCase):
 		self.assertTrue(frappe.db.exists("Error Log", {"reference_name": names[1]}))
 
 	def test_time_limit_stops_bulk_action(self):
-		names = frappe.get_all(self.doctype, {"docstatus": 0}, limit=2, pluck="name")
-		with patch.object(Document, "submit", side_effect=JobTimeoutException) as submit:
-			self.assertRaises(JobTimeoutException, _bulk_action, self.doctype, names, "submit", None)
-		submit.assert_called_once()
+		names = frappe.get_all(self.doctype, {"docstatus": 0}, limit=3, pluck="name")
+		with patch.object(Document, "submit", side_effect=[None, JobTimeoutException]) as submit:
+			failed = _bulk_action(self.doctype, names, "submit", None)
+		self.assertEqual(submit.call_count, 2)
+		self.assertEqual(failed, dict.fromkeys(names[1:], "Not done before the time limit"))
+
+	def test_deleted_document_does_not_stop_bulk_action(self):
+		first, last = (frappe.get_doc(doctype="ToDo", description="Test").insert().name for _i in range(2))
+		failed = _bulk_action("ToDo", [first, "deleted", last], "update", {"priority": "High"})
+		self.assertEqual(list(failed), ["deleted"])
+		self.assertIn("not found", failed["deleted"])
+		self.assertEqual(frappe.db.get_value("ToDo", last, "priority"), "High")
 
 	def test_bulk_update_conditions(self):
 		"""Test the whitelisted bulk update method"""

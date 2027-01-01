@@ -9,7 +9,7 @@ import frappe
 from frappe import _
 from frappe.core.doctype.submission_queue.submission_queue import queue_submission
 from frappe.model.document import Document
-from frappe.utils import cint, get_link_to_form, slug
+from frappe.utils import cint, escape_html, get_absolute_url, slug
 from frappe.utils.deprecations import deprecated
 from frappe.utils.scheduler import is_scheduler_inactive
 from frappe.utils.task_notification import get_error_message, notify_if_task_fails, notify_task_result
@@ -98,7 +98,8 @@ def _bulk_action_in_background(doctype, docnames, action, data, task_id=None):
 	details = None
 	if failed:
 		rows = "".join(
-			f"<li>{get_link_to_form(doctype, name)}: {reason}</li>" for name, reason in failed.items()
+			f'<li><a href="{get_absolute_url(doctype, name)}">{escape_html(name)}</a>: {reason}</li>'
+			for name, reason in failed.items()
 		)
 		details = _("Failed documents:") + f"<ul>{rows}</ul>"
 
@@ -119,9 +120,9 @@ def _bulk_action(doctype, docnames, action, data, task_id=None) -> dict[str, str
 	num_documents = len(docnames)
 
 	for idx, docname in enumerate(docnames, 1):
-		doc = frappe.get_doc(doctype, docname)
 		messages_before = len(frappe.message_log)
 		try:
+			doc = frappe.get_doc(doctype, docname)
 			message = ""
 			if action == "submit" and doc.docstatus.is_draft():
 				if doc.meta.queue_in_background and not is_scheduler_inactive():
@@ -149,7 +150,10 @@ def _bulk_action(doctype, docnames, action, data, task_id=None) -> dict[str, str
 			)
 
 		except JobTimeoutException:
-			raise
+			frappe.log_error("Bulk action failed", reference_doctype=doctype, reference_name=docname)
+			frappe.db.rollback()
+			failed.update(dict.fromkeys(docnames[idx - 1 :], _("Not done before the time limit")))
+			break
 
 		except Exception as e:
 			frappe.log_error("Bulk action failed", reference_doctype=doctype, reference_name=docname)
