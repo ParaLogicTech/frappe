@@ -23,6 +23,7 @@ from frappe.model.document import Document
 from frappe.query_builder import DocType, Table
 from frappe.rate_limiter import rate_limit
 from frappe.sessions import clear_sessions
+from frappe.twofactor import should_run_2fa
 from frappe.utils import (
 	cint,
 	clean_whitespace,
@@ -38,7 +39,7 @@ from frappe.utils.background_jobs import get_queue, get_queue_args, get_running_
 from frappe.utils.data import sha256_hash
 from frappe.utils.deprecations import deprecated
 from frappe.utils.html_utils import sanitize_html
-from frappe.utils.password import check_password, get_password_reset_limit
+from frappe.utils.password import check_password, get_password_reset_limit, set_api_secret
 from frappe.utils.password import update_password as _update_password
 from frappe.utils.user import get_system_managers
 from frappe.website.utils import get_home_page, is_signup_disabled
@@ -149,6 +150,13 @@ class User(Document):
 		# because it is handled separately
 		self.flags.ignore_save_passwords = ["new_password"]
 
+	def _save_passwords(self):
+		if self.api_secret and not self.is_dummy_password(self.api_secret):
+			set_api_secret(self.name, self.api_secret)
+			self.api_secret = "*" * len(self.api_secret)
+
+		super()._save_passwords()
+
 	def autoname(self):
 		"""set name as Email Address"""
 		if self.get("is_admin") or self.get("is_guest"):
@@ -199,6 +207,8 @@ class User(Document):
 		self.validate_allowed_modules()
 		self.validate_user_image()
 		self.set_time_zone()
+		if self.restrict_ip and self.has_value_changed("restrict_ip"):
+			self.validate_ip_addr()
 
 		if self.language == "Loading...":
 			self.language = None
@@ -830,6 +840,11 @@ class User(Document):
 	def get_restricted_ip_list(self):
 		return get_restricted_ip_list(self)
 
+	def is_ip_in_restricted_networks(self, ip: str | None) -> bool:
+		from frappe.utils.ip_network import get_ip_networks, is_ip_in_networks
+
+		return is_ip_in_networks(ip, get_ip_networks(self.restrict_ip or ""))
+
 	@classmethod
 	def find_by_credentials(cls, user_name: str, password: str, validate_password: bool = True):
 		"""Find the user by credentials.
@@ -885,6 +900,12 @@ class User(Document):
 				"args": ["Form", self.doctype, self.name],
 			},
 		)
+
+	def validate_ip_addr(self):
+		from frappe.utils.ip_network import validate_ip_networks
+
+		networks = validate_ip_networks(self.get_restricted_ip_list())
+		self.restrict_ip = ", ".join(str(network) for network in networks)
 
 
 @frappe.whitelist()
@@ -982,6 +1003,12 @@ def update_password(
 
 	user_doc.validate_reset_password()
 
+	frappe.db.set_value("User", user, "last_password_reset_date", today())
+	frappe.db.set_value("User", user, "reset_password_key", "")
+
+	if key and should_run_2fa(user):
+		return "/login"
+
 	# get redirect url from cache
 	redirect_to = frappe.cache.hget("redirect_after_login", user)
 	if redirect_to:
@@ -989,9 +1016,6 @@ def update_password(
 		frappe.cache.hdel("redirect_after_login", user)
 
 	frappe.local.login_manager.login_as(user)
-
-	frappe.db.set_value("User", user, "last_password_reset_date", today())
-	frappe.db.set_value("User", user, "reset_password_key", "")
 
 	if user_doc.user_type == "System User":
 		return get_default_path() or "/app"
@@ -1460,11 +1484,11 @@ def create_contact(user, ignore_links=False, ignore_mandatory=False):
 	# 		raise frappe.RetryBackgroundJobError
 
 
-def get_restricted_ip_list(user):
+def get_restricted_ip_list(user) -> list[str] | None:
 	if not user.restrict_ip:
 		return
 
-	return [i.strip() for i in user.restrict_ip.split(",")]
+	return [entry.strip() for entry in user.restrict_ip.split(",") if entry.strip()]
 
 
 @frappe.whitelist(methods=["POST"])
@@ -1476,7 +1500,7 @@ def generate_keys(user: str):
 	"""
 	frappe.only_for("System Manager")
 	user_details: User = frappe.get_doc("User", user)
-	api_secret = frappe.generate_hash(length=15)
+	api_secret = frappe.generate_hash(length=64)
 	# if api key is not set generate api key
 	if not user_details.api_key:
 		api_key = frappe.generate_hash(length=15)

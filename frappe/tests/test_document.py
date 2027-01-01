@@ -12,7 +12,7 @@ from frappe.app import make_form_dict
 from frappe.core.doctype.doctype.test_doctype import new_doctype
 from frappe.desk.doctype.note.note import Note
 from frappe.model.base_document import BaseDocument
-from frappe.model.document import Document, execute_action
+from frappe.model.document import Document, execute_action, notify_doc_update
 from frappe.model.naming import make_autoname, parse_naming_series, revert_series_if_last
 from frappe.tests.utils import FrappeTestCase, timeout
 from frappe.utils import cint, fmt_money, get_datetime, now_datetime, set_request
@@ -540,6 +540,15 @@ class TestDocument(FrappeTestCase):
 		todo.description = "this won't trigger realtime update"
 		todo.save()
 		self.assertEqual(todo.notify_update.call_count, 1)
+
+	def test_notify_doc_update_without_list(self):
+		def get_events(**kwargs):
+			with patch("frappe.publish_realtime") as publish_realtime:
+				notify_doc_update("ToDo", "test", now_datetime(), **kwargs)
+			return [call.args[0] for call in publish_realtime.call_args_list]
+
+		self.assertEqual(get_events(), ["doc_update", "list_update"])
+		self.assertEqual(get_events(notify_list=False), ["doc_update"])
 
 	def test_error_on_saving_new_doc_with_name(self):
 		"""Trying to save a new doc with name should raise DoesNotExistError"""

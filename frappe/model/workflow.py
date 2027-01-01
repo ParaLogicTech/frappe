@@ -98,7 +98,13 @@ def is_transition_condition_satisfied(transition, doc) -> bool:
 @frappe.whitelist()
 def apply_workflow(doc: "Document | str | dict", action: str):
 	"""Allow workflow action on the current doc"""
-	return run_workflow_transition(doc, action).copy_with_fieldlevel_read_permissions()
+	from frappe.desk.form.load import run_onload
+
+	doc = run_workflow_transition(doc, action)
+	# a queued document is submitted in the background as it is now
+	if not doc.is_locked:
+		run_onload(doc)
+	return doc.copy_with_fieldlevel_read_permissions()
 
 
 def run_workflow_transition(doc: "Document | str | dict", action: str) -> "Document":
