@@ -52,6 +52,17 @@ class TestWorkflow(FrappeTestCase):
 
 		return todo
 
+	def test_apply_workflow_runs_onload(self):
+		todo = create_new_todo()
+
+		def onload(self):
+			self.set_onload("state", self.workflow_state)
+
+		with patch.object(type(todo), "onload", onload, create=True):
+			doc = apply_workflow(todo, "Approve")
+
+		self.assertEqual(doc.get_onload("state"), "Approved")
+
 	def test_wrong_action(self):
 		"""Check illegal action (approve after reject)"""
 		todo = self.test_approve()
@@ -221,6 +232,7 @@ class TestWorkflow(FrappeTestCase):
 
 		self.assertEqual(queued_doc.name, doc.name)
 		self.assertEqual(queued_doc.workflow_state, "Approved")
+		self.assertIsNone(queued_doc.get("__onload"))
 		self.assertTrue(
 			frappe.db.exists("Submission Queue", {"ref_doctype": dt.name, "ref_docname": doc.name})
 		)

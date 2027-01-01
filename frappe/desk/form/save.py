@@ -72,6 +72,7 @@ def cancel(
 		return
 
 	doc.cancel()
+	run_onload(doc)
 	send_updated_docs(doc)
 	frappe.msgprint(frappe._("Cancelled"), indicator="red", alert=True)
 

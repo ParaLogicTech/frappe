@@ -1,6 +1,8 @@
 # Copyright (c) 2015, Frappe Technologies Pvt. Ltd. and Contributors
 # License: MIT. See LICENSE
 
+from unittest.mock import patch
+
 import frappe
 from frappe.desk.form.linked_with import get_linked_docs, get_linked_doctypes
 from frappe.desk.form.utils import _sort_field_fallback, add_comment, get_next
@@ -42,6 +44,19 @@ class TestForm(FrappeTestCase):
 
 		doc.reload()
 		self.assertEqual((doc.docstatus, doc.test), (2, "original"))
+
+	def test_cancel_runs_onload(self):
+		from frappe.desk.form.save import cancel
+
+		doc = self.make_submitted_doc()
+
+		def onload(self):
+			self.set_onload("status", self.docstatus)
+
+		with patch.object(type(doc), "onload", onload, create=True):
+			cancel(doc.doctype, doc.name)
+
+		self.assertEqual(frappe.response.docs[-1]["__onload"], {"status": 2})
 
 	def make_submitted_doc(self):
 		from frappe.automation.doctype.auto_repeat.test_auto_repeat import create_submittable_doctype
