@@ -2,6 +2,7 @@
 # See LICENSE
 
 import time
+from datetime import timedelta
 from unittest.mock import patch
 
 from rq.timeouts import JobTimeoutException
@@ -62,7 +63,7 @@ class TestBulkUpdate(FrappeTestCase):
 
 		with patch(
 			"frappe.utils.task_notification.get_current_job",
-			return_value=frappe._dict({"enqueued_at": utcnow()}),
+			return_value=frappe._dict({"enqueued_at": utcnow() - timedelta(minutes=2)}),
 		):
 			_bulk_action_in_background(self.doctype, [submitted, draft], "submit", None)
 			frappe.db.after_commit.run()

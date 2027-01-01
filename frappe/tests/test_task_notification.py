@@ -61,6 +61,9 @@ class TestTaskNotification(FrappeTestCase):
 		(message,) = self.run_in_job(task)
 		self.assertIn("A: not found", message["message"])
 		self.assertFalse(message["alert"])
+		self.assertFalse(self.get_notifications())
+
+		self.run_in_job(task, LONG_TASK_SECONDS + 5)
 		self.assertIn("A: not found", self.get_notifications()[0].description)
 
 	def test_failure(self):
@@ -71,6 +74,9 @@ class TestTaskNotification(FrappeTestCase):
 
 			frappe.db.delete("Notification Log")
 			self.assertEqual(len(self.run_in_job(task)), 1)
+			self.assertFalse(self.get_notifications())
+
+			self.assertEqual(len(self.run_in_job(task, LONG_TASK_SECONDS + 5)), 1)
 			(notification,) = self.get_notifications()
 			self.assertEqual(notification.title, "Updating BOM costs failed")
 			return notification.description

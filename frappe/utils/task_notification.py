@@ -11,7 +11,7 @@ from frappe import _
 from frappe.desk.doctype.notification_log.notification_log import enqueue_create_notification
 from frappe.utils.data import escape_html, quoted, slug
 
-LONG_TASK_SECONDS = 60
+LONG_TASK_SECONDS = 30
 
 
 @contextmanager
@@ -45,10 +45,9 @@ def notify_task_result(
 	link: str | None = None,
 	after_commit: bool = True,
 ):
-	"""Shows it on screen. If the task took long or wasn't fully done, also sends a notification, as the page may be closed.
+	"""Shows it on screen. If the task took long, also sends a notification, as the page may be closed.
 
 	:param details: Errors, or what wasn't done
-	:param indicator: "green" only if everything was done
 	:param link: Opened instead of the document. Without either, the notification opens itself
 	"""
 	if not link and doctype and name:
@@ -69,7 +68,7 @@ def notify_task_result(
 
 	def notify():
 		frappe.publish_realtime("msgprint", screen_message, user=user)
-		if is_long_task or indicator != "green":
+		if is_long_task:
 			enqueue_create_notification(
 				[frappe.db.get_value("User", user, "email")],
 				{

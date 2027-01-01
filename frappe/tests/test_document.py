@@ -949,7 +949,7 @@ class TestDocumentValues(FrappeTestCase):
 
 	def test_failed_background_action_notifies_user(self):
 		todo = frappe.get_doc(doctype="ToDo", description="Test").insert()
-		job = frappe._dict({"enqueued_at": utcnow()})
+		job = frappe._dict({"enqueued_at": utcnow() - timedelta(minutes=2)})
 		with (
 			patch.object(frappe.db, "rollback"),
 			patch.object(
