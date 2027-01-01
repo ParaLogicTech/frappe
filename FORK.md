@@ -154,6 +154,9 @@ Read this first: these differences are the most likely to surprise someone who k
 - **Failed background actions** (`Document.queue_action`) add an Error Log linked to the document, and the comment on
   the document has only the error message. Upstream puts the full traceback in the comment and logs nothing.
   (`model/document.py`, `execute_action`)
+- **Cancelling a document from its form, and workflow actions,** run `onload` again, as saving and submitting do, so
+  messages and buttons that depend on it are right without a reload. Upstream leaves it out. (`desk/form/save.py`,
+  `cancel`; `model/workflow.py`, `apply_workflow`)
 - **Email template** (`templates/emails/standard.html`, `public/scss/email.bundle.scss`): the brand logo is 60 px
   high and isn't a link (upstream: 40 px, linked to the site URL). The email container is always full width (upstream:
   600 px with a header) with less padding, and paragraphs in it keep their normal margins (upstream: 5 px).
