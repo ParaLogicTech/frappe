@@ -96,9 +96,17 @@ def get_screen_message(message: str, details: str | None, link: str | None) -> s
 	return message
 
 
-def get_error_message(error: Exception) -> str:
+def get_error_message(error: Exception, messages_before: int = 0) -> str:
+	""":param messages_before: Number of messages in the message log before the code that failed"""
 	if isinstance(error, JobTimeoutException):
 		return _("It took longer than the time limit")
+
+	# their own text is technical, the user's is in the message log
+	if isinstance(error, frappe.MandatoryError | frappe.UniqueValidationError | frappe.DuplicateEntryError):
+		messages = [d.get("message") for d in frappe.message_log[messages_before:]]
+		if messages and str(error) not in messages:
+			return "<br>".join(messages)
+
 	if isinstance(error, frappe.ValidationError) and str(error):
 		return str(error)
 	return escape_html(f"{type(error).__name__}: {error}")

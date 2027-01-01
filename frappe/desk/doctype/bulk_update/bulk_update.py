@@ -12,7 +12,7 @@ from frappe.model.document import Document
 from frappe.utils import cint, get_link_to_form, slug
 from frappe.utils.deprecations import deprecated
 from frappe.utils.scheduler import is_scheduler_inactive
-from frappe.utils.task_notification import notify_if_task_fails, notify_task_result
+from frappe.utils.task_notification import get_error_message, notify_if_task_fails, notify_task_result
 
 
 class BulkUpdate(Document):
@@ -65,7 +65,7 @@ def submit_cancel_or_update_docs(
 		docnames = frappe.parse_json(docnames)
 
 	if len(docnames) < 20:
-		return _bulk_action(doctype, docnames, action, data, task_id)
+		return list(_bulk_action(doctype, docnames, action, data, task_id))
 	elif len(docnames) <= 500:
 		frappe.msgprint(_("Bulk operation is enqueued in background."), alert=True)
 		frappe.enqueue(
@@ -97,8 +97,10 @@ def _bulk_action_in_background(doctype, docnames, action, data, task_id=None):
 	done = len(docnames) - len(failed)
 	details = None
 	if failed:
-		links = "".join(f"<li>{get_link_to_form(doctype, name)}</li>" for name in failed)
-		details = _("Not done. Any errors are in the Error Log.") + f"<ul>{links}</ul>"
+		rows = "".join(
+			f"<li>{get_link_to_form(doctype, name)}: {reason}</li>" for name, reason in failed.items()
+		)
+		details = _("Failed documents:") + f"<ul>{rows}</ul>"
 
 	notify_task_result(
 		message.format(done, len(docnames), _(doctype)),
@@ -108,15 +110,17 @@ def _bulk_action_in_background(doctype, docnames, action, data, task_id=None):
 	)
 
 
-def _bulk_action(doctype, docnames, action, data, task_id=None):
+def _bulk_action(doctype, docnames, action, data, task_id=None) -> dict[str, str]:
+	"""Returns the reason for each document that failed"""
 	if data:
 		data = frappe.parse_json(data)
 
-	failed = []
+	failed = {}
 	num_documents = len(docnames)
 
 	for idx, docname in enumerate(docnames, 1):
 		doc = frappe.get_doc(doctype, docname)
+		messages_before = len(frappe.message_log)
 		try:
 			message = ""
 			if action == "submit" and doc.docstatus.is_draft():
@@ -134,7 +138,8 @@ def _bulk_action(doctype, docnames, action, data, task_id=None):
 				doc.save()
 				message = _("Updating {0}").format(doctype)
 			else:
-				failed.append(docname)
+				status = (_("Draft"), _("Submitted"), _("Cancelled"))[doc.docstatus]
+				failed[docname] = _("Document is {0}").format(status)
 			frappe.db.commit()
 			frappe.publish_progress(
 				percent=idx / num_documents * 100,
@@ -146,9 +151,9 @@ def _bulk_action(doctype, docnames, action, data, task_id=None):
 		except JobTimeoutException:
 			raise
 
-		except Exception:
-			frappe.log_error("Bulk action failed")
-			failed.append(docname)
+		except Exception as e:
+			frappe.log_error("Bulk action failed", reference_doctype=doctype, reference_name=docname)
+			failed[docname] = get_error_message(e, messages_before)
 			frappe.db.rollback()
 
 	return failed

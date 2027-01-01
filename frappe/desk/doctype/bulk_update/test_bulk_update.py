@@ -71,7 +71,19 @@ class TestBulkUpdate(FrappeTestCase):
 		notification = frappe.get_last_doc("Notification Log", {"for_user": frappe.session.user})
 		self.assertIn("1 of 2 documents submitted", notification.title)
 		self.assertIn(submitted, notification.description)
+		self.assertIn("Document is Submitted", notification.description)
 		self.assertNotIn(draft, notification.description)
+
+	def test_bulk_action_returns_reasons(self):
+		names = [frappe.get_doc(doctype="ToDo", description=f"Test {i}").insert().name for i in range(3)]
+		frappe.db.set_value("ToDo", names[1], "description", "")
+		frappe.msgprint("Not about these documents")
+
+		failed = _bulk_action("ToDo", names, "update", {"priority": "High"})
+		self.assertEqual(list(failed), [names[1]])
+		self.assertIn("Value missing for ToDo: Description", failed[names[1]])
+		self.assertNotIn("Not about these documents", failed[names[1]])
+		self.assertTrue(frappe.db.exists("Error Log", {"reference_name": names[1]}))
 
 	def test_time_limit_stops_bulk_action(self):
 		names = frappe.get_all(self.doctype, {"docstatus": 0}, limit=2, pluck="name")
