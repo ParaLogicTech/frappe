@@ -165,9 +165,13 @@ def create_multiple_todo_records():
 	if frappe.get_all("ToDo", {"description": "Multiple ToDo 1"}):
 		return
 
-	values = [(f"100{i}", f"Multiple ToDo {i}") for i in range(1, 1002)]
+	# lists sort by modified, rows with the same value can repeat on the next page
+	values = [
+		(f"100{i}", f"Multiple ToDo {i}", add_to_date("2000-01-01", seconds=i, as_datetime=True))
+		for i in range(1, 1002)
+	]
 
-	frappe.db.bulk_insert("ToDo", fields=["name", "description"], values=set(values))
+	frappe.db.bulk_insert("ToDo", fields=["name", "description", "modified"], values=values)
 
 
 def insert_contact(first_name, phone_number):
