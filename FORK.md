@@ -99,6 +99,7 @@ Read this first: these differences are the most likely to surprise someone who k
 | Time format (System Settings) | `12 Hour` / `24 Hour`, default `12 Hour` | format strings |
 | `link_field_results_limit`, search page length | 20 | 10 |
 | PDF margins (`utils/pdf.py`) | 8 mm | 15 mm |
+| CAD smallest fraction on new sites (`geo/country_info.json`) | 0.01 | not set, so totals round to the dollar |
 | `make_property_setter(is_system_generated=)` | `False` | `True` |
 | `bootinfo.error_report_email` (`boot.py`) | falls back to ParaLogic's address | no fallback |
 | Contact / Address names | series `CONT-.#####` / `ADDR-.#####` | person or party name |
