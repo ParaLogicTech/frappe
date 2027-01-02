@@ -3213,6 +3213,8 @@ def _filter(data, filters, limit=None):
 
 def execute_action(__doctype, __name, __action, **kwargs):
 	"""Execute an action on a document (called by background worker)"""
+	from frappe.utils.task_notification import get_error_message, notify_task_result
+
 	doc = frappe.get_doc(__doctype, __name)
 	doc.unlock()
 	try:
@@ -3221,11 +3223,15 @@ def execute_action(__doctype, __name, __action, **kwargs):
 		frappe.db.rollback()
 		doc.log_error(title=f"{__doctype}: {__action} failed")
 
-		if isinstance(e, frappe.ValidationError) and str(e):
-			msg = str(e)
-		else:
-			msg = frappe.utils.escape_html(f"{type(e).__name__}: {e}")
+		msg = get_error_message(e)
 		doc.add_comment("Comment", _("Action Failed") + "<br><br>" + msg)
+		notify_task_result(
+			_("Background action failed on {0} {1}").format(_(__doctype), frappe.bold(__name)),
+			details=msg,
+			indicator="red",
+			doctype=__doctype,
+			name=__name,
+		)
 	doc.notify_update()
 
 

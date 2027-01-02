@@ -26,7 +26,8 @@ frappe.ui.form.on("Bulk Update", {
 								failed.map((f) => (f.bold ? f.bold() : f)).join(", "),
 							])
 						);
-					} else {
+					} else if (r.message && !failed.length) {
+						// nothing returned means the server enqueued the batch
 						frappe.msgprint({
 							title: __("Success"),
 							message: __("Updated Successfully"),

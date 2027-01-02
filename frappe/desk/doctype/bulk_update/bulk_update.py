@@ -3,13 +3,16 @@
 
 from typing import Any
 
+from rq.timeouts import JobTimeoutException
+
 import frappe
 from frappe import _
 from frappe.core.doctype.submission_queue.submission_queue import queue_submission
 from frappe.model.document import Document
-from frappe.utils import cint
+from frappe.utils import cint, escape_html, get_absolute_url, slug
 from frappe.utils.deprecations import deprecated
 from frappe.utils.scheduler import is_scheduler_inactive
+from frappe.utils.task_notification import get_error_message, notify_if_task_fails, notify_task_result
 
 
 class BulkUpdate(Document):
@@ -62,11 +65,11 @@ def submit_cancel_or_update_docs(
 		docnames = frappe.parse_json(docnames)
 
 	if len(docnames) < 20:
-		return _bulk_action(doctype, docnames, action, data, task_id)
+		return list(_bulk_action(doctype, docnames, action, data, task_id))
 	elif len(docnames) <= 500:
 		frappe.msgprint(_("Bulk operation is enqueued in background."), alert=True)
 		frappe.enqueue(
-			_bulk_action,
+			_bulk_action_in_background,
 			doctype=doctype,
 			docnames=docnames,
 			action=action,
@@ -79,16 +82,47 @@ def submit_cancel_or_update_docs(
 		frappe.throw(_("Bulk operations only support up to 500 documents."), title=_("Too Many Documents"))
 
 
-def _bulk_action(doctype, docnames, action, data, task_id=None):
+def _bulk_action_in_background(doctype, docnames, action, data, task_id=None):
+	with notify_if_task_fails(_("Bulk {0} of {1}").format(_(action), _(doctype))):
+		failed = _bulk_action(doctype, docnames, action, data, task_id)
+
+	message = _("{0} of {1} documents updated: {2}")
+	if action == "cancel":
+		message = _("{0} of {1} documents cancelled: {2}")
+	elif action == "submit":
+		message = _("{0} of {1} documents submitted: {2}")
+		if frappe.get_meta(doctype).queue_in_background and not is_scheduler_inactive():
+			message = _("{0} of {1} documents queued for submission: {2}")
+
+	done = len(docnames) - len(failed)
+	details = None
+	if failed:
+		rows = "".join(
+			f'<li><a href="{get_absolute_url(doctype, name)}">{escape_html(name)}</a>: {reason}</li>'
+			for name, reason in failed.items()
+		)
+		details = _("Failed documents:") + f"<ul>{rows}</ul>"
+
+	notify_task_result(
+		message.format(done, len(docnames), _(doctype)),
+		details=details,
+		indicator="green" if not failed else "orange" if done else "red",
+		link=None if failed else f"/app/{slug(doctype)}",
+	)
+
+
+def _bulk_action(doctype, docnames, action, data, task_id=None) -> dict[str, str]:
+	"""Returns the reason for each document that failed"""
 	if data:
 		data = frappe.parse_json(data)
 
-	failed = []
+	failed = {}
 	num_documents = len(docnames)
 
 	for idx, docname in enumerate(docnames, 1):
-		doc = frappe.get_doc(doctype, docname)
+		messages_before = len(frappe.message_log)
 		try:
+			doc = frappe.get_doc(doctype, docname)
 			message = ""
 			if action == "submit" and doc.docstatus.is_draft():
 				if doc.meta.queue_in_background and not is_scheduler_inactive():
@@ -105,7 +139,8 @@ def _bulk_action(doctype, docnames, action, data, task_id=None):
 				doc.save()
 				message = _("Updating {0}").format(doctype)
 			else:
-				failed.append(docname)
+				status = (_("Draft"), _("Submitted"), _("Cancelled"))[doc.docstatus]
+				failed[docname] = _("Document is {0}").format(status)
 			frappe.db.commit()
 			frappe.publish_progress(
 				percent=idx / num_documents * 100,
@@ -114,9 +149,15 @@ def _bulk_action(doctype, docnames, action, data, task_id=None):
 				task_id=task_id,
 			)
 
-		except Exception:
-			frappe.log_error("Bulk action failed")
-			failed.append(docname)
+		except JobTimeoutException:
+			frappe.log_error("Bulk action failed", reference_doctype=doctype, reference_name=docname)
+			frappe.db.rollback()
+			failed.update(dict.fromkeys(docnames[idx - 1 :], _("Not done before the time limit")))
+			break
+
+		except Exception as e:
+			frappe.log_error("Bulk action failed", reference_doctype=doctype, reference_name=docname)
+			failed[docname] = get_error_message(e, messages_before)
 			frappe.db.rollback()
 
 	return failed

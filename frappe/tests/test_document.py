@@ -5,6 +5,8 @@ from contextlib import contextmanager
 from datetime import timedelta
 from unittest.mock import Mock, patch
 
+from rq.utils import utcnow
+
 import frappe
 from frappe.app import make_form_dict
 from frappe.core.doctype.doctype.test_doctype import new_doctype
@@ -944,6 +946,23 @@ class TestDocumentValues(FrappeTestCase):
 		self.assertNotIn("ValidationError", comment)
 
 		self.assertIn("KeyError: ", fail(KeyError("item_code")))
+
+	def test_failed_background_action_notifies_user(self):
+		todo = frappe.get_doc(doctype="ToDo", description="Test").insert()
+		job = frappe._dict({"enqueued_at": utcnow() - timedelta(minutes=2)})
+		with (
+			patch.object(frappe.db, "rollback"),
+			patch.object(
+				type(todo), "_test_action", side_effect=frappe.ValidationError("No stock"), create=True
+			),
+			patch("frappe.utils.task_notification.get_current_job", return_value=job),
+		):
+			execute_action("ToDo", todo.name, "_test_action")
+			frappe.db.after_commit.run()
+
+		notification = frappe.get_last_doc("Notification Log", {"document_name": todo.name})
+		self.assertEqual(notification.for_user, frappe.session.user)
+		self.assertIn("No stock", notification.description)
 
 	def test_has_method(self):
 		self.assertTrue(Document.has_method("ToDo", "validate"))
